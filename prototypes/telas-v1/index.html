@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>PROTÓTIPO · Telas da v1 (OpenMic)</title>
+<!--
+  PROTÓTIPO DESCARTÁVEL. Não é código de produção.
+  Pergunta: como são as telas da v1 (Widget em cada estado, configurações e primeiro uso do Android)?
+  Plano: três variantes estruturalmente diferentes, trocadas por ?variant=A|B|C (barra flutuante embaixo ou setas ← →).
+  Sem dependências: basta abrir este arquivo no navegador. Nada é salvo; tudo vive em memória.
+-->
+<style>
+*{box-sizing:border-box}
+:root{--bg:#eef0f3;--card:#fff;--ink:#1d2126;--mut:#69707a;--line:#dfe3e8;--acc:#3b5bdb;--accbg:#edf1ff;--ok:#2b8a3e;--warn:#e67700;--err:#e03131;--w:#1c1d21}
+body{margin:0;font:14px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--bg);padding-bottom:90px}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;color:var(--ink)}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button.danger{color:var(--err)}
+button:disabled{opacity:.45;cursor:default}
+button.link{border:0;background:none;color:var(--acc);padding:0}
+input,select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:7px 10px;min-width:0;background:#fff;color:var(--ink)}
+a{color:var(--acc);text-decoration:none}
+h2{font-size:17px;margin:0 0 10px}h3{font-size:13px;margin:16px 0 6px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+small,.mut{color:var(--mut)}
+kbd{border:1px solid #c9ced6;border-bottom-width:2px;border-radius:5px;padding:1px 6px;background:#fff;font:12px "Segoe UI",sans-serif;color:var(--ink)}
+.ok{color:var(--ok);margin:6px 0}.bad{color:var(--err)}
+.badge{font-size:11px;border-radius:99px;padding:1px 8px;background:var(--accbg);color:var(--acc);white-space:nowrap}
+.badge.gray{background:#eceef1;color:var(--mut)}.badge.amber{background:#fff4e0;color:var(--warn)}
+.notice{background:#f6f7f9;border:1px solid var(--line);border-radius:8px;padding:9px 11px;font-size:12.5px;color:#454b54;margin:8px 0}
+.notice.warn{background:#fff8eb;border-color:#f3d9a4}
+.row{display:flex;gap:8px;align-items:center}.row>.grow{flex:1;min-width:0}
+.wrap{flex-wrap:wrap}
+.item{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:0}.item>.grow{flex:1;min-width:0}
+.sw{width:38px;height:22px;border-radius:99px;background:#c5cad2;border:0;padding:0;position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:.15s}
+.sw.on{background:var(--acc)}.sw.on::after{left:19px}
+.chip{display:inline-block;background:#eceef1;border-radius:6px;padding:0 6px;font-size:12px;margin-right:4px}
+.trunc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.raw{background:#f6f7f9;border-radius:8px;padding:8px;margin:6px 0;font-size:13px}
+
+/* moldura do protótipo */
+#top{display:flex;gap:14px;align-items:center;padding:10px 16px;background:#14161a;color:#fff;flex-wrap:wrap}
+#top b{letter-spacing:.03em}#top .tag{background:#f59f00;color:#111;font-size:11px;font-weight:700;border-radius:4px;padding:1px 6px}
+.seg{display:inline-flex;background:#2a2d33;border-radius:8px;padding:2px}
+.seg button{border:0;background:none;color:#b9bec7;padding:4px 12px;border-radius:6px}
+.seg button.on{background:#fff;color:#111}
+#stage{display:flex;gap:20px;justify-content:center;align-items:flex-start;padding:20px;flex-wrap:wrap}
+#sw{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#111;color:#fff;border-radius:99px;display:flex;align-items:center;gap:6px;padding:6px 8px;box-shadow:0 6px 24px #0006;z-index:99;border:2px solid #f59f00}
+#sw button{background:#2a2d33;border:0;color:#fff;border-radius:50%;width:30px;height:30px;padding:0}
+#sw span{padding:0 10px;min-width:260px;text-align:center}
+.side{width:250px;background:var(--card);border-radius:12px;padding:12px;border:1px solid var(--line)}
+.side button{display:block;width:100%;text-align:left;border:0;border-radius:6px;padding:5px 8px;margin:1px 0}
+.side button.on{background:var(--accbg);color:var(--acc);font-weight:600}
+.cap{max-width:900px;margin:10px auto 0;background:#fffbe6;border:1px solid #f1e3a0;border-radius:8px;padding:8px 12px;font-size:13px}
+
+/* molduras de plataforma */
+.win{width:860px;max-width:100%;height:560px;background:var(--card);border-radius:10px;border:1px solid #c9ced6;box-shadow:0 10px 30px #0002;display:flex;flex-direction:column;overflow:hidden}
+.tb{display:flex;justify-content:space-between;padding:7px 12px;font-size:12px;border-bottom:1px solid var(--line);background:#f6f7f9;flex:none}
+.phone{width:350px;height:720px;background:var(--card);border-radius:34px;border:9px solid #17181c;box-shadow:0 10px 30px #0003;display:flex;flex-direction:column;overflow:hidden;position:relative}
+.sb{display:flex;justify-content:space-between;padding:6px 18px 4px;font-size:11px;flex:none}
+.appbar{padding:10px 16px;font-size:17px;font-weight:600;border-bottom:1px solid var(--line);flex:none;display:flex;gap:10px;align-items:center}
+.scroll{flex:1;overflow:auto;padding:14px 16px}
+.phone .row.stackm{flex-direction:column;align-items:stretch}
+
+/* desktop falso */
+.desk{width:900px;max-width:100%;height:540px;border-radius:10px;background:linear-gradient(135deg,#4c6ef5,#15aabf);position:relative;overflow:hidden;box-shadow:0 10px 30px #0002}
+.note{position:absolute;left:70px;top:40px;width:560px;height:330px;background:#fff;border-radius:8px;box-shadow:0 8px 24px #0004;overflow:hidden}
+.note p{margin:12px 14px;color:#333}.caret{display:inline-block;width:1.5px;height:15px;background:#111;vertical-align:-2px;animation:blink 1s steps(2) infinite}
+.task{position:absolute;left:0;right:0;bottom:0;height:42px;background:#1b1d22e6;display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:0 14px;color:#fff;font-size:12px}
+.tray{width:24px;height:24px;border-radius:5px;display:grid;place-items:center;background:#fff2;position:relative}
+.tray i{position:absolute;top:1px;right:1px;width:7px;height:7px;border-radius:50%;background:#f59f00}
+.menu{position:absolute;right:60px;bottom:48px;background:#fff;border-radius:8px;box-shadow:0 8px 24px #0005;padding:5px;width:250px;font-size:13px}
+.menu div{padding:6px 10px;border-radius:5px}.menu div:hover{background:#eef0f3}.menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.wpos{position:absolute;display:flex;justify-content:center}
+.wpos.cb{left:0;right:0;bottom:56px}.wpos.rb{right:26px;bottom:60px;justify-content:flex-end}
+.chat{flex:1;padding:12px;background:#f3f4f6;overflow:hidden}
+.bb{background:#fff;border-radius:14px;padding:7px 11px;margin:6px 0;max-width:75%;font-size:13px}.bb.me{margin-left:auto;background:#d6e4ff}
+.field{flex:none;margin:8px;border:1px solid var(--line);border-radius:20px;padding:8px 12px;font-size:13px;color:#333}
+.kb{flex:none;height:210px;background:#d5d8de;padding:8px 5px;display:grid;gap:6px;grid-template-rows:repeat(4,1fr)}
+.kb div{display:flex;gap:4px;justify-content:center}.kb i{flex:1;max-width:30px;background:#fff;border-radius:5px}.kb i.sp{max-width:170px}
+.ovl{position:absolute;bottom:268px;display:flex}
+.ovl.mid{left:0;right:0;justify-content:center}.ovl.rt{right:12px;justify-content:flex-end}.ovl.full{left:8px;right:8px}.ovl.full>*{width:100%}
+
+/* Widget: peças comuns */
+.fab{width:46px;height:46px;border-radius:50%;background:var(--w);color:#fff;display:grid;place-items:center;box-shadow:0 4px 14px #0006;border:0;padding:0}
+.rb_{width:30px;height:30px;border-radius:50%;border:0;background:#fff2;color:#fff;padding:0;font-size:14px;flex:none}
+.rb_.ok_{background:#fff;color:#111}
+.wave{display:flex;align-items:center;gap:3px;height:26px}
+.wave i{width:3px;border-radius:2px;background:#fff;height:6px;animation:wv .9s ease-in-out infinite}
+@keyframes wv{50%{height:24px}}@keyframes blink{50%{opacity:0}}@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes dot{0%,80%,100%{opacity:.25}40%{opacity:1}}@keyframes slide{0%{left:-40%}100%{left:100%}}@keyframes pulse{50%{box-shadow:0 0 0 12px #ffffff22}}
+.act{background:#fff;color:#111;border:0;border-radius:99px;padding:4px 12px;font-size:12.5px;white-space:nowrap}
+/* A: compacto horizontal */
+.wA{background:var(--w);color:#fff;border-radius:99px;padding:6px;display:flex;align-items:center;gap:10px;box-shadow:0 4px 16px #0006;font-size:13px;max-width:100%}
+.wA.note,.wA.done{padding:8px 16px}.wA.err{padding-left:8px;border:1.5px solid #ff6b6b}
+.wA .cd{color:#ffd43b;font-variant-numeric:tabular-nums}.wA.warnw{border:1.5px solid #ffd43b}
+.dots{display:flex;gap:5px;padding:0 22px}.dots i{width:7px;height:7px;border-radius:50%;background:#fff;animation:dot 1.2s infinite}
+.dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}
+.bang{width:22px;height:22px;border-radius:50%;background:#ff6b6b;display:grid;place-items:center;font-weight:700;flex:none;color:#fff}
+/* B: círculo com balão */
+.wB{display:flex;align-items:center;gap:8px}.wB.col{flex-direction:column;align-items:flex-end}
+.wB .rb_{background:var(--w);box-shadow:0 2px 8px #0005}.wB .rb_.ok_{background:#fff}
+.orb{width:62px;height:62px;border-radius:50%;background:var(--w);color:#fff;display:grid;place-items:center;box-shadow:0 4px 16px #0006;position:relative;font-size:20px}
+.orb.rec{animation:pulse 1.2s infinite;border:2px solid #fff}.orb.warnw{border:2px solid #ffd43b;color:#ffd43b;font-size:15px;font-weight:700}
+.orb.spin::before{content:"";position:absolute;inset:-4px;border-radius:50%;border:3px solid #fff3;border-top-color:#fff;animation:spin .8s linear infinite}
+.orb.good{background:var(--ok)}.orb.badw{background:var(--err)}.orb.sm{width:46px;height:46px}
+.bub{background:#fff;color:var(--ink);border-radius:14px 14px 4px 14px;padding:10px 12px;box-shadow:0 4px 16px #0004;font-size:13px;max-width:250px}
+.bub .row{margin-top:8px}
+/* C: cartão com texto */
+.wC{background:var(--w);color:#fff;border-radius:14px;padding:12px;width:300px;max-width:100%;box-shadow:0 6px 20px #0006;font-size:13px}
+.wC .hd{display:flex;align-items:center;gap:8px;font-weight:600}.wC .hd .tm{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:400;color:#c8ccd4}
+.wC .recdot{width:9px;height:9px;border-radius:50%;background:#ff6b6b;animation:blink 1s steps(2) infinite}
+.wC .wave{justify-content:space-between;margin:10px 0;height:30px}
+.wC .ft{display:flex;gap:8px;margin-top:10px}.wC .ft button{flex:1;background:#fff2;border:0;color:#fff;border-radius:8px}.wC .ft button.pri{background:#fff;color:#111}
+.wC kbd{background:#fff3;border-color:#fff4;color:#fff}.wC .sub{color:#c8ccd4;margin-top:4px;font-size:12.5px}
+.bar{height:4px;border-radius:2px;background:#fff3;margin:10px 0 0;position:relative;overflow:hidden}
+.bar i{position:absolute;top:0;bottom:0;background:#fff;border-radius:2px}.bar.ind i{width:40%;animation:slide 1.1s linear infinite}
+.fabC{background:var(--w);color:#fff;border-radius:12px;padding:8px 12px;display:inline-flex;gap:8px;align-items:center;box-shadow:0 4px 14px #0006;font-size:13px}
+
+/* Configurações */
+.A-body{flex:1;display:flex;min-height:0}
+.A-nav{width:190px;border-right:1px solid var(--line);padding:10px;background:#fafbfc;flex:none}
+.A-nav button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:7px}
+.A-nav button.on{background:var(--accbg);color:var(--acc);font-weight:600}
+.A-main{flex:1;overflow:auto;padding:18px 22px}
+.B-main{flex:1;overflow:auto;padding:0 0 30px}.B-col{max-width:600px;margin:0 auto;padding:0 20px}
+.B-anch{position:sticky;top:0;background:#fffffff0;border-bottom:1px solid var(--line);padding:8px 20px;display:flex;gap:6px;justify-content:center;z-index:2;flex-wrap:wrap}
+.B-anch button{border-radius:99px;padding:3px 12px;font-size:12.5px}
+.B-sec{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-top:16px}
+details.B-sec summary{font-weight:600;font-size:15px;cursor:pointer}details.B-sec[open] summary{margin-bottom:10px}
+.C-tabs{display:flex;justify-content:center;gap:4px;border-bottom:1px solid var(--line);flex:none}
+.C-tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:11px 18px;font-size:15px;color:var(--mut)}
+.C-tabs button.on{border-bottom-color:var(--acc);color:var(--ink);font-weight:600}
+.C-main{flex:1;overflow:auto;padding:18px 22px}
+.C-two{display:grid;grid-template-columns:1fr 1.3fr;gap:22px}.C-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px 26px}
+.C-pan{background:var(--accbg);border-radius:12px;padding:12px 14px}
+.bnav{display:flex;border-top:1px solid var(--line);flex:none}
+.bnav button{flex:1;border:0;border-radius:0;background:none;padding:9px 0 12px;font-size:12px;color:var(--mut)}
+.bnav button.on{color:var(--acc);font-weight:600}
+.lrow{display:flex;gap:10px;align-items:center;padding:13px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.lrow .grow{flex:1;min-width:0}
+
+/* Primeiro uso */
+.fcard{border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
+.fcard.done{background:#f3faf4;border-color:#cfe8d3}.fcard.lock{opacity:.45}
+.fcard h4{margin:0 0 2px;font-size:14.5px}.fcard p{margin:2px 0 8px;color:#454b54;font-size:13px}
+.num{width:22px;height:22px;border-radius:50%;background:#eceef1;display:inline-grid;place-items:center;font-size:12px;margin-right:6px}
+.fcard.done .num{background:var(--ok);color:#fff}
+.dotsn{display:flex;gap:5px;justify-content:center;padding:8px}.dotsn i{width:7px;height:7px;border-radius:50%;background:#d5d8de}.dotsn i.on{background:var(--acc)}
+.wz{flex:1;display:flex;flex-direction:column;padding:22px 20px 16px;overflow:auto}
+.wz h2{font-size:22px;margin-top:20px}.wz .big{font-size:44px}.wz .sp{flex:1}
+.full{width:100%;padding:10px}
+</style>
+</head>
+<body>
+<div id="top">
+  <span class="tag">PROTÓTIPO</span><b>OpenMic · Telas da v1</b>
+  <span class="seg" id="segScreen"></span>
+  <span class="seg" id="segPlat"></span>
+  <small style="color:#9aa1ab">Nada é salvo. Dados de exemplo.</small>
+</div>
+<div id="stage"></div>
+<div class="cap" id="cap"></div>
+<div id="sw"><button data-do="cyc:-1">◀</button><span id="swl"></span><button data-do="cyc:1">▶</button></div>
+
+<script>
+// ---------- estado ----------
+const VARIANTS = {
+  A: 'Compacto horizontal · menu lateral · lista única',
+  B: 'Círculo com balão · página única · passo a passo',
+  C: 'Cartão com texto · Dicionário em destaque · guia progressivo',
+};
+const q = new URLSearchParams(location.search);
+const S = { variant: q.get('variant') || 'A', screen: q.get('screen') || 'widget', plat: q.get('plat') || 'win',
+  w: q.get('w') || 'rec', tab: q.get('tab') || '', fabOn: false, tray: false, edit: -1, open: -1 };
+const D = {
+  keyOk: true, histOn: true, fab: false, autostart: true, sounds: true, update: true,
+  langs: [{ n: 'Português (Brasil)', v: true }, { n: 'Inglês', v: true }, { n: 'Espanhol', v: false }],
+  terms: [
+    { g: 'Tauri', f: [], o: 'aprendido', when: 'há 2 h' }, { g: 'QuickJS', f: [], o: 'aprendido', when: 'ontem' },
+    { g: 'Groq', f: ['grok', 'groc'], o: 'manual' }, { g: 'Turborepo', f: ['turbo repo'], o: 'manual' },
+    { g: 'OpenMic', f: ['open mike'], o: 'manual' }, { g: 'Algarve', f: [], o: 'manual' },
+  ],
+  hist: [
+    { t: 'Oi, Ana. Consegui terminar o relatório e mando até as cinco.', r: 'oi ana é consegui terminar o relatório e mando até as cinco', d: 'hoje, 14:32', l: 'Português', c: true },
+    { t: 'o deploy do turborepo ficou pra sexta porque faltou revisar o pr', r: 'o deploy do turborepo ficou pra sexta porque faltou revisar o pr', d: 'hoje, 11:05', l: 'Português', c: false },
+    { t: 'Sounds good, let\'s sync tomorrow morning.', r: 'sounds good uh let\'s sync tomorrow morning', d: 'ontem, 18:40', l: 'Inglês', c: true },
+    { t: 'Comprar pão, leite e café.', r: 'comprar pão leite e... e café', d: 'seg., 09:12', l: 'Português', c: true },
+  ],
+};
+const FU = { step: 0, key: false, mic: false, ov: false, a11y: 0, hist: true };
+const win = () => S.plat === 'win';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const MIC = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+
+// ---------- Widget ----------
+const WS = () => [
+  { id: 'idle', g: 'Fluxo normal', label: 'Em repouso (FAB)', desc: win() ? 'Windows: o FAB vem escondido por padrão; só o ícone da bandeja fica visível. Ligado, fica sempre no topo, arrastável.' : 'Android: o FAB só aparece com o teclado aberto e nunca em campos de senha.' },
+  { id: 'rec', label: 'Gravando', desc: '✕ cancela' + (win() ? ' (ou Esc)' : '') + ', ✓ conclui' + (win() ? ' (ou tocar Ctrl+Win / soltar as teclas)' : ' (ou tocar de novo)') + '. A onda segue o nível do áudio.' },
+  { id: 'rec430', label: 'Gravando · aviso aos 4:30', desc: 'Faltam 30 s para o máximo de 5 min. Ao atingir o limite, a gravação para e o Ditado é processado.' },
+  { id: 'proc', label: 'Processando', desc: 'Transcrição e Limpeza. O ✕ continua cancelando. Nova ativação é ignorada.' },
+  { id: 'done', label: 'Concluído', desc: 'Texto inserido. Some sozinho em menos de 1 s e volta ao FAB (ou desaparece).' },
+  { id: 'copied', g: 'Avisos (somem sozinhos)', kind: 'note', ic: '📋', label: 'Texto copiado', text: win() ? 'Texto copiado: cole com Ctrl+V' : 'Texto copiado: toque e segure para colar', desc: 'Sem campo editável, inserção recusada, janela elevada ou foco mudou.' },
+  { id: 'raw', kind: 'note', ic: 'ℹ️', label: 'Inserido sem Limpeza', text: 'Inserido sem Limpeza', desc: 'A Limpeza falhou ou estourou o tempo; o texto entrou cru.' },
+  { id: 'cleanoff', kind: 'note', ic: 'ℹ️', label: 'Limpeza indisponível', text: 'Limpeza indisponível no momento. O texto entra sem Limpeza.', desc: 'Os dois modelos de Limpeza saíram de linha. No máximo uma vez por dia.' },
+  { id: 'nothing', kind: 'note', ic: '🔇', label: 'Nada ouvido', text: 'Nada ouvido', desc: 'Menos de 0,5 s ou silêncio. Nada foi enviado à Groq.' },
+  { id: 'password', kind: 'note', ic: '🔒', label: 'Campo de senha', text: 'Ditado desativado em campo de senha', winOnly: true, desc: 'Só no Windows. No Android o FAB nem aparece nesses campos.' },
+  { id: 'offline', g: 'Erros (ficam até o usuário agir)', kind: 'err', label: 'Sem conexão', text: 'Sem conexão', action: 'Tentar de novo', desc: 'O áudio fica guardado. Some com "Tentar de novo", ✕ ou um novo Ditado.' },
+  { id: 'limit', kind: 'err', label: 'Limite da Groq', text: 'Limite da Groq atingido', sub: 'Volta em 2 min', action: 'Tentar de novo', desc: '429 no Whisper depois de tentar a reserva. Mostra o retry-after quando existe.' },
+  { id: 'badkey', kind: 'err', label: 'Chave inválida', text: 'Chave Groq inválida', action: 'Configurações', desc: '401. O áudio fica guardado; o botão abre as configurações no campo da chave.' },
+  { id: 'mic', kind: 'err', label: 'Microfone', text: 'Microfone indisponível', action: win() ? 'Abrir privacidade' : 'Ver permissões', desc: 'Aparece na ativação. Leva à privacidade do Windows ou à tela de primeiro uso do Android.' },
+];
+const wave = n => '<span class="wave">' + Array.from({ length: n }, (_, i) => `<i style="animation-delay:-${(i * 37 % 90) / 100}s"></i>`).join('') + '</span>';
+const X = '<button class="rb_" title="Cancelar">✕</button>', OK = '<button class="rb_ ok_" title="Concluir">✓</button>';
+const FAB = `<button class="fab" title="Ditar">${MIC}</button>`;
+
+function wA(s) {
+  if (s.id === 'idle') return FAB;
+  if (s.id === 'rec') return `<div class="wA">${X}${wave(14)}${OK}</div>`;
+  if (s.id === 'rec430') return `<div class="wA warnw">${X}${wave(9)}<b class="cd">0:30</b>${OK}</div>`;
+  if (s.id === 'proc') return `<div class="wA">${X}<span class="dots"><i></i><i></i><i></i></span></div>`;
+  if (s.id === 'done') return `<div class="wA done">✓</div>`;
+  if (s.kind === 'note') return `<div class="wA note"><span>${s.ic}</span><span>${s.text}</span></div>`;
+  return `<div class="wA err"><span class="bang">!</span><span>${s.text}${s.sub ? ` <small style="color:#c8ccd4">· ${s.sub}</small>` : ''}</span><button class="act">${s.action}</button>${X}</div>`;
+}
+function wB(s) {
+  if (s.id === 'idle') return FAB;
+  if (s.id === 'rec') return `<div class="wB">${X}<div class="orb rec">${wave(5)}</div>${OK}</div>`;
+  if (s.id === 'rec430') return `<div class="wB">${X}<div class="orb warnw">0:30</div>${OK}</div>`;
+  if (s.id === 'proc') return `<div class="wB">${X}<div class="orb spin">${MIC}</div></div>`;
+  if (s.id === 'done') return `<div class="wB"><div class="orb good">✓</div></div>`;
+  if (s.kind === 'note') return `<div class="wB col"><div class="bub">${s.text}</div><div class="orb sm">${s.ic}</div></div>`;
+  return `<div class="wB col"><div class="bub"><b>${s.text}</b>${s.sub ? `<div class="mut">${s.sub}</div>` : ''}<div class="row"><button class="pri">${s.action}</button><button>Descartar</button></div></div><div class="orb sm badw">!</div></div>`;
+}
+function wC(s) {
+  const esck = win() ? ' <kbd>Esc</kbd>' : '';
+  if (s.id === 'idle') return `<div class="fabC">${MIC}<span>Ditar</span>${win() ? '<kbd style="background:#fff3;border-color:#fff4;color:#fff">Ctrl</kbd><kbd style="background:#fff3;border-color:#fff4;color:#fff">Win</kbd>' : ''}</div>`;
+  if (s.id === 'rec') return `<div class="wC"><div class="hd"><span class="recdot"></span>Gravando<span class="tm">0:12</span></div>${wave(34)}<div class="ft"><button>✕ Cancelar${esck}</button><button class="pri">✓ Concluir</button></div></div>`;
+  if (s.id === 'rec430') return `<div class="wC"><div class="hd"><span class="recdot"></span>Gravando · faltam 30 s<span class="tm" style="color:#ffd43b">4:30</span></div>${wave(34)}<div class="bar"><i style="left:0;width:90%;background:#ffd43b"></i></div><div class="ft"><button>✕ Cancelar${esck}</button><button class="pri">✓ Concluir</button></div></div>`;
+  if (s.id === 'proc') return `<div class="wC"><div class="hd">Processando…</div><div class="bar ind"><i></i></div><div class="ft"><button>✕ Cancelar${esck}</button></div></div>`;
+  if (s.id === 'done') return `<div class="wC"><div class="hd"><span style="color:#69db7c">✓</span> Texto inserido</div></div>`;
+  if (s.kind === 'note') return `<div class="wC"><div class="hd"><span>${s.ic}</span><span>${s.text}</span></div></div>`;
+  return `<div class="wC" style="border:1.5px solid #ff6b6b"><div class="hd"><span class="bang">!</span>${s.text}</div><div class="sub">${s.sub ? s.sub + '. ' : ''}${s.id === 'mic' ? 'O OpenMic não conseguiu usar o microfone.' : 'Sua fala está guardada.'}</div><div class="ft"><button>Descartar</button><button class="pri">${s.action}</button></div></div>`;
+}
+const widget = s => ({ A: wA, B: wB, C: wC }[S.variant](s));
+
+function scrWidget() {
+  const list = WS(), s = list.find(x => x.id === S.w) || list[1];
+  const side = `<div class="side"><button class="pri" style="text-align:center;margin-bottom:8px" data-do="play">▶ Reproduzir um Ditado</button>` +
+    list.map(x => (x.g ? `<h3>${x.g}</h3>` : '') + `<button class="${x.id === s.id ? 'on' : ''}" data-do="set:w:${x.id}">${x.label}${x.winOnly ? ' <small>(Windows)</small>' : ''}</button>`).join('') +
+    (win() ? `<h3>Windows</h3><div class="item"><span class="grow">FAB visível</span><button class="sw ${S.fabOn ? 'on' : ''}" data-do="flag:fabOn"></button></div><div class="item"><span class="grow">Menu da bandeja</span><button class="sw ${S.tray ? 'on' : ''}" data-do="flag:tray"></button></div>` : '') + `</div>`;
+  let hidden = '';
+  let wHtml = widget(s);
+  if (win() && s.id === 'idle' && !S.fabOn) { wHtml = ''; hidden = ' Aqui o FAB está escondido: nada flutua na tela.'; }
+  if (!win() && s.winOnly) { wHtml = ''; hidden = ' No Android não há aviso: o FAB não aparece.'; }
+  setCap(`<b>${s.label}.</b> ${s.desc}${hidden}`);
+  if (win()) {
+    const menu = S.tray ? `<div class="menu"><div>Configurações</div><div>${S.fabOn ? '✓ ' : ''}Mostrar FAB</div>${['offline', 'limit', 'badkey'].includes(s.id) ? '<div>Tentar de novo o último Ditado</div>' : ''}<hr><div style="color:var(--acc)">Atualizar para a versão 1.1.0</div><hr><div>Sair</div></div>` : '';
+    return side + `<div class="desk"><div class="note"><div class="tb"><span>Sem título - Bloco de notas</span><span>— ☐ ✕</span></div><p>Oi, Ana. Consegui terminar o relatório e mando até as cinco.<span class="caret"></span></p></div>
+      <div class="wpos ${S.fabOn ? 'rb' : 'cb'}">${wHtml}</div>${menu}
+      <div class="task"><span>▲</span><span class="tray" title="OpenMic na bandeja">${MIC.replace(/20/g, '15')}<i></i></span><span>14:32</span></div></div>`;
+  }
+  const pos = { A: 'mid', B: 'rt', C: 'full' }[S.variant];
+  return side + `<div class="phone"><div class="sb"><span>14:32</span><span>▂▄▆ 82%</span></div><div class="appbar">← Ana</div>
+    <div class="chat"><div class="bb">Conseguiu ver o relatório?</div><div class="bb me">Vi sim, quase pronto</div><div class="bb">Me avisa quando mandar 🙏</div></div>
+    <div class="field">Oi, Ana. Consegui terminar<span class="caret"></span></div>
+    <div class="kb">${[10, 9, 9].map(n => '<div>' + '<i></i>'.repeat(n) + '</div>').join('')}<div><i></i><i class="sp"></i><i></i></div></div>
+    <div class="ovl ${s.id === 'idle' && S.variant !== 'C' ? 'rt' : pos}">${wHtml}</div></div>`;
+}
+
+// ---------- Configurações: conteúdo ----------
+const sw = (k, on) => `<button class="sw ${on ? 'on' : ''}" data-do="tog:${k}"></button>`;
+const tog = (k, t, sub) => `<div class="item"><div class="grow"><div>${t}</div>${sub ? `<small>${sub}</small>` : ''}</div>${sw(k, D[k])}</div>`;
+const GROQ_NOTE = `<div class="notice">Seu áudio e seu texto são enviados à Groq com a sua chave. Por padrão ela não os guarda, mas pode retê-los por até 30 dias para investigar falhas ou abuso. Você pode desativar isso na sua conta. <a href="#">Data Controls ↗</a></div>`;
+const keyField = () => `<div class="row"><input class="grow" type="password" value="gsk_exemplo_exemplo_exemplo" aria-label="Chave da Groq"><button>Colar</button></div>`;
+function secKey() {
+  return keyField() + (D.keyOk ? `<p class="ok">✓ Chave válida</p>` : `<p class="bad">Chave Groq inválida</p>`) +
+    `<p><a href="#">Criar uma chave gratuita em console.groq.com ↗</a> <button class="link" data-do="tog:keyOk" style="float:right;color:var(--mut)">(protótipo: alternar válida/inválida)</button></p>` + GROQ_NOTE +
+    `<small>A chave fica guardada no cofre do ${win() ? 'Windows' : 'Android'}.</small>`;
+}
+function secLangs() {
+  return `<p class="mut" style="margin-top:0">Os idiomas em que você dita. Não mudam o idioma da interface.</p>` +
+    D.langs.map((l, i) => `<div class="item"><span class="num">${i + 1}</span><div class="grow">${l.n} ${i === 0 ? '<span class="badge">Idioma principal</span>' : ''} ${l.v ? '' : '<span class="badge amber">não verificado</span>'}</div>${i > 0 ? `<button data-do="lup:${i}" title="Subir">↑</button>` : ''}${D.langs.length > 1 ? `<button data-do="ldel:${i}">Remover</button>` : ''}</div>`).join('') +
+    `<div class="row" style="margin-top:10px"><select class="grow" id="lsel"><option>Francês</option><option>Alemão</option><option>Italiano</option><option>Japonês</option></select><button data-do="ladd">Adicionar idioma</button></div>
+    <div class="notice">${D.langs.length === 1 ? 'Com um só idioma, todo Ditado é tratado como ' + D.langs[0].n + '.' : 'Com vários idiomas, o idioma de cada Ditado é detectado sozinho. Se a detecção cair fora da lista, vale o Idioma principal.'} Só português e inglês foram verificados.</div>`;
+}
+const dictAdd = () => `<div class="row wrap stackm"><input class="grow" id="tg" placeholder="Grafia correta (ex.: Kubernetes)"><input class="grow" id="tf" placeholder="Formas ouvidas, opcional (ex.: cubernetes)"><button class="pri" data-do="tadd">Adicionar Termo</button></div>`;
+function termRow(t, i, showWhen) {
+  if (S.edit === i) return `<div class="item"><div class="grow"><div class="row wrap"><input id="eg" value="${esc(t.g)}" style="width:130px"><input class="grow" id="ef" value="${esc(t.f.join(', '))}" placeholder="Formas ouvidas, separadas por vírgula"></div></div><button class="pri" data-do="tsave:${i}">Salvar</button><button data-do="set:edit:-1">Cancelar</button></div>`;
+  return `<div class="item"><div class="grow"><b>${esc(t.g)}</b> ${showWhen ? `<small>· aprendido ${t.when}</small>` : t.o === 'aprendido' ? '<span class="badge gray">aprendido</span>' : ''}<div>${t.f.map(f => `<span class="chip">${esc(f)}</span>`).join('') || (showWhen ? '<small>Sem Formas ouvidas</small>' : '')}</div></div><button data-do="set:edit:${i}">Editar</button><button class="danger" data-do="tdel:${i}">Remover</button></div>`;
+}
+const dictRecent = () => { const r = D.terms.map((t, i) => [t, i]).filter(([t]) => t.o === 'aprendido'); return r.length ? r.map(([t, i]) => termRow(t, i, true)).join('') : '<p class="mut">Nada aprendido ainda. Quando você corrigir no próprio campo uma palavra que acabou de ditar, ela aparece aqui.</p>'; };
+const dictAll = () => D.terms.map((t, i) => termRow(t, i, false)).join('');
+const dictIO = () => `<div class="row" style="margin-top:12px"><button>Exportar…</button><button>Importar…</button><small class="grow">Importar soma ao Dicionário.</small></div>`;
+const secDict = () => dictAdd() + `<h3>Aprendidos recentemente</h3>` + dictRecent() + `<h3>Todos os Termos (${D.terms.length})</h3>` + dictAll() + dictIO();
+function secHist() {
+  const head = tog('histOn', 'Guardar o Histórico', 'Os últimos 50 Ditados, por até 7 dias, só neste aparelho. Desligar apaga tudo na hora.');
+  if (!D.histOn) return head + '<p class="mut">Histórico desligado. Nenhum Ditado é guardado.</p>';
+  return head + (D.hist.length ? D.hist.map((h, i) => `<div class="item" style="display:block"><div class="row" data-do="hopen:${i}" style="cursor:pointer"><div class="grow"><div class="${S.open === i ? '' : 'trunc'}">${esc(h.t)}</div><small>${h.d} · ${h.l}</small> ${h.c ? '' : '<span class="badge amber">sem Limpeza</span>'}</div><span class="mut">${S.open === i ? '▴' : '▾'}</span></div>` +
+    (S.open === i ? `<div class="raw"><small>Texto cru</small><br>${esc(h.r)}</div><div class="row wrap"><button>Copiar</button><button>Copiar o cru</button><button class="danger" data-do="hdel:${i}">Apagar</button></div>` : '') + `</div>`).join('') +
+    `<div class="row" style="margin-top:12px"><button class="danger" data-do="hclear">Apagar tudo…</button></div>` : '<p class="mut">Nenhum Ditado ainda.</p>');
+}
+function secPlatform() {
+  if (win()) return `<div class="item"><div class="grow"><div>Atalho do Ditado</div><small>Toque para começar e parar, ou segure para falar.</small></div><kbd>Ctrl</kbd>+<kbd>Win</kbd></div>` +
+    tog('fab', 'Mostrar o FAB', 'Um botão sempre visível para ditar com um clique.') + tog('autostart', 'Iniciar com o Windows') + tog('sounds', 'Sons de início e fim');
+  return tog('sounds', 'Sons de início e fim') + `<h3>Permissões</h3>` + ['Acessibilidade', 'Aparecer sobre outros apps', 'Microfone'].map(p => `<div class="item"><span class="grow">${p}</span><span class="ok" style="margin:0">✓ Ativa</span></div>`).join('') +
+    `<p><button class="link" data-do="set:screen:first">Rever o primeiro uso →</button></p>`;
+}
+function secAbout() {
+  return (D.update ? `<div class="notice" style="background:var(--accbg);border-color:#c5d0ff"><div class="row"><span class="grow"><b>Versão 1.1.0 disponível</b></span><button class="pri">${win() ? 'Atualizar' : 'Baixar o APK'}</button></div></div>` : '') +
+    `<div class="item"><div class="grow">OpenMic 1.0.0<br><small>${D.update ? 'Há uma versão nova.' : 'Você está na versão mais recente.'}</small></div><button data-do="tog:update">Verificar agora</button></div>
+    <p class="mut">Gratuito e de código aberto (MIT). <a href="#">GitHub ↗</a></p>`;
+}
+const SECS = { geral: ['Geral', secPlatform], chave: ['Chave Groq', secKey], idiomas: ['Idiomas', secLangs], dic: ['Dicionário', secDict], hist: ['Histórico', secHist], sobre: ['Sobre', secAbout] };
+const sum = { geral: () => win() ? 'Atalho, FAB, sons' : 'Sons e permissões', chave: () => D.keyOk ? 'Válida' : 'Inválida', idiomas: () => D.langs.map(l => l.n).join(', '), dic: () => `${D.terms.length} Termos · ${D.terms.filter(t => t.o === 'aprendido').length} aprendidos recentemente`, hist: () => D.histOn ? `Ligado · ${D.hist.length} Ditados` : 'Desligado', sobre: () => '1.0.0' + (D.update ? ' · atualização disponível' : '') };
+const frame = (title, inner) => win() ? `<div class="win"><div class="tb"><span>OpenMic · ${title}</span><span>— ☐ ✕</span></div>${inner}</div>` : `<div class="phone"><div class="sb"><span>14:32</span><span>▂▄▆ 82%</span></div>${inner}</div>`;
+
+// A: menu lateral (Windows) / lista que abre subtelas (Android)
+function cfgA() {
+  if (win()) { const t = SECS[S.tab] ? S.tab : 'geral';
+    return frame('Configurações', `<div class="A-body"><nav class="A-nav">${Object.entries(SECS).map(([k, [n]]) => `<button class="${k === t ? 'on' : ''}" data-do="set:tab:${k}">${n}${k === 'sobre' && D.update ? ' <span class="badge">1</span>' : ''}</button>`).join('')}</nav><div class="A-main"><h2>${SECS[t][0]}</h2>${SECS[t][1]()}</div></div>`); }
+  if (!SECS[S.tab]) return frame('', `<div class="appbar">Configurações</div><div class="scroll">${Object.entries(SECS).map(([k, [n]]) => `<div class="lrow" data-do="set:tab:${k}"><div class="grow"><div>${n}</div><small class="trunc" style="display:block">${sum[k]()}</small></div><span class="mut">›</span></div>`).join('')}</div>`);
+  return frame('', `<div class="appbar"><span data-do="set:tab:" style="cursor:pointer">←</span>${SECS[S.tab][0]}</div><div class="scroll">${SECS[S.tab][1]()}</div>`);
+}
+// B: página única
+function cfgB() {
+  if (win()) return frame('Configurações', `<div class="B-main"><div class="B-anch">${Object.entries(SECS).map(([k, [n]]) => `<button data-do="go:${k}">${n}</button>`).join('')}</div><div class="B-col">${Object.entries(SECS).map(([k, [n, f]]) => `<section class="B-sec" id="s-${k}"><h2>${n}</h2>${f()}</section>`).join('')}</div></div>`);
+  return frame('', `<div class="appbar">Configurações</div><div class="scroll" style="padding-top:0">${Object.entries(SECS).map(([k, [n, f]]) => `<details class="B-sec" ${(S.tab || 'chave') === k ? 'open' : ''}><summary data-do="acc:${k}">${n} <small style="font-weight:400">· ${sum[k]()}</small></summary>${f()}</details>`).join('')}</div>`);
+}
+// C: Dicionário e Histórico como telas principais; o resto em Ajustes
+function cfgC() {
+  const t = ['dic', 'hist', 'aj'].includes(S.tab) ? S.tab : 'dic';
+  const tabs = [['dic', 'Dicionário', '📖'], ['hist', 'Histórico', '🕘'], ['aj', 'Ajustes', '⚙️']];
+  let body;
+  if (t === 'dic') body = win() ? `<div class="C-two"><div><div class="C-pan"><h3 style="margin-top:0">Aprendidos recentemente</h3>${dictRecent()}</div><h3>Novo Termo</h3>${dictAdd()}${dictIO()}</div><div><h3 style="margin-top:0">Todos os Termos (${D.terms.length})</h3>${dictAll()}</div></div>`
+    : `<div class="C-pan"><h3 style="margin-top:0">Aprendidos recentemente</h3>${dictRecent()}</div><h3>Novo Termo</h3>${dictAdd()}<h3>Todos os Termos (${D.terms.length})</h3>${dictAll()}${dictIO()}`;
+  else if (t === 'hist') body = secHist();
+  else body = `<div class="${win() ? 'C-grid' : ''}">${['chave', 'idiomas', 'geral', 'sobre'].map(k => `<div><h3 style="margin-top:${win() ? 0 : 16}px">${SECS[k][0]}</h3>${SECS[k][1]()}</div>`).join('')}</div>`;
+  const dot = D.update ? ' <span class="badge">1</span>' : '';
+  if (win()) return frame('OpenMic', `<div class="C-tabs">${tabs.map(([k, n]) => `<button class="${k === t ? 'on' : ''}" data-do="set:tab:${k}">${n}${k === 'aj' ? dot : ''}</button>`).join('')}</div><div class="C-main">${body}</div>`);
+  return frame('', `<div class="appbar">${tabs.find(x => x[0] === t)[1]}</div><div class="scroll">${body}</div><div class="bnav">${tabs.map(([k, n, ic]) => `<button class="${k === t ? 'on' : ''}" data-do="set:tab:${k}">${ic}<br>${n}${k === 'aj' ? dot : ''}</button>`).join('')}</div>`);
+}
+function scrConfig() {
+  setCap({ A: '<b>A.</b> Seis seções com o mesmo peso. No Windows, menu lateral; no Android, lista que abre subtelas.', B: '<b>B.</b> Tudo numa página só, na ordem de importância. No Windows, atalhos no topo; no Android, seções que abrem e fecham.', C: '<b>C.</b> O app abre no Dicionário. Histórico é a segunda aba; chave, idiomas e opções ficam juntos em Ajustes.' }[S.variant] + ' Sem seletor de modelo em nenhuma variante.');
+  return ({ A: cfgA, B: cfgB, C: cfgC }[S.variant])();
+}
+
+// ---------- Primeiro uso (Android) ----------
+const FUI = [
+  { id: 'key', t: 'Chave da Groq', d: 'O OpenMic usa a sua própria chave, que é gratuita.' },
+  { id: 'mic', t: 'Microfone', d: 'Para ouvir o que você dita.' },
+  { id: 'ov', t: 'Aparecer sobre outros apps', d: 'Para mostrar o FAB quando o teclado abrir.' },
+  { id: 'a11y', t: 'Serviço de Acessibilidade', d: 'Para encontrar o campo de texto em uso e escrever nele. Nunca atua em campos de senha.' },
+];
+const fuDone = id => id === 'a11y' ? FU.a11y >= 2 : FU[id];
+const fuAll = () => FUI.every(x => fuDone(x.id));
+function fuAction(id) {
+  if (fuDone(id)) return `<div class="ok">✓ Pronto</div>`;
+  if (id === 'key') return keyField() + `<p style="margin:6px 0"><a href="#">Criar uma chave em console.groq.com ↗</a></p>` + GROQ_NOTE + `<button class="pri full" data-do="fu:key">Validar a chave</button>`;
+  if (id === 'mic') return `<button class="pri full" data-do="fu:mic">Permitir o microfone</button>`;
+  if (id === 'ov') return `<button class="pri full" data-do="fu:ov">Abrir a configuração</button>`;
+  if (FU.a11y === 0) return `<button class="pri full" data-do="fu:a11y">Abrir a Acessibilidade</button><small>Em "Apps instalados", toque em OpenMic e ative.</small>`;
+  return `<div class="notice warn"><b>A Acessibilidade continua desligada.</b><br>Se o Android mostrou "Configuração restrita":<br>1. Abra as Informações do app.<br>2. Toque em ⋮ no canto de cima.<br>3. Escolha "Permitir configurações restritas".<br>4. Volte aqui e tente de novo.</div><div class="row"><button class="grow">Informações do app</button><button class="pri grow" data-do="fu:a11y">Tentar de novo</button></div>`;
+}
+const fuExtras = () => `<div class="item"><div class="grow">Idioma principal<br><small>Português (Brasil), o idioma do sistema. Outros idiomas entram nas configurações.</small></div></div>
+  <div class="item"><div class="grow">Histórico<br><small>Seus últimos Ditados ficam guardados só neste aparelho, por até 7 dias. Você pode desligar.</small></div><button class="sw ${FU.hist ? 'on' : ''}" data-do="fuh"></button></div>`;
+const ph = inner => `<div class="phone"><div class="sb"><span>14:32</span><span>▂▄▆ 82%</span></div>${inner}</div>`;
+// A: lista única, tudo visível
+function fuA() {
+  const n = FUI.filter(x => fuDone(x.id)).length;
+  return ph(`<div class="scroll"><h2 style="font-size:21px;margin-top:8px">Vamos preparar o OpenMic</h2><p class="mut">${n} de 4 prontos. A ordem é livre.</p>
+    ${FUI.map((x, i) => `<div class="fcard ${fuDone(x.id) ? 'done' : ''}"><h4><span class="num">${fuDone(x.id) ? '✓' : i + 1}</span>${x.t}</h4><p>${x.d}</p>${fuDone(x.id) ? '' : fuAction(x.id)}</div>`).join('')}
+    ${fuExtras()}<button class="pri full" style="margin-top:14px" ${fuAll() ? '' : 'disabled'}>Começar a ditar</button></div>`);
+}
+// B: passo a passo, uma coisa por tela
+function fuB() {
+  const st = FU.step, last = FUI.length + 2, it = FUI[st - 1];
+  let body, can = true;
+  if (st === 0) body = `<div class="big">🎙️</div><h2>Fale em vez de digitar</h2><p>O OpenMic põe um botão sobre o teclado. Toque, fale, e o texto entra no campo que você está usando.</p><p class="mut">São 4 passos rápidos. Gratuito, sem conta e sem servidor nosso.</p>`;
+  else if (it) { body = `<small>Passo ${st} de 4</small><h2>${it.t}</h2><p>${it.d}</p>${fuAction(it.id)}`; can = fuDone(it.id); }
+  else if (st === last - 1) body = `<h2>Últimos detalhes</h2>${fuExtras()}`;
+  else body = `<div class="big">✅</div><h2>Tudo pronto</h2><p>Abra qualquer app, toque num campo de texto e procure o botão do OpenMic sobre o teclado.</p>`;
+  return ph(`<div class="wz">${body}<div class="sp"></div><div class="dotsn">${Array.from({ length: last + 1 }, (_, i) => `<i class="${i === st ? 'on' : ''}"></i>`).join('')}</div>
+    <div class="row">${st > 0 ? `<button class="grow" data-do="fus:-1">Voltar</button>` : ''}<button class="pri grow" ${can ? '' : 'disabled'} ${st < last ? 'data-do="fus:1"' : ''}>${st === 0 ? 'Começar' : st === last ? 'Fechar' : 'Continuar'}</button></div></div>`);
+}
+// C: guia progressivo, só o próximo passo aberto, com teste no fim
+function fuC() {
+  const next = FUI.findIndex(x => !fuDone(x.id));
+  return ph(`<div class="scroll"><h2 style="font-size:21px;margin-top:8px">${fuAll() ? 'Pronto. Faça um teste.' : `Falta${4 - (next < 0 ? 4 : next) > 1 ? 'm' : ''} ${4 - next} passo${4 - next > 1 ? 's' : ''} para ditar`}</h2>
+    ${FUI.map((x, i) => fuDone(x.id) ? `<div class="fcard done" style="padding:8px 12px"><span class="num">✓</span>${x.t}</div>` : i === next ? `<div class="fcard"><h4><span class="num">${i + 1}</span>${x.t}</h4><p>${x.d}</p>${fuAction(x.id)}</div>` : `<div class="fcard lock" style="padding:8px 12px"><span class="num">${i + 1}</span>${x.t}</div>`).join('')}
+    ${fuAll() ? `<div class="fcard"><h4>Teste aqui</h4><p>Toque no botão e diga uma frase.</p><div class="row"><input class="grow" placeholder="O texto aparece aqui">${FAB}</div></div>${fuExtras()}<button class="pri full" style="margin-top:14px">Concluir</button>` : ''}</div>`);
+}
+function scrFirst() {
+  setCap({ A: '<b>A.</b> Uma tela só com os quatro itens abertos; a ordem é livre.', B: '<b>B.</b> Um passo por tela, com boas-vindas e encerramento.', C: '<b>C.</b> Só o próximo passo fica aberto; no fim, um campo para testar o Ditado ali mesmo.' }[S.variant] + ' Só existe no Android. No Windows, sem chave, o atalho abre as configurações no campo da chave. O bloqueio das "configurações restritas" aparece ao tocar em "Abrir a Acessibilidade" pela primeira vez. <button class="link" data-do="fureset">Recomeçar</button>');
+  return ({ A: fuA, B: fuB, C: fuC }[S.variant])();
+}
+
+// ---------- ações e render ----------
+let timers = [];
+const ACT = {
+  set(k, v) { S[k] = k === 'edit' ? +v : v; },
+  flag(k) { S[k] = !S[k]; },
+  tog(k) { if (k === 'histOn' && D.histOn && !confirm('Desligar apaga agora todo o Histórico. Continuar?')) return; D[k] = !D[k]; if (k === 'histOn' && !D.histOn) D.hist = []; },
+  cyc(d) { const ks = Object.keys(VARIANTS); S.variant = ks[(ks.indexOf(S.variant) + +d + ks.length) % ks.length]; },
+  play() { timers.forEach(clearTimeout); timers = [['idle', 0], ['rec', 700], ['proc', 3200], ['done', 4600], ['idle', 5500]].map(([w, t]) => setTimeout(() => { S.w = w; render(); }, t)); },
+  lup(i) { i = +i;[D.langs[i - 1], D.langs[i]] = [D.langs[i], D.langs[i - 1]]; },
+  ldel(i) { D.langs.splice(+i, 1); },
+  ladd() { const n = document.getElementById('lsel').value; if (!D.langs.some(l => l.n === n)) D.langs.push({ n, v: false }); },
+  tadd() { const g = document.getElementById('tg').value.trim(); if (!g) return; D.terms.unshift({ g, f: split(document.getElementById('tf').value), o: 'manual' }); },
+  tsave(i) { const t = D.terms[+i]; t.g = document.getElementById('eg').value.trim() || t.g; t.f = split(document.getElementById('ef').value); S.edit = -1; },
+  tdel(i) { D.terms.splice(+i, 1); S.edit = -1; },
+  hopen(i) { S.open = S.open === +i ? -1 : +i; },
+  hdel(i) { D.hist.splice(+i, 1); S.open = -1; },
+  hclear() { if (confirm('Apagar todo o Histórico?')) D.hist = []; },
+  go(k) { document.getElementById('s-' + k).scrollIntoView({ behavior: 'smooth' }); return false; },
+  acc(k) { S.tab = S.tab === k ? 'none' : k; },
+  fu(id) { if (id === 'a11y') FU.a11y++; else FU[id] = true; },
+  fus(d) { FU.step += +d; },
+  fuh() { FU.hist = !FU.hist; },
+  fureset() { Object.assign(FU, { step: 0, key: false, mic: false, ov: false, a11y: 0, hist: true }); },
+};
+const split = s => s.split(',').map(x => x.trim()).filter(Boolean);
+function setCap(h) { document.getElementById('cap').innerHTML = h; }
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-do]'); if (!el) return;
+  const [fn, ...a] = el.dataset.do.split(':');
+  if (fn === 'acc') e.preventDefault();
+  if (ACT[fn](...a) !== false) render();
+});
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input,textarea,select,[contenteditable]')) return;
+  if (e.key === 'ArrowLeft') { ACT.cyc(-1); render(); } if (e.key === 'ArrowRight') { ACT.cyc(1); render(); }
+});
+function render() {
+  const p = new URLSearchParams({ variant: S.variant, screen: S.screen, plat: S.plat }); if (S.screen === 'widget') p.set('w', S.w); if (S.tab && S.screen === 'config') p.set('tab', S.tab);
+  try { history.replaceState(null, '', '?' + p); } catch (e) { /* pré-visualização sem URL */ }
+  const seg = (id, key, opts) => document.getElementById(id).innerHTML = opts.map(([v, n]) => `<button class="${S[key] === v ? 'on' : ''}" data-do="set:${key}:${v}">${n}</button>`).join('');
+  seg('segScreen', 'screen', [['widget', 'Widget'], ['config', 'Configurações'], ['first', 'Primeiro uso (Android)']]);
+  seg('segPlat', 'plat', [['win', 'Windows'], ['and', 'Android']]);
+  const main = document.querySelector('.A-main,.B-main,.C-main,.scroll'), top = main ? main.scrollTop : 0;
+  document.getElementById('stage').innerHTML = S.screen === 'widget' ? scrWidget() : S.screen === 'config' ? scrConfig() : scrFirst();
+  const m2 = document.querySelector('.A-main,.B-main,.C-main,.scroll'); if (m2) m2.scrollTop = top;
+  document.getElementById('swl').innerHTML = `<b>${S.variant}</b> · ${VARIANTS[S.variant]}`;
+}
+render();
+</script>
+</body>
+</html>
