@@ -1,0 +1,26 @@
+{
+  "name": "@openmic/core",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./dist/core.mjs"
+    },
+    "./quickjs": "./dist/core.quickjs.js"
+  },
+  "scripts": {
+    "build": "node build.ts",
+    "lint": "eslint .",
+    "typecheck": "tsc -p src && tsc -p .",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "esbuild": "^0.28.2",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

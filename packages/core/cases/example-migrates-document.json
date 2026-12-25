@@ -1,0 +1,35 @@
+{
+  "description": "A version 1 document, which had no lastRunAt, is migrated when it is read",
+  "documents": {
+    "example": {
+      "version": 1,
+      "data": { "runs": 4 }
+    }
+  },
+  "clock": "2026-01-02T03:04:05.000Z",
+  "http": [
+    { "type": "response", "status": 204, "headers": {}, "body": "" }
+  ],
+  "call": {
+    "operation": "runExample",
+    "input": { "url": "https://example.test/greeting" }
+  },
+  "expect": {
+    "result": {
+      "value": { "type": "ok", "status": 204, "runs": 5 }
+    },
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://example.test/greeting",
+        "timeoutMs": 5000
+      }
+    ],
+    "documents": {
+      "example": {
+        "version": 2,
+        "data": { "runs": 5, "lastRunAt": "2026-01-02T03:04:05.000Z" }
+      }
+    }
+  }
+}

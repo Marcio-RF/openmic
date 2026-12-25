@@ -1,0 +1,9 @@
+{
+  // Tests and build scripts, which run in Node.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "allowImportingTsExtensions": true
+  },
+  "include": ["test", "build.ts", "bundles.ts"]
+}
