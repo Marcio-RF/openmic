@@ -1,4 +1,4 @@
-# my-whisper
+# OpenMic
 
 Aplicação gratuita e de código aberto que transforma a voz do usuário em texto no aplicativo que ele estiver usando.
 

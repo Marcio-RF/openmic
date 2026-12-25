@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-Issues are tracked in GitHub Issues (`Marcio-RF/my-whisper`) using the `gh` CLI. See `docs/agents/issue-tracker.md`.
+Issues are tracked in GitHub Issues (`Marcio-RF/openmic`) using the `gh` CLI. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
