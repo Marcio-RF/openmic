@@ -1,0 +1,82 @@
+import type {
+  ClockPort,
+  HttpPort,
+  HttpRequest,
+  HttpResult,
+  JsonValue,
+  StoragePort,
+} from "../src/index";
+
+/** Copies through JSON, as the Kotlin/QuickJS boundary does. */
+export function throughJson<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+/** A scheduled response body may be any JSON value; the core receives it as text. */
+export type ScheduledHttpResult =
+  | Exclude<HttpResult, { type: "response" }>
+  | (Omit<Extract<HttpResult, { type: "response" }>, "body"> & {
+      body: JsonValue;
+    });
+
+/** Answers requests with the scheduled results, in order, and records them. */
+export class FakeHttp implements HttpPort {
+  readonly requests: HttpRequest[] = [];
+  readonly #scheduled: ScheduledHttpResult[];
+
+  constructor(scheduled: ScheduledHttpResult[]) {
+    this.#scheduled = [...scheduled];
+  }
+
+  get unused(): number {
+    return this.#scheduled.length;
+  }
+
+  send(request: HttpRequest): Promise<HttpResult> {
+    this.requests.push(throughJson(request));
+    const next = this.#scheduled.shift();
+    if (next === undefined) {
+      return Promise.reject(
+        new Error(`No HTTP response scheduled for ${request.url}`),
+      );
+    }
+    if (next.type !== "response") return Promise.resolve(next);
+    const body =
+      typeof next.body === "string" ? next.body : JSON.stringify(next.body);
+    return Promise.resolve({ ...next, body });
+  }
+}
+
+/** Starts with the given documents and records the ones written, by name. */
+export class FakeStorage implements StoragePort {
+  readonly written: Record<string, JsonValue> = {};
+  readonly #documents: Map<string, JsonValue>;
+
+  constructor(documents: Record<string, JsonValue>) {
+    this.#documents = new Map(Object.entries(throughJson(documents)));
+  }
+
+  read(name: string): Promise<JsonValue> {
+    return Promise.resolve(throughJson(this.#documents.get(name) ?? null));
+  }
+
+  write(name: string, document: JsonValue): Promise<void> {
+    const copy = throughJson(document);
+    this.#documents.set(name, copy);
+    this.written[name] = copy;
+    return Promise.resolve();
+  }
+}
+
+export class FakeClock implements ClockPort {
+  readonly #now: number;
+
+  constructor(iso: string) {
+    this.#now = Date.parse(iso);
+    if (Number.isNaN(this.#now)) throw new Error(`Invalid clock: ${iso}`);
+  }
+
+  now(): number {
+    return this.#now;
+  }
+}
