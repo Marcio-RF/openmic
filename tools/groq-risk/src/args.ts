@@ -55,7 +55,9 @@ function parseSpoken(value: string): [number, string[]] {
   const languages = match?.[2]?.split("+").map(languageOfTag) ?? [];
   const known = languages.filter((language) => language !== null);
   if (known.length === 0 || known.length !== languages.length) {
-    throw new Error(`Invalid --spoken "${value}": use language codes, as in 1=pt or 3=pt+en`);
+    throw new Error(
+      `Invalid --spoken "${value}": use language codes, as in 1=pt or 3=pt+en`,
+    );
   }
   // `pt-BR+pt-PT` is one language, not a mix.
   return [Number(match?.[1]), [...new Set(known)]];

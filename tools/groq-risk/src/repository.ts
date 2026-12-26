@@ -7,7 +7,10 @@ export async function refuseSameRepository(
   toolFolder: string,
 ): Promise<void> {
   const repository = await findRepository(toolFolder);
-  if (repository !== null && repository === (await findRepository(audioFolder))) {
+  if (
+    repository !== null &&
+    repository === (await findRepository(audioFolder))
+  ) {
     throw new Error(
       "The audio folder is inside this repository. Move the audios outside it",
     );
@@ -32,6 +35,8 @@ async function findRepository(folder: string): Promise<string | null> {
 async function readGitFile(file: string): Promise<string> {
   const pointer = await readFile(file, "utf8");
   const gitDir = resolve(dirname(file), pointer.replace(/^gitdir:/, "").trim());
-  const common = await readFile(join(gitDir, "commondir"), "utf8").catch(() => ".");
+  const common = await readFile(join(gitDir, "commondir"), "utf8").catch(
+    () => ".",
+  );
   return realpath(resolve(gitDir, common.trim()));
 }

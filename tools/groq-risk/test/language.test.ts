@@ -11,12 +11,16 @@ test.each([
   expect(normalizeLanguage(raw)).toBe(expected);
 });
 
-test.each([undefined, null, 7, "", "a sentence, with | markup", "x".repeat(60)])(
-  "does not accept %j as a language",
-  (raw) => {
-    expect(normalizeLanguage(raw)).toBeNull();
-  },
-);
+test.each([
+  undefined,
+  null,
+  7,
+  "",
+  "a sentence, with | markup",
+  "x".repeat(60),
+])("does not accept %j as a language", (raw) => {
+  expect(normalizeLanguage(raw)).toBeNull();
+});
 
 // Detected without a prompt, with Termos in another language, and with Termos
 // in the detected one.

@@ -18,7 +18,7 @@ const cases = readdirSync(directory)
 
 describe.each([
   { target: "source", core: source },
-  { target: "QuickJS bundle", core: loadQuickjsBundle() },
+  { target: "bundle in a bare context", core: loadQuickjsBundle() },
 ])("core cases against the $target", ({ core }) => {
   test.each(cases)("$file: $coreCase.description", async ({ coreCase }) => {
     expect(await runCase(core.createCore, coreCase)).toStrictEqual(

@@ -100,9 +100,13 @@ test("the prompt's Termos are in another language than the detected one", async 
   const portuguese = await run(() => transcription("Portuguese"));
   const english = await run(() => transcription("English"));
 
-  expect(portuguese.report.detections[0]?.comparison?.otherLanguage).toBe("english");
+  expect(portuguese.report.detections[0]?.comparison?.otherLanguage).toBe(
+    "english",
+  );
   expect(portuguese.calls[1]?.prompt).toContain("deadline");
-  expect(english.report.detections[0]?.comparison?.otherLanguage).toBe("portuguese");
+  expect(english.report.detections[0]?.comparison?.otherLanguage).toBe(
+    "portuguese",
+  );
   expect(english.calls[1]?.prompt).toContain("orçamento");
 });
 
@@ -138,7 +142,9 @@ test("tells a change caused by the Termos' language from one caused by any promp
     { audio: 1, model: TURBO, comparison: { effect: "other language only" } },
     { audio: 1, model: V3, comparison: null },
   ]);
-  expect(byAnyPrompt.report.detections[0]?.comparison?.effect).toBe("any prompt");
+  expect(byAnyPrompt.report.detections[0]?.comparison?.effect).toBe(
+    "any prompt",
+  );
 });
 
 test("when Groq returns no language there is nothing to compare, so no prompt is tried", async () => {
@@ -240,7 +246,12 @@ test("probes the quota with synthetic audio and reads the headers", async () => 
   );
 
   expect(probes.map((call) => call.model)).toEqual([
-    TURBO, V3, V3, V3, V3, TURBO,
+    TURBO,
+    V3,
+    V3,
+    V3,
+    V3,
+    TURBO,
   ]);
   expect(report.quota.verdict).toBe("separate");
   expect(report.quota.readings[0]).toMatchObject({

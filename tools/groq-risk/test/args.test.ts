@@ -3,7 +3,10 @@ import { parseCommandLine } from "../src/args.ts";
 
 test("takes the folder and the languages spoken in each audio", () => {
   expect(
-    parseCommandLine(["D:/audios", "--spoken", "1=pt", "--spoken", "3=pt+en"], {}),
+    parseCommandLine(
+      ["D:/audios", "--spoken", "1=pt", "--spoken", "3=pt+en"],
+      {},
+    ),
   ).toEqual({
     folder: "D:/audios",
     spoken: new Map([

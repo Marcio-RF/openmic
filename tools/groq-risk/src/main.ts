@@ -9,7 +9,15 @@ import { formatSummary } from "./summary.ts";
 
 // What Groq accepts.
 const EXTENSIONS = new Set([
-  ".flac", ".mp3", ".mp4", ".mpeg", ".mpga", ".m4a", ".ogg", ".wav", ".webm",
+  ".flac",
+  ".mp3",
+  ".mp4",
+  ".mpeg",
+  ".mpga",
+  ".m4a",
+  ".ogg",
+  ".wav",
+  ".webm",
 ]);
 
 const apiKey = process.env["GROQ_API_KEY"]?.trim() ?? "";
@@ -32,7 +40,9 @@ async function main(): Promise<void> {
   try {
     commandLine = parseCommandLine(process.argv.slice(2), process.env);
   } catch (error) {
-    throw new Error(`${(error as Error).message}\n\n${usage}`, { cause: error });
+    throw new Error(`${(error as Error).message}\n\n${usage}`, {
+      cause: error,
+    });
   }
   await refuseSameRepository(commandLine.folder, import.meta.dirname);
   const audios = await findAudios(commandLine);
@@ -53,16 +63,21 @@ async function findAudios({ folder, spoken }: CommandLine): Promise<Audio[]> {
   const files = (await readdir(folder))
     .filter((file) => EXTENSIONS.has(extname(file).toLowerCase()))
     .sort();
-  if (files.length === 0) throw new Error("The folder has no audio Groq accepts");
+  if (files.length === 0)
+    throw new Error("The folder has no audio Groq accepts");
   for (const number of spoken.keys()) {
     if (number > files.length) {
-      throw new Error(`--spoken names audio ${String(number)}, which does not exist`);
+      throw new Error(
+        `--spoken names audio ${String(number)}, which does not exist`,
+      );
     }
   }
   return files.map((file, index) => {
     const number = index + 1;
     const languages = spoken.get(number) ?? [];
-    log(`audio ${String(number)}: ${file} (${languages.join(" + ") || "not declared"})`);
+    log(
+      `audio ${String(number)}: ${file} (${languages.join(" + ") || "not declared"})`,
+    );
     return {
       number,
       extension: extname(file).toLowerCase(),

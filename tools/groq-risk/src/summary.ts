@@ -79,7 +79,9 @@ function describeDetection(detections: Detection[]): string {
 }
 
 function describePrompt(detections: Detection[]): string {
-  const found = detections.flatMap(({ comparison }) => comparison?.effect ?? []);
+  const found = detections.flatMap(
+    ({ comparison }) => comparison?.effect ?? [],
+  );
   if (found.length === 0) return "nothing to compare.";
   const counts = (Object.keys(effects) as PromptEffect[])
     .map((effect) => ({

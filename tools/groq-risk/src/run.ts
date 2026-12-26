@@ -117,9 +117,15 @@ async function detect(
 
   const withoutPrompt = await transcribe("no prompt");
   const detected = languageOf(withoutPrompt);
-  const base = { audio: audio.number, spoken: audio.spoken, model, withoutPrompt };
+  const base = {
+    audio: audio.number,
+    spoken: audio.spoken,
+    model,
+    withoutPrompt,
+  };
   // The default model is enough to see what a prompt does, in fewer requests.
-  if (model !== TURBO || detected === null) return { ...base, comparison: null };
+  if (model !== TURBO || detected === null)
+    return { ...base, comparison: null };
 
   const other = termsAgainst(detected);
   const withOtherLanguage = await transcribe(

@@ -27,7 +27,7 @@ export interface Observed {
 
 export async function runCase(
   createCore: (ports: Ports) => Core,
-  { documents, clock, http: scheduled, call }: CoreCase,
+  { documents, clock, http: scheduled, call, expect: expected }: CoreCase,
 ): Promise<Observed> {
   const http = new FakeHttp(scheduled);
   const storage = new FakeStorage(documents);
@@ -40,8 +40,12 @@ export async function runCase(
 
   let result: Observed["result"];
   try {
-    result = { value: throughJson(await operations[call.operation](call.input)) };
+    result = {
+      value: throughJson(await operations[call.operation](call.input)),
+    };
   } catch (error) {
+    // An error the case does not expect fails with its own message and stack.
+    if (!("error" in expected.result)) throw error;
     result = { error: (error as Error).name };
   }
 

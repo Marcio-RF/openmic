@@ -22,9 +22,9 @@ test("refuses audios anywhere in the tool's repository", async () => {
   await expect(
     refuseSameRepository(await folder("repo", "my", "audios"), tool),
   ).rejects.toThrow("inside this repository");
-  await expect(
-    refuseSameRepository(join(root, "repo"), tool),
-  ).rejects.toThrow("inside this repository");
+  await expect(refuseSameRepository(join(root, "repo"), tool)).rejects.toThrow(
+    "inside this repository",
+  );
 });
 
 test("accepts a folder outside it, even with a similar name", async () => {

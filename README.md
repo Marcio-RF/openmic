@@ -8,12 +8,12 @@ there is no OpenMic server, no account and no telemetry.
 
 ## Repository
 
-| Path | What it is |
-|---|---|
-| `packages/core` | The product rules, in pure TypeScript, shared by both apps |
-| `tools/groq-risk` | A local check of how Groq's transcription behaves |
-| `docs/adr` | Architecture decisions (in Portuguese) |
-| `GLOSSARY.md` | The project's vocabulary (in Portuguese) |
+| Path              | What it is                                                 |
+| ----------------- | ---------------------------------------------------------- |
+| `packages/core`   | The product rules, in pure TypeScript, shared by both apps |
+| `tools/groq-risk` | A local check of how Groq's transcription behaves          |
+| `docs/adr`        | Architecture decisions (in Portuguese)                     |
+| `GLOSSARY.md`     | The project's vocabulary (in Portuguese)                   |
 
 The apps will live in `apps/`.
 

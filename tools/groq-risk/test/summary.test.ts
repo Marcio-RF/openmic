@@ -46,7 +46,12 @@ const report: Report = {
   quota: {
     verdict: "separate",
     readings: [
-      { model: "whisper-large-v3-turbo", limit: 2000, remaining: 1999, headers: { "x-ratelimit-limit-tokens": "500" } },
+      {
+        model: "whisper-large-v3-turbo",
+        limit: 2000,
+        remaining: 1999,
+        headers: { "x-ratelimit-limit-tokens": "500" },
+      },
       { model: "whisper-large-v3", limit: 2000, remaining: null, headers: {} },
     ],
   },
