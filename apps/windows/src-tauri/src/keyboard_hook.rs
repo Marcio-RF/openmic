@@ -37,6 +37,10 @@ use crate::gesture::{HeldKeys, Key, KeyEvent};
 /// pressed, on layouts that have it, such as ABNT2.
 const MADE_UP_SCAN_CODE: u32 = 0x200;
 
+/// Marks the keys that this app itself presses, in the extra information of
+/// each one. They are no gesture of the user.
+pub const SYNTHESIZED: usize = 0x4F70_4D69;
+
 static SLOWEST_CALLBACK_MICROS: AtomicU64 = AtomicU64::new(0);
 
 thread_local! {
@@ -124,7 +128,7 @@ unsafe extern "system" fn on_keyboard(code: i32, wparam: WPARAM, lparam: LPARAM)
 }
 
 fn queue(info: &KBDLLHOOKSTRUCT, now: Instant) {
-    let Some(key) = classify(info.vkCode, info.scanCode) else {
+    let Some(key) = key_of(info) else {
         return;
     };
     LISTENER.with(|listener| {
@@ -138,6 +142,14 @@ fn queue(info: &KBDLLHOOKSTRUCT, now: Instant) {
             });
         }
     });
+}
+
+/// `None` for what the user did not press.
+fn key_of(info: &KBDLLHOOKSTRUCT) -> Option<Key> {
+    if info.dwExtraInfo == SYNTHESIZED {
+        return None;
+    }
+    classify(info.vkCode, info.scanCode)
 }
 
 /// `None` for the Ctrl that nobody pressed. Which key it was, when it is not
@@ -172,5 +184,17 @@ mod tests {
         assert_eq!(classify(0x5C, 0x5C), Some(Key::RightWin));
         assert_eq!(classify(0x1B, 0x01), Some(Key::Esc));
         assert_eq!(classify(0x44, 0x20), Some(Key::Other));
+    }
+
+    #[test]
+    fn the_keys_that_this_app_presses_are_not_seen() {
+        let mut info = KBDLLHOOKSTRUCT {
+            vkCode: 0xA2,
+            scanCode: 0x1D,
+            ..KBDLLHOOKSTRUCT::default()
+        };
+        assert_eq!(key_of(&info), Some(Key::LeftCtrl));
+        info.dwExtraInfo = SYNTHESIZED;
+        assert_eq!(key_of(&info), None);
     }
 }

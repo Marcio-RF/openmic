@@ -6,6 +6,9 @@ export interface DiagnosticsSnapshot {
   dictating: boolean;
   /** Newest first. */
   gestures: GestureEntry[];
+  pasteWith: PasteWith;
+  /** The last attempt to insert the test text. Null before the first one. */
+  insertion: Insertion | null;
 }
 
 export type HookStatus =
@@ -38,3 +41,60 @@ export type Gesture =
       heldMs: number | null;
     }
   | { kind: "escPassed" };
+
+export type Shortcut = "ctrlV" | "ctrlShiftV";
+
+/** Automatic is Ctrl+Shift+V in Windows Terminal, and Ctrl+V elsewhere. */
+export type PasteWith = "automatic" | Shortcut;
+
+export type Insertion =
+  | { status: "waiting" }
+  | { status: "running" }
+  | { status: "done"; at: number; attempt: Attempt };
+
+/** What `insertion.rs` tells about one attempt. */
+export interface Attempt {
+  /** Null when there was no window to insert into. */
+  target: {
+    app: string | null;
+    windowClass: string;
+    /** Null if unknown. */
+    elevated: boolean | null;
+  } | null;
+  /** Null when the attempt did not get to know the field. */
+  field: {
+    controlType: string;
+    className: string;
+    content: FieldContent;
+  } | null;
+  /** Null when nothing was sent. */
+  shortcut: Shortcut | null;
+  outcome: Outcome;
+}
+
+export type FieldContent =
+  | { kind: "password" }
+  | { kind: "notEditable" }
+  /** The text is null when the app does not let it be read. */
+  | { kind: "editable"; text: string | null };
+
+export type Outcome =
+  | { kind: "inserted" }
+  | { kind: "unconfirmed"; because: { reason: Doubt } }
+  | { kind: "refused"; because: { reason: Refusal; message?: string } };
+
+export type Doubt = "unreadable" | "notSeen" | "focusChanged" | "notResponding";
+
+export type Refusal =
+  | "noWindow"
+  | "elevated"
+  | "elevationUnknown"
+  | "shortcutHeld"
+  | "notResponding"
+  | "fieldFailed"
+  | "notEditable"
+  | "password"
+  | "clipboardBusy"
+  | "clipboardFailed"
+  | "focusChanged"
+  | "inputBlocked";

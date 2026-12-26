@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
 import { useStrings } from "../language";
 import { GesturesSection } from "./GesturesSection";
+import { InsertionSection } from "./InsertionSection";
 import type { DiagnosticsSnapshot } from "./snapshot";
 import { diagnosticsStrings } from "./strings";
 import "./diagnostics.css";
@@ -14,10 +15,20 @@ export function Diagnostics() {
     <main>
       <h1>{t.title}</h1>
       {snapshot && (
-        <GesturesSection
-          snapshot={snapshot}
-          onClear={() => void invoke("clear_diagnostics")}
-        />
+        <>
+          <InsertionSection
+            insertion={snapshot.insertion}
+            pasteWith={snapshot.pasteWith}
+            onPasteWith={(pasteWith) =>
+              void invoke("set_paste_with", { pasteWith })
+            }
+            onInsertLater={() => void invoke("insert_in_five_seconds")}
+          />
+          <GesturesSection
+            snapshot={snapshot}
+            onClear={() => void invoke("clear_diagnostics")}
+          />
+        </>
       )}
     </main>
   );

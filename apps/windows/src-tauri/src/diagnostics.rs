@@ -11,6 +11,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::{
     gesture::{Gesture, HOLD_THRESHOLD},
+    insertion::{Attempt, PasteWith},
     keyboard_hook,
     screens::DIAGNOSTICS,
 };
@@ -29,6 +30,22 @@ struct Log {
     dictating: bool,
     last_id: u64,
     gestures: VecDeque<GestureEntry>,
+    paste_with: PasteWith,
+    insertion: Option<Insertion>,
+}
+
+/// The last attempt to insert the test text. The text of the field that it
+/// read lives only here and in the window: it is never logged or stored.
+#[derive(Clone, Serialize)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum Insertion {
+    /// Giving the user time to go to the target app.
+    Waiting,
+    Running,
+    Done {
+        at: u128,
+        attempt: Box<Attempt>,
+    },
 }
 
 #[derive(Clone, Default, Serialize)]
@@ -51,6 +68,8 @@ pub struct Snapshot {
     slowest_callback_micros: u64,
     dictating: bool,
     gestures: VecDeque<GestureEntry>,
+    paste_with: PasteWith,
+    insertion: Option<Insertion>,
 }
 
 #[derive(Clone, Serialize)]
@@ -79,16 +98,47 @@ impl Log {
             slowest_callback_micros: keyboard_hook::slowest_callback_micros(),
             dictating: self.dictating,
             gestures: self.gestures.clone(),
+            paste_with: self.paste_with,
+            insertion: self.insertion.clone(),
         }
     }
 }
 
 pub fn record_gesture(app: &AppHandle, gesture: Gesture, dictating: bool) {
-    let at = SystemTime::now()
+    let at = now();
+    change(app, |log| log.record(gesture, dictating, at));
+}
+
+fn now() -> u128 {
+    SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
-        .as_millis();
-    change(app, |log| log.record(gesture, dictating, at));
+        .as_millis()
+}
+
+pub fn record_insertion_waiting(app: &AppHandle) {
+    change(app, |log| log.insertion = Some(Insertion::Waiting));
+}
+
+pub fn record_insertion_running(app: &AppHandle) {
+    change(app, |log| log.insertion = Some(Insertion::Running));
+}
+
+pub fn record_insertion(app: &AppHandle, attempt: Attempt) {
+    let at = now();
+    change(app, |log| {
+        log.insertion = Some(Insertion::Done {
+            at,
+            attempt: Box::new(attempt),
+        });
+    });
+}
+
+/// The shortcut that the user chose for the test text.
+pub fn paste_with(app: &AppHandle) -> PasteWith {
+    app.try_state::<Diagnostics>()
+        .map(|diagnostics| diagnostics.0.lock().unwrap().paste_with)
+        .unwrap_or_default()
 }
 
 pub fn record_hook_status(app: &AppHandle, status: HookStatus) {
@@ -117,7 +167,15 @@ pub fn diagnostics(diagnostics: State<'_, Diagnostics>) -> Snapshot {
 
 #[tauri::command]
 pub fn clear_diagnostics(app: AppHandle) {
-    change(&app, |log| log.gestures.clear());
+    change(&app, |log| {
+        log.gestures.clear();
+        log.insertion = None;
+    });
+}
+
+#[tauri::command]
+pub fn set_paste_with(app: AppHandle, paste_with: PasteWith) {
+    change(&app, |log| log.paste_with = paste_with);
 }
 
 #[cfg(test)]
@@ -125,7 +183,10 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::gesture::{FinishedBy, Modifier};
+    use crate::{
+        gesture::{FinishedBy, Modifier},
+        insertion::{Content, Doubt, Field, FieldText, Outcome, Refusal, Shortcut, Target},
+    };
 
     #[test]
     fn the_snapshot_has_the_shape_that_the_window_reads() {
@@ -176,8 +237,69 @@ mod tests {
                         "gesture": { "kind": "started", "pressedLast": "win" },
                     },
                 ],
+                "pasteWith": "automatic",
+                "insertion": null,
             })
         );
+    }
+
+    #[test]
+    fn an_insertion_has_the_shape_that_the_window_reads() {
+        let shape = |insertion: Insertion| serde_json::to_value(insertion).unwrap();
+        let attempt = Attempt {
+            target: Some(Target {
+                app: Some("chrome.exe".into()),
+                window_class: "Chrome_WidgetWin_1".into(),
+                elevated: Some(false),
+            }),
+            field: Some(Field {
+                identity: vec![1],
+                control_type: "Edit".into(),
+                class_name: "box".into(),
+                content: Content::Editable {
+                    text: Some(FieldText("Olá".into())),
+                },
+            }),
+            shortcut: Some(Shortcut::CtrlShiftV),
+            outcome: Outcome::Unconfirmed(Doubt::NotSeen),
+        };
+        assert_eq!(
+            shape(Insertion::Done {
+                at: 5,
+                attempt: Box::new(attempt),
+            }),
+            json!({
+                "status": "done",
+                "at": 5,
+                "attempt": {
+                    "target": {
+                        "app": "chrome.exe",
+                        "windowClass": "Chrome_WidgetWin_1",
+                        "elevated": false,
+                    },
+                    "field": {
+                        "controlType": "Edit",
+                        "className": "box",
+                        "content": { "kind": "editable", "text": "Olá" },
+                    },
+                    "shortcut": "ctrlShiftV",
+                    "outcome": {
+                        "kind": "unconfirmed",
+                        "because": { "reason": "notSeen" },
+                    },
+                },
+            })
+        );
+        let outcome = |outcome| serde_json::to_value(outcome).unwrap();
+        assert_eq!(outcome(Outcome::Inserted), json!({ "kind": "inserted" }));
+        assert_eq!(
+            outcome(Outcome::Refused(Refusal::FieldFailed("x".into()))),
+            json!({
+                "kind": "refused",
+                "because": { "reason": "fieldFailed", "message": "x" },
+            })
+        );
+        assert_eq!(shape(Insertion::Waiting), json!({ "status": "waiting" }));
     }
 
     #[test]

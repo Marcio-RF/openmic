@@ -17,7 +17,7 @@ export const diagnosticsStrings = defineStrings({
       `Menos de ${String(ms)} ms é tocar; a partir daí é segurar.`,
     slowestCallback: (ms: string) =>
       `Resposta mais lenta ao teclado: ${ms} ms (o Windows desliga a escuta perto de 1000 ms).`,
-    clear: "Limpar lista",
+    clear: "Limpar tudo",
     empty: "Pressione Ctrl+Win ou Esc em qualquer app.",
     started: "Ditado começou",
     handsFree: "Tocou: o Ditado continua até um novo toque",
@@ -46,7 +46,7 @@ export const diagnosticsStrings = defineStrings({
       `Under ${String(ms)} ms is a tap; from there on it is a hold.`,
     slowestCallback: (ms: string) =>
       `Slowest response to the keyboard: ${ms} ms (Windows stops the listening near 1000 ms).`,
-    clear: "Clear list",
+    clear: "Clear all",
     empty: "Press Ctrl+Win or Esc in any app.",
     started: "Dictation started",
     handsFree: "Tapped: dictation goes on until the next tap",

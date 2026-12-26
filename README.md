@@ -50,6 +50,10 @@ the settings of the one that is open.
 A left click on the tray icon opens the settings. The tray menu of the dev
 variant also has Diagnostics, which lists the recognized Ctrl+Win gestures.
 
+In the dev variant, finishing a gesture also inserts a test text into the field
+in focus, and Diagnostics shows what came of it. This replaces what you had in
+the clipboard, and the text goes into the Windows clipboard history.
+
 | To add                    | Where                                                        |
 | ------------------------- | ------------------------------------------------------------ |
 | A Tauri command           | Its own module in `src-tauri/src`, and the list in `main.rs` |
