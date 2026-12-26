@@ -1,0 +1,42 @@
+{
+  "description": "A key that Groq accepts is valid",
+  "documents": {},
+  "clock": "2026-01-02T03:04:05.000Z",
+  "http": [
+    {
+      "type": "response",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "object": "list",
+        "data": [
+          {
+            "id": "whisper-large-v3-turbo",
+            "object": "model"
+          }
+        ]
+      }
+    }
+  ],
+  "call": {
+    "operation": "validateKey",
+    "input": null
+  },
+  "expect": {
+    "result": {
+      "value": {
+        "type": "valid"
+      }
+    },
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.groq.com/openai/v1/models",
+        "timeoutMs": 10000
+      }
+    ],
+    "documents": {}
+  }
+}

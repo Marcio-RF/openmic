@@ -1,0 +1,132 @@
+.diagnostics .muted {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.diagnostics .warning {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.diagnostics .dictating {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.diagnostics .dictating.on {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: light-dark(#fff, #10201b);
+  font-weight: 600;
+}
+
+.diagnostics .gestures {
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.diagnostics .gestures li {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.diagnostics .gestures time {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5rem;
+}
+
+.diagnostics .gestures strong {
+  display: block;
+}
+
+.diagnostics .gestures .cancelled strong {
+  color: var(--warning);
+}
+
+.diagnostics .hold-bar {
+  position: relative;
+  height: 6px;
+  margin-top: 0.35rem;
+  background: var(--line);
+}
+
+.diagnostics .hold-bar > div {
+  height: 100%;
+  background: var(--accent);
+}
+
+/* The threshold. */
+.diagnostics .hold-bar::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  left: 50%;
+  width: 2px;
+  background: currentColor;
+}
+
+.diagnostics .insertion {
+  margin-bottom: 1.5rem;
+}
+
+.diagnostics .insertion h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.diagnostics .outcome {
+  font-weight: 600;
+}
+
+.diagnostics .outcome.inserted {
+  color: var(--accent);
+}
+
+.diagnostics .outcome.unconfirmed,
+.diagnostics .outcome.refused {
+  color: var(--warning);
+}
+
+.diagnostics .outcome time {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: normal;
+}
+
+.diagnostics .insertion dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.2rem 1rem;
+  margin: 0.5rem 0;
+}
+
+.diagnostics .insertion dt {
+  color: var(--muted);
+}
+
+.diagnostics .insertion dd {
+  min-width: 0;
+  margin: 0;
+}
+
+.diagnostics .insertion pre {
+  max-height: 8rem;
+  margin: 0;
+  overflow: auto;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.diagnostics .insertion-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}

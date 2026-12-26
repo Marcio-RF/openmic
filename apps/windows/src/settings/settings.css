@@ -1,0 +1,87 @@
+html {
+  /* A shortcut must not leave the title of its section under the bar. */
+  scroll-padding-top: 4rem;
+}
+
+.shortcuts {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 0.5rem 1.5rem;
+  border-bottom: 1px solid var(--line);
+  background: light-dark(#fff, #1a1f1d);
+}
+
+.shortcuts a {
+  padding: 0.25rem 0.75rem;
+  border-radius: 0.5rem;
+  text-decoration: none;
+}
+
+.shortcuts a:hover {
+  background: var(--line);
+}
+
+.settings section {
+  padding: 1.25rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.settings h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.15rem;
+}
+
+.settings a,
+.shortcuts a {
+  color: var(--accent);
+}
+
+.settings label {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
+.settings .row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.settings input,
+.settings button {
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  font: inherit;
+}
+
+.settings input {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings .muted {
+  color: var(--muted);
+}
+
+.settings .good {
+  color: var(--accent);
+}
+
+.settings .warning {
+  color: var(--warning);
+}
+
+.settings .notice {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.settings .notice p {
+  margin: 0 0 0.5rem;
+}

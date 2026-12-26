@@ -1,0 +1,198 @@
+//! The HTTP port of the core. It is the only place that sends the Groq key, and
+//! only in requests to the fixed address of Groq. Besides this, `groq_key.rs`
+//! reads the key to show its last 4 characters and to confirm a save.
+
+use std::{
+    collections::{BTreeMap, HashMap},
+    time::Duration,
+};
+
+use reqwest::{
+    Client, ClientBuilder, Request, Response, Url,
+    header::{AUTHORIZATION, HOST, HeaderMap},
+    redirect::Policy,
+};
+use serde::{Deserialize, Serialize};
+use tauri::State;
+
+use crate::groq_key::{GroqKey, KeyError};
+
+const GROQ: &str = "https://api.groq.com";
+
+/// `HttpRequest` in `packages/core/src/ports.ts`, without what no operation of
+/// the core uses yet: such a request is refused, not sent without a part.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HttpRequest {
+    method: Method,
+    url: String,
+    timeout_ms: u64,
+    #[serde(default)]
+    headers: HashMap<String, String>,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+enum Method {
+    #[serde(rename = "GET")]
+    Get,
+}
+
+/// `HttpResult` in `packages/core/src/ports.ts`.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "type", rename_all = "kebab-case")]
+pub enum HttpResult {
+    Response {
+        status: u16,
+        headers: BTreeMap<String, String>,
+        body: String,
+    },
+    Timeout,
+    NetworkError,
+    NoKey,
+}
+
+/// The request was not sent. It says nothing about the request itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HttpError {
+    InvalidRequest,
+    Vault,
+}
+
+type ReadKey = Box<dyn Fn() -> Result<Option<GroqKey>, KeyError> + Send + Sync>;
+
+pub struct HttpAdapter {
+    client: Client,
+    groq: Url,
+    read_key: ReadKey,
+}
+
+impl HttpAdapter {
+    pub fn new(
+        read_key: impl Fn() -> Result<Option<GroqKey>, KeyError> + Send + Sync + 'static,
+    ) -> reqwest::Result<Self> {
+        Self::build(GROQ, Client::builder(), Box::new(read_key))
+    }
+
+    fn build(groq: &str, client: ClientBuilder, read_key: ReadKey) -> reqwest::Result<Self> {
+        let groq = Url::parse(groq).expect("the address of Groq is valid");
+        let client = client
+            .user_agent("OpenMic")
+            .redirect(redirects_except_from(groq.clone()))
+            .build()?;
+        Ok(Self {
+            client,
+            groq,
+            read_key,
+        })
+    }
+
+    pub async fn send(&self, request: HttpRequest) -> Result<HttpResult, HttpError> {
+        let Some((request, key)) = self.prepare(request)? else {
+            return Ok(HttpResult::NoKey);
+        };
+        let received = match self.client.execute(request).await {
+            Ok(response) => receive(response, key.as_ref()).await,
+            Err(error) => Err(error),
+        };
+        Ok(received.unwrap_or_else(|error| {
+            if error.is_timeout() {
+                HttpResult::Timeout
+            } else {
+                HttpResult::NetworkError
+            }
+        }))
+    }
+
+    /// The request as it goes out, with the key that it carries. `None` if it
+    /// needs a key and there is none.
+    fn prepare(
+        &self,
+        request: HttpRequest,
+    ) -> Result<Option<(Request, Option<GroqKey>)>, HttpError> {
+        let url = Url::parse(&request.url).map_err(|_| HttpError::InvalidRequest)?;
+        // They would become an `Authorization` header.
+        if !url.username().is_empty() || url.password().is_some() {
+            return Err(HttpError::InvalidRequest);
+        }
+        let to_groq = url.origin() == self.groq.origin();
+        let method = match request.method {
+            Method::Get => reqwest::Method::GET,
+        };
+        let mut prepared = self
+            .client
+            .request(method, url)
+            .timeout(Duration::from_millis(request.timeout_ms))
+            .headers(caller_headers(&request.headers)?)
+            .build()
+            .map_err(|_| HttpError::InvalidRequest)?;
+        if !to_groq {
+            return Ok(Some((prepared, None)));
+        }
+        let Some(key) = (self.read_key)().map_err(|_| HttpError::Vault)? else {
+            return Ok(None);
+        };
+        prepared
+            .headers_mut()
+            .insert(AUTHORIZATION, key.authorization());
+        Ok(Some((prepared, Some(key))))
+    }
+}
+
+/// Without those that decide who asks and which site answers.
+fn caller_headers(headers: &HashMap<String, String>) -> Result<HeaderMap, HttpError> {
+    let mut headers = HeaderMap::try_from(headers).map_err(|_| HttpError::InvalidRequest)?;
+    headers.remove(AUTHORIZATION);
+    headers.remove(HOST);
+    Ok(headers)
+}
+
+/// A redirect from Groq comes back as the answer. The API has none, and
+/// following one would take the request, with its text or audio, elsewhere.
+fn redirects_except_from(groq: Url) -> Policy {
+    Policy::custom(move |attempt| {
+        let from_groq = |url: &Url| url.origin() == groq.origin();
+        if attempt.previous().iter().any(from_groq) {
+            attempt.stop()
+        } else if attempt.previous().len() > 5 {
+            attempt.error("too many redirects")
+        } else {
+            attempt.follow()
+        }
+    })
+}
+
+/// If the answer repeats the key, it stops here: what this returns goes to the
+/// webview.
+async fn receive(response: Response, key: Option<&GroqKey>) -> reqwest::Result<HttpResult> {
+    let redact = |text: String| match key {
+        Some(key) => key.redact(text),
+        None => text,
+    };
+    let status = response.status().as_u16();
+    let headers = response
+        .headers()
+        .iter()
+        .map(|(name, value)| {
+            let value = String::from_utf8_lossy(value.as_bytes()).into_owned();
+            (name.to_string(), redact(value))
+        })
+        .collect();
+    let body = redact(response.text().await?);
+    Ok(HttpResult::Response {
+        status,
+        headers,
+        body,
+    })
+}
+
+#[tauri::command]
+pub async fn send_http(
+    http: State<'_, HttpAdapter>,
+    request: HttpRequest,
+) -> Result<HttpResult, HttpError> {
+    http.send(request).await
+}
+
+#[cfg(test)]
+mod tests;
