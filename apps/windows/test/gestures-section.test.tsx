@@ -20,6 +20,8 @@ function render(
           slowestCallbackMicros: 42,
           dictating: false,
           gestures: [],
+          pasteWith: "automatic",
+          insertion: null,
           ...snapshot,
         }}
         onClear={() => undefined}

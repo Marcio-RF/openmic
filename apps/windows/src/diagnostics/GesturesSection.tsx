@@ -1,4 +1,5 @@
 import { useStrings } from "../language";
+import { clockTime } from "./clock-time";
 import type { DiagnosticsSnapshot, Gesture, GestureEntry } from "./snapshot";
 import { diagnosticsStrings } from "./strings";
 
@@ -96,11 +97,4 @@ function title(gesture: Gesture, t: (typeof diagnosticsStrings)["en"]): string {
     case "escPassed":
       return t.escPassed;
   }
-}
-
-function clockTime(at: number): string {
-  const date = new Date(at);
-  const two = (value: number) => String(value).padStart(2, "0");
-  const millis = String(date.getMilliseconds()).padStart(3, "0");
-  return `${two(date.getHours())}:${two(date.getMinutes())}:${two(date.getSeconds())}.${millis}`;
 }

@@ -1,9 +1,14 @@
 // Without this, Windows opens a console next to the released app.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod clipboard;
+mod desktop;
 mod diagnostics;
+mod focused_field;
 mod gesture;
 mod hotkey;
+mod insertion;
+mod insertion_trial;
 mod keyboard_hook;
 mod language;
 mod screens;
@@ -37,6 +42,8 @@ fn run(instance: SingleInstance) {
             // Diagnostics window
             diagnostics::diagnostics,
             diagnostics::clear_diagnostics,
+            diagnostics::set_paste_with,
+            insertion_trial::insert_in_five_seconds,
         ])
         .on_window_event(screens::hide_instead_of_closing)
         .setup(|app| Ok(set_up(app, instance)?))
@@ -47,6 +54,7 @@ fn run(instance: SingleInstance) {
 fn set_up(app: &App, instance: SingleInstance) -> tauri::Result<()> {
     if is_development(app.handle()) {
         app.manage(Diagnostics::default());
+        insertion_trial::set_up(app.handle());
     }
     let strings = Language::of_system().strings();
     screens::create(app, &strings)?;
@@ -77,6 +85,7 @@ fn listen_to_hotkey(app: &AppHandle) {
     };
     let app = app.clone();
     hotkey::spawn(on_installed, move |gesture, dictating| {
+        insertion_trial::on_gesture(&app, gesture);
         diagnostics::record_gesture(&app, gesture, dictating);
     });
 }
