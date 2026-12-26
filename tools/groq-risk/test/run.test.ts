@@ -76,14 +76,14 @@ function audio(number: number, spoken: string[] = []): Audio {
   };
 }
 
-test("transcribes with both models, never sending a language or the file's own name", async () => {
+test("compares prompts on the turbo model only, never sending a language or the file's own name", async () => {
   const { calls } = await run(() => transcription("Portuguese"));
 
   expect(calls.map((call) => [call.model, call.prompt !== null])).toEqual([
     [TURBO, false],
     [TURBO, true],
+    [TURBO, true],
     [V3, false],
-    [V3, true],
   ]);
   for (const call of calls) {
     expect(call).toMatchObject({
@@ -100,31 +100,54 @@ test("the prompt's Termos are in another language than the detected one", async 
   const portuguese = await run(() => transcription("Portuguese"));
   const english = await run(() => transcription("English"));
 
-  expect(portuguese.report.detections[0]?.promptLanguage).toBe("english");
+  expect(portuguese.report.detections[0]?.comparison?.otherLanguage).toBe("english");
   expect(portuguese.calls[1]?.prompt).toContain("deadline");
-  expect(english.report.detections[0]?.promptLanguage).toBe("portuguese");
+  expect(english.report.detections[0]?.comparison?.otherLanguage).toBe("portuguese");
   expect(english.calls[1]?.prompt).toContain("orçamento");
 });
 
-test("reports a detection that the prompt changed", async () => {
-  const { report } = await run(({ prompt, model }) =>
-    transcription(prompt !== null && model === TURBO ? "English" : "Portuguese"),
-  );
+test("the control's Termos are in the detected language", async () => {
+  const portuguese = await run(() => transcription("Portuguese"));
+  const english = await run(() => transcription("English"));
 
-  expect(report.detections).toMatchObject([
-    { audio: 1, model: TURBO, change: "changed" },
-    { audio: 1, model: V3, change: "unchanged" },
-  ]);
+  expect(portuguese.calls[2]?.prompt).toContain("orçamento");
+  expect(english.calls[2]?.prompt).toContain("deadline");
 });
 
-test("when Groq returns no language there is nothing to compare, so no second request", async () => {
+test("a detected language without Termos of its own has no control", async () => {
+  const { report, calls } = await run(({ prompt }) =>
+    transcription(prompt === null ? "Spanish" : "English"),
+  );
+
+  expect(calls).toHaveLength(3);
+  expect(report.detections[0]?.comparison).toMatchObject({
+    withOwnLanguage: null,
+    effect: "changed without control",
+  });
+});
+
+test("tells a change caused by the Termos' language from one caused by any prompt", async () => {
+  const byLanguage = await run(({ prompt }) =>
+    transcription(prompt?.includes("deadline") ? "English" : "Portuguese"),
+  );
+  const byAnyPrompt = await run(({ prompt }) =>
+    transcription(prompt === null ? "Portuguese" : "English"),
+  );
+
+  expect(byLanguage.report.detections).toMatchObject([
+    { audio: 1, model: TURBO, comparison: { effect: "other language only" } },
+    { audio: 1, model: V3, comparison: null },
+  ]);
+  expect(byAnyPrompt.report.detections[0]?.comparison?.effect).toBe("any prompt");
+});
+
+test("when Groq returns no language there is nothing to compare, so no prompt is tried", async () => {
   const { report, calls } = await run(() => transcription(undefined));
 
   expect(calls).toHaveLength(2);
   expect(report.detections[0]).toMatchObject({
     withoutPrompt: { type: "ok", language: null },
-    withPrompt: null,
-    change: "unknown",
+    comparison: null,
   });
 });
 
@@ -143,6 +166,14 @@ test("a failed request is reported by its status and code, and the others go on"
     { withoutPrompt: { type: "ok", language: "english" } },
   ]);
   expect(log).not.toContain(apiKey);
+});
+
+test("a key across the point where a long error is cut does not escape", async () => {
+  const body = "x".repeat(496) + apiKey;
+  const { log } = await run(() => new Response(body, { status: 500 }));
+
+  expect(log).toContain("xxxx");
+  expect(log).not.toContain("xtest");
 });
 
 test("a network error never shows the key", async () => {
@@ -212,7 +243,7 @@ test("probes the quota with synthetic audio and reads the headers", async () => 
     TURBO, V3, V3, V3, V3, TURBO,
   ]);
   expect(report.quota.verdict).toBe("separate");
-  expect(report.quota.readings[0]).toEqual({
+  expect(report.quota.readings[0]).toMatchObject({
     model: TURBO,
     limit: 2000,
     remaining: 1999,

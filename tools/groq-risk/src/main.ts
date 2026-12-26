@@ -3,6 +3,7 @@ import { extname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseCommandLine, usage, type CommandLine } from "./args.ts";
 import { redact } from "./redact.ts";
+import { refuseSameRepository } from "./repository.ts";
 import { runRiskCheck, type Audio } from "./run.ts";
 import { formatSummary } from "./summary.ts";
 
@@ -22,7 +23,7 @@ try {
 } catch (error) {
   // Only the message, redacted: an unhandled error would print everything.
   const message = error instanceof Error ? error.message : String(error);
-  log(apiKey === "" ? message : redact(message, apiKey));
+  log(redact(message, apiKey));
   process.exitCode = 1;
 }
 
@@ -33,6 +34,7 @@ async function main(): Promise<void> {
   } catch (error) {
     throw new Error(`${(error as Error).message}\n\n${usage}`, { cause: error });
   }
+  await refuseSameRepository(commandLine.folder, import.meta.dirname);
   const audios = await findAudios(commandLine);
   if (commandLine.list) return;
   if (apiKey === "") throw new Error("Set GROQ_API_KEY to your Groq key");

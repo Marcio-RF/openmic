@@ -31,3 +31,9 @@ export function termsAgainst(detected: string): {
     ? { language: "portuguese", prompt: portuguese }
     : { language: "english", prompt: english };
 }
+
+/** Termos in the detected language, or `null` when there are none in it. */
+export function termsIn(detected: string): string | null {
+  if (detected === "english") return english;
+  return detected === "portuguese" ? portuguese : null;
+}

@@ -1,7 +1,9 @@
-/** Groq's headers cover requests per day. None covers seconds of audio. */
+/** `limit` and `remaining` count requests per day, the only ones judged. */
 export interface RateLimit {
   limit: number | null;
   remaining: number | null;
+  /** Every `x-ratelimit-*` header, for a human to see what else is limited. */
+  headers: Record<string, string>;
 }
 
 export function readRateLimit(headers: Headers): RateLimit {
@@ -12,7 +14,30 @@ export function readRateLimit(headers: Headers): RateLimit {
   return {
     limit: read("x-ratelimit-limit-requests"),
     remaining: read("x-ratelimit-remaining-requests"),
+    headers: Object.fromEntries(
+      [...headers]
+        .filter(([name]) => /^x-ratelimit-[a-z0-9-]+$/.test(name))
+        .map(([name, value]) => [name, showValue(value)]),
+    ),
   };
+}
+
+/** The summary is public, so only a number or a duration like `2m59.5s` passes. */
+function showValue(value: string): string {
+  return /^(?:\d+(?:\.\d+)?|(?:\d+(?:\.\d+)?(?:ms|[dhms]))+)$/.test(value)
+    ? value
+    : "(not a number)";
+}
+
+/** The last value of every header, by model. */
+export function latestHeaders<M extends string>(
+  readings: readonly ({ model: M } & RateLimit)[],
+): Map<M, Record<string, string>> {
+  const byModel = new Map<M, Record<string, string>>();
+  for (const { model, headers } of readings) {
+    byModel.set(model, { ...byModel.get(model), ...headers });
+  }
+  return byModel;
 }
 
 export type QuotaVerdict = "separate" | "shared" | "unknown";
