@@ -4,8 +4,8 @@
   "version": "../package.json",
   "identifier": "io.github.marciorf.openmic",
   "build": {
-    "beforeDevCommand": "pnpm vite",
-    "beforeBuildCommand": "pnpm build",
+    "beforeDevCommand": "pnpm --filter @openmic/core build && pnpm vite",
+    "beforeBuildCommand": "pnpm --filter @openmic/core build && pnpm build",
     "devUrl": "http://localhost:1420",
     "frontendDist": "../dist"
   },

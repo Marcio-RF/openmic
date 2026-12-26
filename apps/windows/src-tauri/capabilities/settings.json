@@ -3,5 +3,14 @@
   "identifier": "settings",
   "description": "The settings window",
   "windows": ["settings"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "core:default",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        { "url": "https://console.groq.com/keys" },
+        { "url": "https://console.groq.com/settings/data-controls" }
+      ]
+    }
+  ]
 }

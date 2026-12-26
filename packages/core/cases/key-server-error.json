@@ -1,0 +1,33 @@
+{
+  "description": "A Groq failure says nothing about the key, so it is not refused",
+  "documents": {},
+  "clock": "2026-01-02T03:04:05.000Z",
+  "http": [
+    {
+      "type": "response",
+      "status": 503,
+      "headers": {},
+      "body": "Service Unavailable"
+    }
+  ],
+  "call": {
+    "operation": "validateKey",
+    "input": null
+  },
+  "expect": {
+    "result": {
+      "value": {
+        "type": "unverified",
+        "status": 503
+      }
+    },
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.groq.com/openai/v1/models",
+        "timeoutMs": 10000
+      }
+    ],
+    "documents": {}
+  }
+}

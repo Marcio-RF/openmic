@@ -3,16 +3,22 @@
 
 mod diagnostics;
 mod gesture;
+mod groq_key;
 mod hotkey;
+mod http;
 mod keyboard_hook;
 mod language;
 mod screens;
 mod single_instance;
 mod tray;
 
+use std::sync::Arc;
+
 use tauri::{App, AppHandle, Manager};
 
 use diagnostics::{Diagnostics, HookStatus};
+use groq_key::Vault;
+use http::HttpAdapter;
 use language::Language;
 use single_instance::SingleInstance;
 
@@ -33,21 +39,28 @@ fn run(instance: SingleInstance) {
             // Every window
             language::interface_language,
             // Settings window
-            //
+            groq_key::saved_groq_key,
+            groq_key::save_groq_key,
+            http::send_http,
             // Diagnostics window
             diagnostics::diagnostics,
             diagnostics::clear_diagnostics,
         ])
+        .plugin(tauri_plugin_opener::init())
         .on_window_event(screens::hide_instead_of_closing)
-        .setup(|app| Ok(set_up(app, instance)?))
+        .setup(|app| set_up(app, instance))
         .run(tauri::generate_context!())
         .expect("OpenMic could not start");
 }
 
-fn set_up(app: &App, instance: SingleInstance) -> tauri::Result<()> {
+fn set_up(app: &App, instance: SingleInstance) -> Result<(), Box<dyn std::error::Error>> {
     if is_development(app.handle()) {
         app.manage(Diagnostics::default());
     }
+    let vault = Arc::new(Vault::open(&app.config().identifier)?);
+    app.manage(vault.clone());
+    app.manage(HttpAdapter::new(move || vault.read())?);
+
     let strings = Language::of_system().strings();
     screens::create(app, &strings)?;
     tray::create(app, &strings)?;
