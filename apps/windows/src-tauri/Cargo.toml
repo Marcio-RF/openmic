@@ -45,10 +45,6 @@ windows-native-keyring-store = { version = "1.1", default-features = false }
 [dev-dependencies]
 log = "0.4"
 serde_json = "1"
-windows = { version = "0.62", features = [
-  "Win32_Graphics_Gdi",
-  "Win32_System_StationsAndDesktops",
-] }
 
 [lints.clippy]
 undocumented_unsafe_blocks = "warn"

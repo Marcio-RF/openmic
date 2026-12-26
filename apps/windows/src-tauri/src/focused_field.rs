@@ -5,7 +5,7 @@
 
 use std::{
     ptr::from_mut,
-    sync::{OnceLock, mpsc::channel},
+    sync::{Mutex, PoisonError, mpsc::channel},
     time::Duration,
 };
 
@@ -122,7 +122,7 @@ fn read_here(
         properties.AddProperty(UIA_ControlTypePropertyId)?;
         properties.AddProperty(UIA_ClassNamePropertyId)?;
 
-        let element = find(automation, &properties)?;
+        let element = find(&automation, &properties)?;
         let control_type = element.CachedControlType()?;
         Ok(Field {
             identity: runtime_id(&element)?,
@@ -263,22 +263,42 @@ fn control_type_name(id: UIA_CONTROLTYPE_ID) -> String {
 }
 
 /// The one entrance to UI Automation, shared by every thread that reads.
+#[derive(Clone)]
 struct Automation(IUIAutomation2);
 
 // SAFETY: it is created in the multithreaded apartment, where any thread of the
 // apartment may call it. Every thread that reads is in it.
 unsafe impl Send for Automation {}
-// SAFETY: as above.
-unsafe impl Sync for Automation {}
 
-fn automation() -> Result<&'static IUIAutomation2> {
-    static AUTOMATION: OnceLock<Result<Automation>> = OnceLock::new();
+/// Something that is set up when it is first needed, by one thread at a time.
+/// A failure is not kept: whoever needs it next tries again.
+struct OnFirstUse<T>(Mutex<Option<T>>);
+
+impl<T: Clone> OnFirstUse<T> {
+    const fn new() -> Self {
+        Self(Mutex::new(None))
+    }
+
+    fn get(&self, set_up: impl FnOnce() -> Result<T>) -> Result<T> {
+        let mut value = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(value) = &*value {
+            return Ok(value.clone());
+        }
+        Ok(value.insert(set_up()?).clone())
+    }
+}
+
+fn automation() -> Result<IUIAutomation2> {
+    static APARTMENT: OnFirstUse<()> = OnFirstUse::new();
+    static AUTOMATION: OnFirstUse<Automation> = OnFirstUse::new();
     AUTOMATION
-        .get_or_init(|| {
+        .get(|| {
+            // On its own, so that it is not repeated when the rest fails.
             // SAFETY: no memory is involved. It puts every thread without an
             // apartment in the multithreaded one, until the process ends.
+            APARTMENT.get(|| unsafe { CoIncrementMTAUsage() }.map(|_| ()))?;
+            // SAFETY: this thread is in an apartment, by the call above.
             unsafe {
-                CoIncrementMTAUsage()?;
                 let automation: IUIAutomation2 =
                     CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER)?;
                 // So that an abandoned thread ends too.
@@ -290,27 +310,28 @@ fn automation() -> Result<&'static IUIAutomation2> {
                 Ok(Automation(automation))
             }
         })
-        .as_ref()
-        .map(|automation| &automation.0)
-        .map_err(Clone::clone)
+        .map(|automation| automation.0)
 }
 
 #[cfg(test)]
 mod tests {
     use std::{
-        sync::mpsc::{Sender, channel},
+        sync::{
+            atomic::{AtomicUsize, Ordering},
+            mpsc::{Sender, channel},
+        },
         time::Instant,
     };
 
     use windows::{
         Win32::{
-            Foundation::HWND,
+            Foundation::{E_FAIL, HWND},
             UI::WindowsAndMessaging::{
                 CreateWindowExW, DispatchMessageW, ES_PASSWORD, ES_READONLY, GetMessageW, MSG,
                 WINDOW_STYLE, WS_POPUP,
             },
         },
-        core::{HSTRING, w},
+        core::{Error, HSTRING, w},
     };
 
     use super::*;
@@ -412,6 +433,34 @@ mod tests {
                 text: Some(FieldText("depois".into()))
             }
         );
+    }
+
+    #[test]
+    fn a_set_up_that_failed_is_tried_again_and_one_that_worked_is_kept() {
+        let value = OnFirstUse::new();
+        let failure = Error::from_hresult(E_FAIL);
+        assert_eq!(value.get(|| Err(failure.clone())), Err(failure));
+        assert_eq!(value.get(|| Ok(1)), Ok(1));
+        assert_eq!(value.get(|| Ok(2)), Ok(1));
+    }
+
+    #[test]
+    fn threads_that_need_it_at_the_same_time_wait_for_one_set_up() {
+        let value = OnFirstUse::new();
+        let set_ups = AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| {
+                    let result = value.get(|| {
+                        set_ups.fetch_add(1, Ordering::SeqCst);
+                        std::thread::sleep(Duration::from_millis(50));
+                        Ok(1)
+                    });
+                    assert_eq!(result, Ok(1));
+                });
+            }
+        });
+        assert_eq!(set_ups.into_inner(), 1);
     }
 
     #[test]

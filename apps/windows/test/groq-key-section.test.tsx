@@ -78,13 +78,37 @@ describe("saving the key", () => {
     expect(invoke.mock.calls).toEqual([["save_groq_key", { key: FAKE_KEY }]]);
   });
 
-  test.each(["malformed", "vault"])(
-    "when it fails with %s, the field is empty too",
-    async (reason) => {
-      const field = { value: FAKE_KEY };
-      invoke.mockRejectedValue(reason);
+  test("what cannot be a key is refused and leaves the field empty", async () => {
+    const field = { value: "WXYZ" };
+    invoke.mockRejectedValue("malformed");
 
-      expect(await saveKeyFrom(field)).toEqual({ error: reason });
+    expect(await saveKeyFrom(field)).toEqual({ error: "malformed" });
+    expect(field.value).toBe("");
+  });
+
+  test.each<[string, () => Promise<unknown>, Saved]>([
+    [
+      "the new key",
+      () => Promise.resolve({ last4: "WXYZ" }),
+      { type: "saved", last4: "WXYZ", check: "not-checked" },
+    ],
+    ["no key", () => Promise.resolve(null), { type: "none" }],
+    [
+      "something unreadable",
+      () => Promise.reject(new Error("vault")),
+      { type: "unreadable" },
+    ],
+  ])(
+    "a save that failed tells that the vault now has %s",
+    async (_, read, saved) => {
+      const field = { value: FAKE_KEY };
+      invoke.mockImplementation((command) =>
+        command === "saved_groq_key"
+          ? read()
+          : Promise.reject(new Error("vault")),
+      );
+
+      expect(await saveKeyFrom(field)).toEqual({ error: "vault", saved });
       expect(field.value).toBe("");
     },
   );
@@ -92,7 +116,10 @@ describe("saving the key", () => {
   test("an unknown failure does not repeat what it says", async () => {
     invoke.mockRejectedValue(new Error(`bad argument ${FAKE_KEY}`));
 
-    expect(await saveKeyFrom({ value: FAKE_KEY })).toEqual({ error: "vault" });
+    const result = await saveKeyFrom({ value: FAKE_KEY });
+
+    expect(result).toMatchObject({ error: "vault" });
+    expect(JSON.stringify(result)).not.toContain(FAKE_KEY);
   });
 });
 

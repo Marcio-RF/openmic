@@ -24,7 +24,6 @@ export function Settings() {
       </nav>
       <main className="settings">
         <h1>{t.title}</h1>
-        <p>{t.hotkey}</p>
         {sections.map(({ id, Section }) => (
           <section key={id} id={id} aria-labelledby={`${id}-title`}>
             <h2 id={`${id}-title`}>{t.sections[id]}</h2>

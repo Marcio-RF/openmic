@@ -226,15 +226,18 @@ fn paste(
         None => return Err(Refusal::ElevationUnknown),
     }
     wait_for_release(desktop)?;
-    check_in_front(desktop, window)?;
-    find_field(desktop, &mut attempt.field)?;
+    let found = find_field(desktop, window, &mut attempt.field)?;
     desktop.copy(text).map_err(|error| match error {
         CopyError::Busy => Refusal::ClipboardBusy,
         CopyError::Failed(message) => Refusal::ClipboardFailed(message),
     })?;
 
-    // The clipboard may have taken a while, so both are checked again.
-    check_in_front(desktop, window)?;
+    // The focus may have moved in the meantime, even inside the same window.
+    // Between this read and `send` it still can, and nothing closes that gap:
+    // Windows has no way to send keys to a given field. So only what returns at
+    // once comes after it. The modifiers do, because the read may take a while
+    // and a gesture may have started during it.
+    check_still_there(desktop, window, &found, &mut attempt.field)?;
     let held = desktop.held_modifiers();
     if is_gesture(&held) {
         return Err(Refusal::ShortcutHeld);
@@ -270,31 +273,80 @@ fn wait_for_release(desktop: &mut impl Desktop) -> Result<(), Refusal> {
     }
 }
 
-fn check_in_front(desktop: &mut impl Desktop, window: Window) -> Result<(), Refusal> {
-    if desktop.foreground() == Some(window) {
-        Ok(())
-    } else {
-        Err(Refusal::FocusChanged)
+/// Why there is no field of the target to look at.
+enum ReadError {
+    /// Another window is in front.
+    FocusChanged,
+    Field(FieldError),
+}
+
+impl From<ReadError> for Refusal {
+    fn from(error: ReadError) -> Self {
+        match error {
+            ReadError::FocusChanged => Self::FocusChanged,
+            ReadError::Field(FieldError::NotResponding) => Self::NotResponding,
+            ReadError::Field(FieldError::Failed(message)) => Self::FieldFailed(message),
+        }
     }
 }
 
-/// Leaves in `found` the last element that had the focus.
-fn find_field(desktop: &mut impl Desktop, found: &mut Option<Field>) -> Result<(), Refusal> {
+/// The field in focus, only if `window` is in front before and after the read.
+/// The focus is that of the whole system, so what was read could otherwise be
+/// of another app, and it is thrown away.
+fn read_field(desktop: &mut impl Desktop, window: Window) -> Result<Field, ReadError> {
+    if desktop.foreground() != Some(window) {
+        return Err(ReadError::FocusChanged);
+    }
+    let field = desktop.focused_field();
+    if desktop.foreground() != Some(window) {
+        return Err(ReadError::FocusChanged);
+    }
+    field.map_err(ReadError::Field)
+}
+
+/// Waits for an editable field, and gives its identity. Leaves in `seen` the
+/// last element of the window that had the focus.
+fn find_field(
+    desktop: &mut impl Desktop,
+    window: Window,
+    seen: &mut Option<Field>,
+) -> Result<Vec<i32>, Refusal> {
     let deadline = desktop.now() + FIELD_LIMIT;
     loop {
-        let refusal = match desktop.focused_field() {
-            Ok(field) => match found.insert(field).content {
-                Content::Editable { .. } => return Ok(()),
-                Content::Password => return Err(Refusal::Password),
-                Content::NotEditable => Refusal::NotEditable,
-            },
-            Err(FieldError::NotResponding) => return Err(Refusal::NotResponding),
-            Err(FieldError::Failed(message)) => Refusal::FieldFailed(message),
+        let refusal = match read_field(desktop, window) {
+            Ok(field) => {
+                let field = seen.insert(field);
+                match field.content {
+                    Content::Editable { .. } => return Ok(field.identity.clone()),
+                    Content::Password => return Err(Refusal::Password),
+                    Content::NotEditable => Refusal::NotEditable,
+                }
+            }
+            Err(error @ ReadError::Field(FieldError::Failed(_))) => error.into(),
+            Err(error) => return Err(error.into()),
         };
         if desktop.now() >= deadline {
             return Err(refusal);
         }
         desktop.wait(RETRY_INTERVAL);
+    }
+}
+
+/// Reads the field once more, and refuses anything but `found`, still editable.
+fn check_still_there(
+    desktop: &mut impl Desktop,
+    window: Window,
+    found: &[i32],
+    seen: &mut Option<Field>,
+) -> Result<(), Refusal> {
+    let field = read_field(desktop, window)?;
+    if field.identity != found && field.content != Content::Password {
+        return Err(Refusal::FocusChanged);
+    }
+    match seen.insert(field).content {
+        Content::Editable { .. } => Ok(()),
+        Content::Password => Err(Refusal::Password),
+        Content::NotEditable => Err(Refusal::NotEditable),
     }
 }
 
@@ -312,10 +364,7 @@ fn confirm(
     let deadline = desktop.now() + CONFIRMATION_LIMIT;
     loop {
         desktop.wait(RETRY_INTERVAL);
-        if desktop.foreground() != Some(window) {
-            return Outcome::Unconfirmed(Doubt::FocusChanged);
-        }
-        let doubt = match desktop.focused_field() {
+        let doubt = match read_field(desktop, window) {
             Ok(field)
                 if field.identity != before.identity || field.content == Content::Password =>
             {
@@ -330,10 +379,13 @@ fn confirm(
                     _ => Doubt::Unreadable,
                 }
             }
-            Err(FieldError::NotResponding) => {
+            Err(ReadError::FocusChanged) => {
+                return Outcome::Unconfirmed(Doubt::FocusChanged);
+            }
+            Err(ReadError::Field(FieldError::NotResponding)) => {
                 return Outcome::Unconfirmed(Doubt::NotResponding);
             }
-            Err(FieldError::Failed(_)) => Doubt::Unreadable,
+            Err(ReadError::Field(FieldError::Failed(_))) => Doubt::Unreadable,
         };
         if desktop.now() >= deadline {
             return Outcome::Unconfirmed(doubt);
@@ -423,8 +475,14 @@ mod tests {
         paste_delay: Duration,
         held: Vec<Key>,
         released_at: Duration,
+        /// Where the focus goes, in the same window, while the text is copied.
+        after_copy: Option<(Vec<i32>, Content)>,
+        /// What the read of the field gives after the text is copied.
+        error_after_copy: Option<FieldError>,
         /// Where the focus goes after the paste.
         after_paste: Option<(Vec<i32>, Content)>,
+        /// The read, counted from 1, during which another app comes to front.
+        other_app_at_read: Option<usize>,
         now: Duration,
         clipboard: Option<String>,
         sent: Vec<Stroke>,
@@ -451,7 +509,10 @@ mod tests {
                 paste_delay: Duration::from_millis(120),
                 held: vec![],
                 released_at: Duration::ZERO,
+                after_copy: None,
+                error_after_copy: None,
                 after_paste: None,
+                other_app_at_read: None,
                 now: Duration::ZERO,
                 clipboard: None,
                 sent: vec![],
@@ -472,6 +533,11 @@ mod tests {
 
         fn focused_field(&mut self) -> Result<Field, FieldError> {
             self.field_reads += 1;
+            if self.other_app_at_read == Some(self.field_reads) {
+                self.foreground = Window(8);
+                self.identity = vec![8];
+                self.content = editable("de outro app");
+            }
             if let Some(error) = &self.field_error {
                 return Err(error.clone());
             }
@@ -505,6 +571,13 @@ mod tests {
                 return Err(error.clone());
             }
             self.clipboard = Some(text.into());
+            if let Some((identity, content)) = self.after_copy.take() {
+                self.identity = identity;
+                self.content = content;
+            }
+            if let Some(error) = self.error_after_copy.take() {
+                self.field_error = Some(error);
+            }
             Ok(())
         }
 
@@ -772,6 +845,76 @@ mod tests {
         let attempt = insert_into(&mut desktop);
         assert_untouched(&desktop, &attempt, Refusal::FocusChanged);
         assert_eq!(desktop.field_reads, 0);
+    }
+
+    #[test]
+    fn a_focus_that_moves_while_the_text_is_copied_stops_the_paste() {
+        for (identity, content, refusal) in [
+            (vec![2], Content::Password, Refusal::Password),
+            (vec![1], Content::Password, Refusal::Password),
+            (vec![2], editable("Outro. "), Refusal::FocusChanged),
+            (vec![2], Content::NotEditable, Refusal::FocusChanged),
+            (vec![1], Content::NotEditable, Refusal::NotEditable),
+        ] {
+            let mut desktop = FakeDesktop {
+                after_copy: Some((identity, content)),
+                ..FakeDesktop::default()
+            };
+            let attempt = insert_into(&mut desktop);
+            assert_eq!(attempt.outcome, Outcome::Refused(refusal));
+            assert_eq!(attempt.shortcut, None);
+            assert_eq!(desktop.sent, []);
+        }
+    }
+
+    #[test]
+    fn a_field_that_can_no_longer_be_read_stops_the_paste() {
+        for (error, refusal) in [
+            (FieldError::NotResponding, Refusal::NotResponding),
+            (
+                FieldError::Failed("gone".into()),
+                Refusal::FieldFailed("gone".into()),
+            ),
+        ] {
+            let mut desktop = FakeDesktop {
+                error_after_copy: Some(error),
+                ..FakeDesktop::default()
+            };
+            let attempt = insert_into(&mut desktop);
+            assert_eq!(attempt.outcome, Outcome::Refused(refusal));
+            assert_eq!(desktop.sent, []);
+        }
+    }
+
+    #[test]
+    fn the_field_of_an_app_that_comes_to_front_is_never_shown() {
+        // The reads: to find the field, right before the paste, and to confirm.
+        for (read, outcome, seen) in [
+            (1, Outcome::Refused(Refusal::FocusChanged), None),
+            (
+                2,
+                Outcome::Refused(Refusal::FocusChanged),
+                Some(editable("Antes. ")),
+            ),
+            (
+                3,
+                Outcome::Unconfirmed(Doubt::FocusChanged),
+                Some(editable("Antes. ")),
+            ),
+        ] {
+            for identity_is_shared in [false, true] {
+                let mut desktop = FakeDesktop {
+                    other_app_at_read: Some(read),
+                    ..FakeDesktop::default()
+                };
+                if identity_is_shared {
+                    desktop.identity = vec![8];
+                }
+                let attempt = insert_into(&mut desktop);
+                assert_eq!(attempt.field.map(|field| field.content), seen);
+                assert_eq!(attempt.outcome, outcome);
+            }
+        }
     }
 
     #[test]

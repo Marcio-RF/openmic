@@ -13,7 +13,7 @@ export type KeyState =
   /** Groq answered something that says nothing about the key, such as 429 or 503. */
   | { type: "unverified"; status: number };
 
-/** Asks Groq about the saved key, which only the HTTP adapter reads. */
+/** Asks Groq about the saved key, which the HTTP adapter adds. */
 export async function validateKey({
   http,
 }: Pick<Ports, "http">): Promise<KeyState> {
