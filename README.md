@@ -47,7 +47,7 @@ against both the source and the QuickJS bundle.
 request limits behave. `pnpm check` tests its code but never runs it.
 
 Set `GROQ_API_KEY` in your environment and keep the audios outside the
-repository. `--list` numbers them without calling Groq; `--spoken` then says
+repository: the command refuses a folder inside it. `--list` numbers them without calling Groq; `--spoken` then says
 which languages each one has, so that the summary can judge the detection:
 
 ```sh
@@ -55,9 +55,14 @@ node tools/groq-risk/src/main.ts D:/my-audios --list
 node tools/groq-risk/src/main.ts D:/my-audios --spoken 1=pt --spoken 2=pt+en
 ```
 
-Each run makes 6 requests plus up to 4 per audio. The summary, on stdout, has no
-transcribed text or file names and can be pasted in an issue. Everything on
-stderr is for you only, including the text shown by `--transcripts`.
+Each run makes 6 requests plus up to 4 per audio: one without a prompt on each
+model, and two on the default model with Termos, in another language and in the
+detected one. Each of those 4 is tried once more after a short rate limit (429),
+so the most a run can make is 6 plus 8 per audio.
+
+The summary, on stdout, has no transcribed text or file names and can be pasted
+in an issue. Do not paste stderr: it has the file names, and the transcribed
+text with `--transcripts`.
 
 ## Contributing
 

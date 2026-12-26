@@ -1,10 +1,12 @@
 import {
+  FALLBACK,
   Groq,
+  TURBO,
   type GroqOptions,
   type Model,
   type Transcription,
 } from "./groq.ts";
-import { compareDetection, type Comparison } from "./language.ts";
+import { judgePrompt, type PromptEffect } from "./language.ts";
 import { silentWav } from "./probe-audio.ts";
 import {
   FALLBACK_PROBES,
@@ -12,10 +14,7 @@ import {
   type QuotaVerdict,
   type RateLimit,
 } from "./quota.ts";
-import { termsAgainst } from "./terms.ts";
-
-const TURBO = "whisper-large-v3-turbo";
-const FALLBACK = "whisper-large-v3";
+import { termsAgainst, termsIn } from "./terms.ts";
 
 export interface Audio {
   /** Its position in the folder: the only name it has outside this machine. */
@@ -31,10 +30,17 @@ export interface Detection {
   spoken: string[];
   model: Model;
   withoutPrompt: Transcription;
-  /** Both `null` when the first request detected nothing to compare with. */
-  promptLanguage: string | null;
-  withPrompt: Transcription | null;
-  change: Comparison;
+  /** `null` on the fallback model, or when nothing was detected to compare with. */
+  comparison: PromptComparison | null;
+}
+
+export interface PromptComparison {
+  /** The language of the Termos, other than the detected one. */
+  otherLanguage: string;
+  withOtherLanguage: Transcription;
+  /** The control. `null` when there are no Termos in the detected language. */
+  withOwnLanguage: Transcription | null;
+  effect: PromptEffect;
 }
 
 export interface Report {
@@ -110,19 +116,31 @@ async function detect(
   };
 
   const withoutPrompt = await transcribe("no prompt");
-  const before = languageOf(withoutPrompt);
+  const detected = languageOf(withoutPrompt);
   const base = { audio: audio.number, spoken: audio.spoken, model, withoutPrompt };
-  if (before === null) {
-    return { ...base, promptLanguage: null, withPrompt: null, change: "unknown" };
-  }
+  // The default model is enough to see what a prompt does, in fewer requests.
+  if (model !== TURBO || detected === null) return { ...base, comparison: null };
 
-  const terms = termsAgainst(before);
-  const withPrompt = await transcribe(`${terms.language} Termos`, terms.prompt);
+  const other = termsAgainst(detected);
+  const withOtherLanguage = await transcribe(
+    `${other.language} Termos`,
+    other.prompt,
+  );
+  const own = termsIn(detected);
+  const withOwnLanguage =
+    own === null ? null : await transcribe(`control, ${detected} Termos`, own);
   return {
     ...base,
-    promptLanguage: terms.language,
-    withPrompt,
-    change: compareDetection(before, languageOf(withPrompt)),
+    comparison: {
+      otherLanguage: other.language,
+      withOtherLanguage,
+      withOwnLanguage,
+      effect: judgePrompt(
+        detected,
+        languageOf(withOtherLanguage),
+        languageOf(withOwnLanguage),
+      ),
+    },
   };
 }
 

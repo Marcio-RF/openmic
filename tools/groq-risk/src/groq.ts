@@ -6,7 +6,9 @@ const ENDPOINT = "https://api.groq.com/openai/v1/audio/transcriptions";
 const TIMEOUT_MS = 120_000;
 const LONGEST_WAIT_S = 120;
 
-export type Model = "whisper-large-v3-turbo" | "whisper-large-v3";
+export const TURBO = "whisper-large-v3-turbo";
+export const FALLBACK = "whisper-large-v3";
+export type Model = typeof TURBO | typeof FALLBACK;
 
 export interface GroqOptions {
   apiKey: string;
@@ -28,12 +30,25 @@ export type Transcription =
   /** The reason goes into the public summary, so it never quotes Groq's message. */
   | { type: "failed"; reason: string };
 
+/** One answer, with what its headers say. */
+export interface TranscriptionResponse {
+  transcription: Transcription;
+  rateLimit: RateLimit;
+  /** Only for a 429 that says how long to wait. */
+  retryAfterS: number | null;
+}
+
 export class Groq {
-  requests = 0;
+  #requests = 0;
   readonly #options: GroqOptions;
 
   constructor(options: GroqOptions) {
+    if (options.apiKey.trim() === "") throw new Error("The Groq key is empty");
     this.#options = options;
+  }
+
+  get requests(): number {
+    return this.#requests;
   }
 
   /** Waits for a short rate limit and tries once more. */
@@ -48,12 +63,13 @@ export class Groq {
     return (await this.send(request)).transcription;
   }
 
-  /** One request, with what its headers say. Throws only if the key is refused. */
-  async send({ model, fileName, audio, prompt }: TranscriptionRequest): Promise<{
-    transcription: Transcription;
-    rateLimit: RateLimit;
-    retryAfterS: number | null;
-  }> {
+  /** One request. Throws only if the key is refused. */
+  async send({
+    model,
+    fileName,
+    audio,
+    prompt,
+  }: TranscriptionRequest): Promise<TranscriptionResponse> {
     const { apiKey, fetch, log } = this.#options;
     const form = new FormData();
     form.set("file", new Blob([audio]), fileName);
@@ -64,7 +80,7 @@ export class Groq {
 
     let response: Response;
     let body: string;
-    this.requests++;
+    this.#requests++;
     try {
       response = await fetch(ENDPOINT, {
         method: "POST",
@@ -81,13 +97,13 @@ export class Groq {
           type: "failed",
           reason: timedOut ? "timeout" : "network error",
         },
-        rateLimit: { limit: null, remaining: null },
+        rateLimit: { limit: null, remaining: null, headers: {} },
         retryAfterS: null,
       };
     }
 
     if (response.status === 401) throw new Error("Groq refused the key (401)");
-    if (!response.ok) log(`  ${redact(body.slice(0, 500), apiKey)}`);
+    if (!response.ok) log(`  ${redact(body, apiKey).slice(0, 500)}`);
     return {
       transcription: readTranscription(response, body),
       rateLimit: readRateLimit(response.headers),

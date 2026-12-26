@@ -1,5 +1,5 @@
 import { parseArgs } from "node:util";
-import { normalizeLanguage } from "./language.ts";
+import { languageOfTag } from "./language.ts";
 
 export const usage = `Usage: node tools/groq-risk/src/main.ts <folder> [options]
 
@@ -35,9 +35,16 @@ export function parseCommandLine(
   if (!folder || positionals.length > 1) {
     throw new Error("Give one folder of audios");
   }
+  const spoken = new Map<number, string[]>();
+  for (const [number, languages] of values.spoken.map(parseSpoken)) {
+    if (spoken.has(number)) {
+      throw new Error(`--spoken names audio ${String(number)} twice`);
+    }
+    spoken.set(number, languages);
+  }
   return {
     folder,
-    spoken: new Map(values.spoken.map(parseSpoken)),
+    spoken,
     list: values.list,
     transcripts: values.transcripts,
   };
@@ -45,10 +52,11 @@ export function parseCommandLine(
 
 function parseSpoken(value: string): [number, string[]] {
   const match = /^([1-9]\d*)=(.+)$/.exec(value);
-  const languages = match?.[2]?.split("+").map(normalizeLanguage) ?? [];
+  const languages = match?.[2]?.split("+").map(languageOfTag) ?? [];
   const known = languages.filter((language) => language !== null);
   if (known.length === 0 || known.length !== languages.length) {
-    throw new Error(`Invalid --spoken "${value}": use 1=pt or 3=pt+en`);
+    throw new Error(`Invalid --spoken "${value}": use language codes, as in 1=pt or 3=pt+en`);
   }
-  return [Number(match?.[1]), known];
+  // `pt-BR+pt-PT` is one language, not a mix.
+  return [Number(match?.[1]), [...new Set(known)]];
 }

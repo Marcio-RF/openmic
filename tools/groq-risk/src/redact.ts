@@ -4,7 +4,7 @@
  * organization in its rate-limit messages.
  */
 export function redact(text: string, apiKey: string): string {
-  return text
-    .replaceAll(apiKey, "[redacted]")
-    .replace(/\b(?:gsk|org)_\w+/g, "[redacted]");
+  // An empty key would match between every two characters.
+  const withoutKey = apiKey === "" ? text : text.replaceAll(apiKey, "[redacted]");
+  return withoutKey.replace(/\b(?:gsk|org)_\w+/g, "[redacted]");
 }

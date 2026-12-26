@@ -12,3 +12,7 @@ test("removes anything shaped like a Groq key or organization, even if it is not
     "key [redacted] of `[redacted]`",
   );
 });
+
+test("without a key it leaves ordinary text as it is", () => {
+  expect(redact("no such file", "")).toBe("no such file");
+});
