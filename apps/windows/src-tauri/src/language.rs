@@ -1,0 +1,68 @@
+//! The interface language, which follows the system.
+
+use serde::Serialize;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub enum Language {
+    #[serde(rename = "pt-BR")]
+    Portuguese,
+    #[serde(rename = "en")]
+    English,
+}
+
+impl Language {
+    pub fn of_system() -> Self {
+        Self::from_tag(&sys_locale::get_locale().unwrap_or_default())
+    }
+
+    /// Any Portuguese gets pt-BR, and everything else gets English.
+    fn from_tag(tag: &str) -> Self {
+        match tag.split(['-', '_']).next() {
+            Some(language) if language.eq_ignore_ascii_case("pt") => Self::Portuguese,
+            _ => Self::English,
+        }
+    }
+}
+
+/// The texts that Rust shows. Those of the screens are in `src/*/strings.ts`.
+pub struct Strings {
+    pub settings: &'static str,
+    pub diagnostics: &'static str,
+    pub quit: &'static str,
+}
+
+impl Language {
+    pub fn strings(self) -> Strings {
+        match self {
+            Self::Portuguese => Strings {
+                settings: "Configurações",
+                diagnostics: "Diagnóstico",
+                quit: "Sair",
+            },
+            Self::English => Strings {
+                settings: "Settings",
+                diagnostics: "Diagnostics",
+                quit: "Quit",
+            },
+        }
+    }
+}
+
+#[tauri::command]
+pub fn interface_language() -> Language {
+    Language::of_system()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn portuguese_systems_get_portuguese_and_the_others_english() {
+        assert_eq!(Language::from_tag("pt-BR"), Language::Portuguese);
+        assert_eq!(Language::from_tag("pt-PT"), Language::Portuguese);
+        assert_eq!(Language::from_tag("en-US"), Language::English);
+        assert_eq!(Language::from_tag("fr"), Language::English);
+        assert_eq!(Language::from_tag(""), Language::English);
+    }
+}

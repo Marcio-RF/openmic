@@ -1,0 +1,73 @@
+.muted {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.warning {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.dictating {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.dictating.on {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: light-dark(#fff, #10201b);
+  font-weight: 600;
+}
+
+.gestures {
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gestures li {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.gestures time {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5rem;
+}
+
+.gestures strong {
+  display: block;
+}
+
+.gestures .cancelled strong {
+  color: var(--warning);
+}
+
+.hold-bar {
+  position: relative;
+  height: 6px;
+  margin-top: 0.35rem;
+  background: var(--line);
+}
+
+.hold-bar > div {
+  height: 100%;
+  background: var(--accent);
+}
+
+/* The threshold. */
+.hold-bar::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  left: 50%;
+  width: 2px;
+  background: currentColor;
+}

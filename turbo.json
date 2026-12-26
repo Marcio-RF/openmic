@@ -17,6 +17,12 @@
     },
     "test": {
       "dependsOn": ["^build"]
+    },
+    "check:rust": {
+      // Outside Windows this skips the checks, and a skip must never be
+      // remembered as a pass. Cargo has its own cache.
+      "cache": false,
+      "passThroughEnv": ["CARGO_*", "RUSTUP_*", "RUSTFLAGS"]
     }
   }
 }
