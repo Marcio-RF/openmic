@@ -1,19 +1,6 @@
-import type { KeyState } from "@openmic/core";
 import { useStrings } from "../../language";
+import type { Check, Saved } from "./key";
 import { groqKeyStrings } from "./strings";
-
-export type Saved =
-  | { type: "loading" }
-  | { type: "none" }
-  | { type: "unreadable" }
-  | { type: "saved"; last4: string; check: Check };
-
-export type Check =
-  | "not-checked"
-  | "checking"
-  /** The check itself did not work, so nothing is known about the key. */
-  | "failed"
-  | Exclude<KeyState, { type: "missing" }>;
 
 export function KeyStatus({ saved }: { saved: Saved }) {
   const t = useStrings(groqKeyStrings);

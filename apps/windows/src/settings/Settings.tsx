@@ -1,17 +1,38 @@
 import type { ComponentType } from "react";
+import { core } from "../core";
 import { useStrings } from "../language";
 import { GroqKeySection } from "./groq-key/GroqKeySection";
+import { createGroqKey, type GroqKey } from "./groq-key/key";
+import { vault } from "./groq-key/vault";
 import "./settings.css";
 import { settingsStrings } from "./strings";
 
 type SectionId = keyof (typeof settingsStrings)["en"]["sections"];
 
 /** In the order of the page. */
-const sections: { id: SectionId; Section: ComponentType }[] = [
-  { id: "groq-key", Section: GroqKeySection },
-];
+const sections: {
+  id: SectionId;
+  Section: ComponentType<{ groqKey: GroqKey }>;
+}[] = [{ id: "groq-key", Section: GroqKeySection }];
 
-export function Settings() {
+let production: GroqKey | undefined;
+
+/**
+ * One for as long as the app lives, with the Windows adapters. It is made with
+ * the first settings page, so that the other windows do not read the vault.
+ */
+function productionGroqKey(): GroqKey {
+  return (production ??= createGroqKey({
+    vault,
+    validateKey: () => core.validateKey(),
+  }));
+}
+
+export function Settings({
+  groqKey = productionGroqKey(),
+}: {
+  groqKey?: GroqKey;
+}) {
   const t = useStrings(settingsStrings);
   return (
     <>
@@ -27,7 +48,7 @@ export function Settings() {
         {sections.map(({ id, Section }) => (
           <section key={id} id={id} aria-labelledby={`${id}-title`}>
             <h2 id={`${id}-title`}>{t.sections[id]}</h2>
-            <Section />
+            <Section groqKey={groqKey} />
           </section>
         ))}
       </main>

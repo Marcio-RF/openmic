@@ -1,58 +1,21 @@
-import { type SubmitEvent, useEffect, useRef, useState } from "react";
-import { core } from "../../core";
+import { type SubmitEvent, useRef, useSyncExternalStore } from "react";
 import { useStrings } from "../../language";
-import { readSaved, type SaveFailure, saveKeyFrom } from "./key";
-import { KeyStatus, type Saved } from "./KeyStatus";
+import type { GroqKey } from "./key";
+import { KeyStatus } from "./KeyStatus";
 import { groqKeyStrings } from "./strings";
 
-export function GroqKeySection() {
+export function GroqKeySection({ groqKey }: { groqKey: GroqKey }) {
   const t = useStrings(groqKeyStrings);
   const field = useRef<HTMLInputElement>(null);
-  const [saved, setSaved] = useState<Saved>({ type: "loading" });
-  const [saveError, setSaveError] = useState<SaveFailure["error"] | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    // Only reads it: Groq is called when the user asks, not when the app opens.
-    void readSaved().then(setSaved);
-  }, []);
-
-  async function check(last4: string) {
-    setSaved({ type: "saved", last4, check: "checking" });
-    try {
-      const state = await core.validateKey();
-      setSaved(
-        state.type === "missing"
-          ? { type: "none" }
-          : { type: "saved", last4, check: state },
-      );
-    } catch {
-      setSaved({ type: "saved", last4, check: "failed" });
-    }
-  }
-
-  async function save(input: HTMLInputElement) {
-    setSaveError(null);
-    const result = await saveKeyFrom(input);
-    if ("error" in result) {
-      setSaveError(result.error);
-      if (result.error === "vault") setSaved(result.saved);
-    } else {
-      await check(result.last4);
-    }
-  }
-
-  /** One at a time, so that no answer is about an older key. */
-  function run(action: Promise<void>) {
-    setBusy(true);
-    void action.finally(() => {
-      setBusy(false);
-    });
-  }
+  const { saved, saveError, busy } = useSyncExternalStore(
+    groqKey.subscribe,
+    groqKey.state,
+    groqKey.state,
+  );
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (field.current && !busy) run(save(field.current));
+    if (field.current) void groqKey.saveFrom(field.current);
   }
 
   return (
@@ -68,7 +31,7 @@ export function GroqKeySection() {
             autoComplete="off"
             spellCheck={false}
           />
-          <button type="submit" disabled={busy || saved.type === "loading"}>
+          <button type="submit" disabled={busy}>
             {t.save}
           </button>
         </div>
@@ -82,7 +45,7 @@ export function GroqKeySection() {
           type="button"
           disabled={busy}
           onClick={() => {
-            run(check(saved.last4));
+            void groqKey.check();
           }}
         >
           {t.check}
