@@ -11,6 +11,7 @@ there is no OpenMic server, no account and no telemetry.
 | Path | What it is |
 |---|---|
 | `packages/core` | The product rules, in pure TypeScript, shared by both apps |
+| `tools/groq-risk` | A local check of how Groq's transcription behaves |
 | `docs/adr` | Architecture decisions (in Portuguese) |
 | `GLOSSARY.md` | The project's vocabulary (in Portuguese) |
 
@@ -39,6 +40,24 @@ documents, the clock, the scheduled HTTP responses and a call, and states the
 expected result, HTTP requests and written documents. To add a test, add a file:
 the format is `CoreCase` in `packages/core/test/run-case.ts`. Every case runs
 against both the source and the QuickJS bundle.
+
+### The Groq risk check
+
+`tools/groq-risk` answers, with your own Groq key, how language detection and
+request limits behave. `pnpm check` tests its code but never runs it.
+
+Set `GROQ_API_KEY` in your environment and keep the audios outside the
+repository. `--list` numbers them without calling Groq; `--spoken` then says
+which languages each one has, so that the summary can judge the detection:
+
+```sh
+node tools/groq-risk/src/main.ts D:/my-audios --list
+node tools/groq-risk/src/main.ts D:/my-audios --spoken 1=pt --spoken 2=pt+en
+```
+
+Each run makes 6 requests plus up to 4 per audio. The summary, on stdout, has no
+transcribed text or file names and can be pasted in an issue. Everything on
+stderr is for you only, including the text shown by `--transcripts`.
 
 ## Contributing
 
