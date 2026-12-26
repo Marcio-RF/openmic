@@ -54,12 +54,16 @@ In the dev variant, finishing a gesture also inserts a test text into the field
 in focus, and Diagnostics shows what came of it. This replaces what you had in
 the clipboard, and the text goes into the Windows clipboard history.
 
+The Groq key goes to Windows Credential Manager. The dev variant has its own
+entry there, `groq-api-key.io.github.marciorf.openmic.dev`.
+
 | To add                    | Where                                                        |
 | ------------------------- | ------------------------------------------------------------ |
 | A Tauri command           | Its own module in `src-tauri/src`, and the list in `main.rs` |
 | A permission for a window | `src-tauri/capabilities/<window>.json`                       |
 | A section in a window     | A component in `src/<window>`                                |
 | Interface texts           | A `strings.ts` next to the component, in pt-BR and English   |
+| A port of the core        | Its adapter in `src-tauri/src`, and `src/core.ts`            |
 
 ### The core
 

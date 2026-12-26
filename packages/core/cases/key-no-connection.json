@@ -1,0 +1,29 @@
+{
+  "description": "Without a network, there is no connection",
+  "documents": {},
+  "clock": "2026-01-02T03:04:05.000Z",
+  "http": [
+    {
+      "type": "network-error"
+    }
+  ],
+  "call": {
+    "operation": "validateKey",
+    "input": null
+  },
+  "expect": {
+    "result": {
+      "value": {
+        "type": "no-connection"
+      }
+    },
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.groq.com/openai/v1/models",
+        "timeoutMs": 10000
+      }
+    ],
+    "documents": {}
+  }
+}

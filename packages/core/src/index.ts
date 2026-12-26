@@ -1,17 +1,20 @@
-import { runExample, type ExampleInput, type ExampleResult } from "./example";
+import { validateKey, type KeyState } from "./key";
 import type { Ports } from "./ports";
 
-export type { ExampleInput, ExampleResult } from "./example";
 export type { JsonValue } from "./json";
+export type { KeyState } from "./key";
 export type * from "./ports";
 
 export interface Core {
-  /** Placeholder that proves the seam. Remove it with the first real operation. */
-  runExample(input: ExampleInput): Promise<ExampleResult>;
+  /** Checks with Groq the key that the platform has saved. */
+  validateKey(): Promise<KeyState>;
 }
 
-export function createCore(ports: Ports): Core {
+/** The ports that some operation uses. The others join with their first use. */
+export type CorePorts = Pick<Ports, "http">;
+
+export function createCore(ports: CorePorts): Core {
   return {
-    runExample: (input) => runExample(ports, input),
+    validateKey: () => validateKey(ports),
   };
 }

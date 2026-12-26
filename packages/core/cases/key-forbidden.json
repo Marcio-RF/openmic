@@ -1,0 +1,41 @@
+{
+  "description": "A 403 can come from the network or from account permissions, so the key is not refused",
+  "documents": {},
+  "clock": "2026-01-02T03:04:05.000Z",
+  "http": [
+    {
+      "type": "response",
+      "status": 403,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": {
+          "message": "Access denied. Please check your network settings.",
+          "type": "invalid_request_error",
+          "code": "forbidden"
+        }
+      }
+    }
+  ],
+  "call": {
+    "operation": "validateKey",
+    "input": null
+  },
+  "expect": {
+    "result": {
+      "value": {
+        "type": "unverified",
+        "status": 403
+      }
+    },
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.groq.com/openai/v1/models",
+        "timeoutMs": 10000
+      }
+    ],
+    "documents": {}
+  }
+}
