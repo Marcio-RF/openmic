@@ -1,6 +1,7 @@
 packages:
   - packages/*
   - apps/*
+  - tools/*
 
 # esbuild works without its postinstall script: the binary comes from a
 # platform-specific optional dependency.
