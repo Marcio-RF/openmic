@@ -50,6 +50,7 @@ fn run(instance: SingleInstance) {
             // Diagnostics window
             diagnostics::diagnostics,
             diagnostics::clear_diagnostics,
+            diagnostics::set_insert_on_gesture,
             diagnostics::set_paste_with,
             insertion_trial::insert_in_five_seconds,
         ])
@@ -61,6 +62,7 @@ fn run(instance: SingleInstance) {
 }
 
 fn set_up(app: &App, instance: SingleInstance) -> Result<(), Box<dyn std::error::Error>> {
+    // The production app must never insert the test text.
     if is_development(app.handle()) {
         app.manage(Diagnostics::default());
         insertion_trial::set_up(app.handle());
@@ -105,5 +107,30 @@ fn listen_to_hotkey(app: &AppHandle) {
 
 /// Whether this is "OpenMic Dev", built with `tauri.dev.conf.json`.
 fn is_development(app: &AppHandle) -> bool {
-    app.config().identifier.ends_with(".dev")
+    is_development_identifier(&app.config().identifier)
+}
+
+fn is_development_identifier(identifier: &str) -> bool {
+    identifier.ends_with(".dev")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_dev_variant_has_the_diagnostics_and_the_test_insertion() {
+        for (config, expected) in [
+            (include_str!("../tauri.conf.json"), false),
+            (include_str!("../tauri.dev.conf.json"), true),
+        ] {
+            let config: serde_json::Value = serde_json::from_str(config).unwrap();
+            let identifier = config["identifier"].as_str().unwrap();
+            assert_eq!(
+                is_development_identifier(identifier),
+                expected,
+                "{identifier}"
+            );
+        }
+    }
 }

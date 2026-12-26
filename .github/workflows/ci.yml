@@ -30,9 +30,11 @@ jobs:
       # The Rust code of the Windows app does not build here: the job below
       # checks it.
       - run: pnpm check
+      - run: pnpm build
 
   rust-windows:
-    # `apps/windows/check-rust.ts` mentions this name.
+    # Branch protection on `main` will require this name. Do not rename it.
+    # `apps/windows/check-rust.ts` mentions it too.
     name: Rust (Windows)
     runs-on: windows-latest
     timeout-minutes: 30

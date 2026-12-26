@@ -8,6 +8,7 @@
     "build": "vite build",
     "check:rust": "node check-rust.ts",
     "dev": "tauri dev --config src-tauri/tauri.dev.conf.json",
+    "dev-check": "node scripts/dev-check.ts",
     "lint": "eslint .",
     "tauri": "tauri",
     "test": "vitest run",

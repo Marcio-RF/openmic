@@ -9,7 +9,7 @@ const shortcuts: Record<Shortcut, string> = {
 export const insertionStrings = defineStrings({
   "pt-BR": {
     title: "Última inserção",
-    help: "Conclua um Ditado com Ctrl+Win em qualquer campo para inserir um texto de teste. Ele fica na área de transferência, no lugar do que estava lá.",
+    help: "Ligue a opção abaixo e conclua um Ditado com Ctrl+Win em qualquer campo. Ela começa desligada a cada abertura do app. O texto de teste fica na área de transferência, no lugar do que estava lá.",
     none: "Nenhuma tentativa ainda.",
     waiting: "Vá para o app de destino: a tentativa começa em 5 segundos.",
     running: "Inserindo…",
@@ -52,6 +52,7 @@ export const insertionStrings = defineStrings({
     noField: "Não lido: nenhum campo editável",
     unreadable: "O app não deixa ler",
     empty: "Vazio",
+    insertOnGesture: "Inserir um texto de teste ao concluir um Ditado",
     pasteWith: "Colar com",
     pasteOptions: {
       automatic: "Automático (Ctrl+Shift+V no Windows Terminal)",
@@ -62,7 +63,7 @@ export const insertionStrings = defineStrings({
   },
   en: {
     title: "Last insertion",
-    help: "Finish a dictation with Ctrl+Win in any field to insert a test text. It stays in the clipboard, in place of what was there.",
+    help: "Turn on the option below and finish a dictation with Ctrl+Win in any field. It is off each time the app opens. The test text stays in the clipboard, in place of what was there.",
     none: "No attempt yet.",
     waiting: "Go to the target app: the attempt starts in 5 seconds.",
     running: "Inserting…",
@@ -105,6 +106,7 @@ export const insertionStrings = defineStrings({
     noField: "Not read: no editable field",
     unreadable: "The app does not let it be read",
     empty: "Empty",
+    insertOnGesture: "Insert a test text when a dictation finishes",
     pasteWith: "Paste with",
     pasteOptions: {
       automatic: "Automatic (Ctrl+Shift+V in Windows Terminal)",

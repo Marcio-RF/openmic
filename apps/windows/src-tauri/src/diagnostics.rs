@@ -30,6 +30,7 @@ struct Log {
     dictating: bool,
     last_id: u64,
     gestures: VecDeque<GestureEntry>,
+    insert_on_gesture: bool,
     paste_with: PasteWith,
     insertion: Option<Insertion>,
 }
@@ -68,6 +69,7 @@ pub struct Snapshot {
     slowest_callback_micros: u64,
     dictating: bool,
     gestures: VecDeque<GestureEntry>,
+    insert_on_gesture: bool,
     paste_with: PasteWith,
     insertion: Option<Insertion>,
 }
@@ -98,6 +100,7 @@ impl Log {
             slowest_callback_micros: keyboard_hook::slowest_callback_micros(),
             dictating: self.dictating,
             gestures: self.gestures.clone(),
+            insert_on_gesture: self.insert_on_gesture,
             paste_with: self.paste_with,
             insertion: self.insertion.clone(),
         }
@@ -132,6 +135,13 @@ pub fn record_insertion(app: &AppHandle, attempt: Attempt) {
             attempt: Box::new(attempt),
         });
     });
+}
+
+/// Whether a finished gesture inserts the test text. It is off at each start:
+/// the app is also opened for other checks, while the user works.
+pub fn insert_on_gesture(app: &AppHandle) -> bool {
+    app.try_state::<Diagnostics>()
+        .is_some_and(|diagnostics| diagnostics.0.lock().unwrap().insert_on_gesture)
 }
 
 /// The shortcut that the user chose for the test text.
@@ -171,6 +181,11 @@ pub fn clear_diagnostics(app: AppHandle) {
         log.gestures.clear();
         log.insertion = None;
     });
+}
+
+#[tauri::command]
+pub fn set_insert_on_gesture(app: AppHandle, on: bool) {
+    change(&app, |log| log.insert_on_gesture = on);
 }
 
 #[tauri::command]
@@ -237,6 +252,7 @@ mod tests {
                         "gesture": { "kind": "started", "pressedLast": "win" },
                     },
                 ],
+                "insertOnGesture": false,
                 "pasteWith": "automatic",
                 "insertion": null,
             })

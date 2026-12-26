@@ -50,9 +50,13 @@ the settings of the one that is open.
 A left click on the tray icon opens the settings. The tray menu of the dev
 variant also has Diagnostics, which lists the recognized Ctrl+Win gestures.
 
-In the dev variant, finishing a gesture also inserts a test text into the field
-in focus, and Diagnostics shows what came of it. This replaces what you had in
-the clipboard, and the text goes into the Windows clipboard history.
+Diagnostics also has a switch, off at every start, that makes a finished gesture
+insert a test text into the field in focus, and shows what came of it. This
+replaces what you had in the clipboard, and the text goes into the Windows
+clipboard history.
+
+`pnpm --filter @openmic/windows dev-check [absolute folder for screenshots]`
+starts the dev app, prints the text of each window and stops the app.
 
 The Groq key goes to Windows Credential Manager. The dev variant has its own
 entry there, `groq-api-key.io.github.marciorf.openmic.dev`.

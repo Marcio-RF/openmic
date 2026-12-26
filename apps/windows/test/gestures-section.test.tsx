@@ -20,6 +20,7 @@ function render(
           slowestCallbackMicros: 42,
           dictating: false,
           gestures: [],
+          insertOnGesture: false,
           pasteWith: "automatic",
           insertion: null,
           ...snapshot,

@@ -6,6 +6,8 @@ export interface DiagnosticsSnapshot {
   dictating: boolean;
   /** Newest first. */
   gestures: GestureEntry[];
+  /** Whether a finished gesture inserts the test text. Off at each start. */
+  insertOnGesture: boolean;
   pasteWith: PasteWith;
   /** The last attempt to insert the test text. Null before the first one. */
   insertion: Insertion | null;

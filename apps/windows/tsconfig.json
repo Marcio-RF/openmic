@@ -8,5 +8,5 @@
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true
   },
-  "include": ["test", "vite.config.ts", "check-rust.ts"]
+  "include": ["test", "vite.config.ts", "check-rust.ts", "scripts"]
 }

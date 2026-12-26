@@ -19,17 +19,27 @@ const inserted: Attempt = {
   outcome: { kind: "inserted" },
 };
 
-function render(insertion: Insertion | null, language: Language = "en") {
+function renderHtml(
+  insertion: Insertion | null,
+  language: Language,
+  insertOnGesture = false,
+) {
   return renderToStaticMarkup(
     <LanguageContext value={language}>
       <InsertionSection
         insertion={insertion}
+        insertOnGesture={insertOnGesture}
+        onInsertOnGesture={() => undefined}
         pasteWith="automatic"
         onPasteWith={() => undefined}
         onInsertLater={() => undefined}
       />
     </LanguageContext>,
-  )
+  );
+}
+
+function render(insertion: Insertion | null, language: Language = "en") {
+  return renderHtml(insertion, language)
     .replace(/<[^>]*>/g, " ")
     .replace(/\s+/g, " ");
 }
@@ -111,6 +121,16 @@ describe("the last insertion on the diagnostics screen", () => {
     expect(render(null)).toContain("No attempt yet");
     expect(render({ status: "waiting" })).toContain("Go to the target app");
     expect(render({ status: "running" })).toContain("Inserting");
+  });
+
+  test("the switch of the insertion by gesture shows whether it is on", () => {
+    const switchIn = (html: string) =>
+      /<input[^>]*checkbox[^>]*>/.exec(html)?.[0];
+    expect(switchIn(renderHtml(null, "en", true))).toContain("checked");
+    expect(switchIn(renderHtml(null, "en", false))).not.toContain("checked");
+    expect(render(null)).toContain(
+      "Insert a test text when a dictation finishes",
+    );
   });
 
   test("the texts follow the interface language", () => {

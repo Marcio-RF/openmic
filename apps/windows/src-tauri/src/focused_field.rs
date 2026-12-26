@@ -31,7 +31,9 @@ use crate::insertion::{Content, Field, FieldError, FieldText};
 
 /// The most that is read of a field. A longer one is read around the cursor.
 const MAX_CHARS: i32 = 20_000;
-/// How long UI Automation itself waits for each answer of an app.
+/// How long UI Automation itself waits for each answer of an app. A read that
+/// is stuck also holds the next ones, even those of other apps, so this must
+/// stay well below the limit of a read.
 const CALL_LIMIT_MS: u32 = 1_000;
 const CHARS_AROUND_CURSOR: i32 = 2_000;
 

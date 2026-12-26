@@ -209,12 +209,18 @@ pub mod tests {
     impl Drop for TestVault {
         fn drop(&mut self) {
             let entry = &self.0.0;
-            for _ in 0..100 {
-                if matches!(entry.delete_credential(), Err(Error::NoEntry)) {
-                    break;
+            let is_gone = (0..100).any(|_| {
+                let is_gone = matches!(entry.delete_credential(), Err(Error::NoEntry));
+                if !is_gone {
+                    thread::sleep(Duration::from_millis(10));
                 }
-                thread::sleep(Duration::from_millis(10));
-            }
+                is_gone
+            });
+            // A second panic would hide the first one.
+            assert!(
+                is_gone || thread::panicking(),
+                "a test entry was left in Credential Manager"
+            );
         }
     }
 

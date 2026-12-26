@@ -9,6 +9,8 @@ const pasteOptions: PasteWith[] = ["automatic", "ctrlV", "ctrlShiftV"];
 
 export function InsertionSection(props: {
   insertion: Insertion | null;
+  insertOnGesture: boolean;
+  onInsertOnGesture: (on: boolean) => void;
   pasteWith: PasteWith;
   onPasteWith: (pasteWith: PasteWith) => void;
   onInsertLater: () => void;
@@ -25,6 +27,16 @@ export function InsertionSection(props: {
       )}
       <p className="muted">{t.help}</p>
       <div className="insertion-controls">
+        <label>
+          <input
+            type="checkbox"
+            checked={props.insertOnGesture}
+            onChange={(event) => {
+              props.onInsertOnGesture(event.target.checked);
+            }}
+          />{" "}
+          {t.insertOnGesture}
+        </label>
         <label>
           {t.pasteWith}{" "}
           <select

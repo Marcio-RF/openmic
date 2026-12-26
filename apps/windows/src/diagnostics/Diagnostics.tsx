@@ -18,6 +18,10 @@ export function Diagnostics() {
         <>
           <InsertionSection
             insertion={snapshot.insertion}
+            insertOnGesture={snapshot.insertOnGesture}
+            onInsertOnGesture={(on) =>
+              void invoke("set_insert_on_gesture", { on })
+            }
             pasteWith={snapshot.pasteWith}
             onPasteWith={(pasteWith) =>
               void invoke("set_paste_with", { pasteWith })

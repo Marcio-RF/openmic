@@ -1,5 +1,6 @@
-//! Inserts a fixed text when a Ditado finishes, to find out in which apps the
-//! insertion and the reading of the field work.
+//! Inserts a fixed text to find out in which apps the insertion and the reading
+//! of the field work: when a Ditado finishes, if the switch in the diagnostics
+//! is on, or when the user asks there.
 //!
 //! Only the development variant sets it up. Without that, nothing here does
 //! anything.
@@ -45,9 +46,13 @@ pub fn set_up(app: &AppHandle) {
 
 /// It returns at once: the next gesture waits for it.
 pub fn on_gesture(app: &AppHandle, gesture: Gesture) {
-    if matches!(gesture, Gesture::Finished { .. }) {
+    if asks_for_insertion(gesture, diagnostics::insert_on_gesture(app)) {
         ask(app);
     }
+}
+
+fn asks_for_insertion(gesture: Gesture, switched_on: bool) -> bool {
+    switched_on && matches!(gesture, Gesture::Finished { .. })
 }
 
 fn ask(app: &AppHandle) {
@@ -57,8 +62,8 @@ fn ask(app: &AppHandle) {
     }
 }
 
-/// For the windows where the gesture does not work, such as elevated ones: the
-/// user has the time to go there.
+/// Whatever the switch says. For the windows where the gesture does not work,
+/// such as elevated ones: the user has the time to go there.
 #[tauri::command]
 pub fn insert_in_five_seconds(app: AppHandle) {
     if app.try_state::<InsertionTrial>().is_none() {
@@ -69,4 +74,22 @@ pub fn insert_in_five_seconds(app: AppHandle) {
         std::thread::sleep(DELAY);
         ask(&app);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gesture::{FinishedBy, Modifier};
+
+    #[test]
+    fn only_a_finished_gesture_with_the_switch_on_inserts() {
+        let finished = Gesture::Finished {
+            by: FinishedBy::Hold,
+            held_ms: 850,
+            released_first: Modifier::Ctrl,
+        };
+        assert!(!asks_for_insertion(finished, false));
+        assert!(asks_for_insertion(finished, true));
+        assert!(!asks_for_insertion(Gesture::EscPassed, true));
+    }
 }

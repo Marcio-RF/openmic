@@ -109,6 +109,20 @@ fn another_port_of_the_same_host_does_not_get_the_key() {
     assert!(!other.requests()[0].text.contains(FAKE_KEY));
 }
 
+/// The core and this adapter each have the address of Groq. If only one of them
+/// changed, a good key would be shown as refused. Nothing is sent.
+#[test]
+fn the_request_that_the_core_makes_to_check_the_key_gets_the_key() {
+    let case = include_str!("../../../../../packages/core/cases/key-valid.json");
+    let mut case: serde_json::Value = serde_json::from_str(case).unwrap();
+    let request = serde_json::from_value(case["expect"]["requests"][0].take()).unwrap();
+    let adapter = HttpAdapter::new(|| Ok(GroqKey::parse(FAKE_KEY))).unwrap();
+
+    let (request, _) = adapter.prepare(request).unwrap().expect("there is a key");
+
+    assert_eq!(request.headers()[AUTHORIZATION], bearer());
+}
+
 /// The rule of the shipped app, with its real address. Nothing is sent.
 #[test]
 fn only_the_exact_address_of_groq_gets_the_key() {

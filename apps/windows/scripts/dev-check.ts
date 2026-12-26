@@ -1,0 +1,162 @@
+// Starts the dev app, prints the text of each window, and stops what it started:
+//   pnpm --filter @openmic/windows dev-check [absolute folder for screenshots]
+//
+// It reads the windows through the debugging port of WebView2. Any program on
+// this PC can control them through it, so it is only open during this check.
+import { spawn, spawnSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+
+const WINDOWS = ["diagnostics", "settings"];
+const DEBUGGING_PORT = 9333;
+const LIMIT_MS = 15 * 60_000;
+const appFolder = join(import.meta.dirname, "..");
+const folder = process.argv[2];
+
+function powershell(command: string): string {
+  const args = ["-NoProfile", "-Command", `${command}; exit 0`];
+  const { status, stdout } = spawnSync("powershell", args, {
+    encoding: "utf8",
+  });
+  // No answer must mean "nothing found", never "it did not run".
+  if (status !== 0) throw new Error("PowerShell failed.");
+  return stdout.trim();
+}
+
+/** The OpenMic apps that are open, of any worktree, and who has the ports. */
+const inUse = () =>
+  powershell(`Get-Process openmic -ErrorAction Ignore | ForEach-Object { "OpenMic, process $($_.Id): $($_.Path)" }
+    Get-NetTCPConnection -LocalPort 1420, ${String(DEBUGGING_PORT)} -State Listen -ErrorAction Ignore |
+      ForEach-Object { "port $($_.LocalPort), process $($_.OwningProcess)" }`);
+
+/** One command of the DevTools protocol. */
+async function ask(url: string, method: string, params: object) {
+  const socket = new WebSocket(url);
+  const answer = new Promise<unknown>((resolve, reject) => {
+    socket.onopen = () => {
+      socket.send(JSON.stringify({ id: 1, method, params }));
+    };
+    socket.onmessage = ({ data }) => {
+      resolve((JSON.parse(String(data)) as { result: unknown }).result);
+    };
+    socket.onerror = socket.onclose = () => {
+      reject(new Error(`No answer to ${method}`));
+    };
+  });
+  return answer.finally(() => {
+    socket.close();
+  });
+}
+
+async function readWindows() {
+  const list = `http://127.0.0.1:${String(DEBUGGING_PORT)}/json/list`;
+  const targets = (await (await fetch(list)).json()) as {
+    webSocketDebuggerUrl: string;
+  }[];
+  // While a page loads, it is about:blank or has no label yet.
+  const expression = `({
+    label: window.__TAURI_INTERNALS__?.metadata?.currentWindow?.label,
+    text: document.querySelector("main")?.innerText,
+  })`;
+  const pages = targets.map(async ({ webSocketDebuggerUrl: url }) => {
+    const params = { expression, returnByValue: true };
+    const answer = await ask(url, "Runtime.evaluate", params);
+    const { value } = (
+      answer as { result: { value: { label?: string; text?: string } } }
+    ).result;
+    return { ...value, url };
+  });
+  return (await Promise.all(pages)).filter(({ text }) => text);
+}
+
+async function check() {
+  let before = "";
+  for (let seconds = 1; seconds * 1_000 < LIMIT_MS; seconds++) {
+    await sleep(1_000);
+    // Nothing answers until the build is over and the app is open.
+    const pages = await readWindows().catch(() => []);
+    const now = JSON.stringify(pages);
+    // The same text twice: it is no longer loading.
+    if (
+      WINDOWS.every((name) => pages.some((page) => page.label === name)) &&
+      now === before
+    ) {
+      for (const { label = "", text = "", url } of pages) {
+        console.log(`\n=== ${label} ===\n${text}`);
+        if (!folder) continue;
+        const image = await ask(url, "Page.captureScreenshot", {
+          format: "png",
+        });
+        mkdirSync(folder, { recursive: true });
+        writeFileSync(
+          join(folder, `${label}.png`),
+          (image as { data: string }).data,
+          "base64",
+        );
+      }
+      return;
+    }
+    before = now;
+    if (seconds % 15 === 0)
+      console.log(
+        `[dev-check] Waiting for the windows. A first build takes minutes.`,
+      );
+  }
+  throw new Error(
+    `The windows did not show up in ${String(LIMIT_MS / 60_000)} minutes.`,
+  );
+}
+
+if (process.platform !== "win32") throw new Error("This only runs on Windows.");
+if (folder && !isAbsolute(folder))
+  throw new Error("The folder must be an absolute path.");
+const users = inUse();
+if (users) throw new Error(`Not started. Already in use:\n${users}`);
+
+const app = spawn("pnpm dev", {
+  cwd: appFolder,
+  shell: true,
+  stdio: ["ignore", "inherit", "inherit"],
+  env: {
+    ...process.env,
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${String(DEBUGGING_PORT)}`,
+  },
+});
+const stopped = new Promise<never>((_, reject) => {
+  for (const event of ["SIGINT", "SIGBREAK", "SIGHUP", "SIGTERM"]) {
+    process.on(event, () => {
+      reject(new Error(`Interrupted (${event}).`));
+    });
+  }
+  app.on("exit", () => {
+    reject(new Error("The dev app ended before the check."));
+  });
+});
+try {
+  await Promise.race([check(), stopped]);
+} catch (error) {
+  console.error("[dev-check]", error);
+  process.exitCode = 1;
+}
+
+spawnSync("taskkill", ["/PID", String(app.pid), "/T", "/F"]);
+// After a Ctrl+C the parents may be gone, and with them the way to the app.
+const target = join(appFolder, "src-tauri", "target", "*").replaceAll(
+  "'",
+  "''",
+);
+powershell(
+  `Get-Process openmic -ErrorAction Ignore | Where-Object Path -Like '${target}' | Stop-Process -Force`,
+);
+for (let tries = 0; tries < 10 && inUse(); tries++) await sleep(500);
+const left = inUse();
+if (left) {
+  console.error(`[dev-check] Still in use:\n${left}`);
+  process.exitCode = 1;
+} else {
+  console.log(
+    "[dev-check] Stopped: no OpenMic is open and the ports are free.",
+  );
+}
+process.exit();
