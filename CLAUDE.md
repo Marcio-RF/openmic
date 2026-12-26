@@ -11,3 +11,7 @@ Uses the five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+## Windows app
+
+After changing the interface in `apps/windows/src`, see it in the real app: `pnpm --filter @openmic/windows dev-check` starts the dev app, prints the text of each window and stops it. The tests render static markup only, so no effect or handler runs in them.

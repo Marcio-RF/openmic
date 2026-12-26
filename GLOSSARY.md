@@ -44,6 +44,10 @@ _Avoid_: Pílula, overlay, bolha
 A forma em repouso do Widget: o botão que o usuário toca para começar um Ditado.
 _Avoid_: Botão flutuante (como nome), ícone
 
+**Chave Groq**:
+A chave da conta Groq do próprio usuário, com a qual o OpenMic faz o Ditado e a Limpeza em nome dele. Cada usuário fornece a sua.
+_Avoid_: Token, API key, credencial
+
 **Histórico**:
 Os Ditados recentes do usuário, guardados só no aparelho para que ele recupere um texto.
 _Avoid_: Log, registro, histórico da área de transferência
