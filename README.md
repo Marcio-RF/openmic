@@ -10,12 +10,13 @@ there is no OpenMic server, no account and no telemetry.
 
 | Path              | What it is                                                 |
 | ----------------- | ---------------------------------------------------------- |
+| `apps/windows`    | The Windows app: Tauri v2, with React in `src`             |
 | `packages/core`   | The product rules, in pure TypeScript, shared by both apps |
 | `tools/groq-risk` | A local check of how Groq's transcription behaves          |
 | `docs/adr`        | Architecture decisions (in Portuguese)                     |
 | `GLOSSARY.md`     | The project's vocabulary (in Portuguese)                   |
 
-The apps will live in `apps/`.
+The Android app will live in `apps/` too.
 
 ## Development
 
@@ -27,7 +28,34 @@ pnpm check   # lint, types and tests of every package
 pnpm build   # bundles of the core, in packages/core/dist
 ```
 
-GitHub Actions runs `pnpm check` on every push and pull request.
+GitHub Actions runs `pnpm check` on every push and pull request, on Linux. The
+Rust code of the Windows app only builds on Windows: elsewhere `pnpm check` says
+that it skipped it, and the job "Rust (Windows)" checks it.
+
+### The Windows app
+
+You need Windows 10 22H2 or newer, [Rust](https://rustup.rs) and the
+[Tauri prerequisites](https://tauri.app/start/prerequisites/). The first build
+takes several minutes.
+
+```sh
+pnpm --filter @openmic/windows dev
+```
+
+This opens "OpenMic Dev" in the tray, without a window. It has its own
+identifier and data, and only one OpenMic, released or dev, can be open at a
+time: quit one from the tray menu to open the other. Opening it again only shows
+the settings of the one that is open.
+
+A left click on the tray icon opens the settings. The tray menu of the dev
+variant also has Diagnostics, which lists the recognized Ctrl+Win gestures.
+
+| To add                    | Where                                                        |
+| ------------------------- | ------------------------------------------------------------ |
+| A Tauri command           | Its own module in `src-tauri/src`, and the list in `main.rs` |
+| A permission for a window | `src-tauri/capabilities/<window>.json`                       |
+| A section in a window     | A component in `src/<window>`                                |
+| Interface texts           | A `strings.ts` next to the component, in pt-BR and English   |
 
 ### The core
 

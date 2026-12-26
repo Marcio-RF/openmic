@@ -1,0 +1,12 @@
+{
+  // Tests, configuration and scripts. Node runs the scripts directly, by stripping the types.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"],
+    "jsx": "react-jsx",
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true
+  },
+  "include": ["test", "vite.config.ts", "check-rust.ts"]
+}
