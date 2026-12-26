@@ -26,9 +26,13 @@ export async function readDocument<T extends JsonValue>(
 ): Promise<T> {
   const { name, initial, migrations } = definition;
   const stored = await storage.read(name);
-  if (stored === null) return initial;
+  // A copy, so that the caller cannot change the definition.
+  if (stored === null) return JSON.parse(JSON.stringify(initial)) as T;
 
-  const { version, data } = stored as { version?: unknown; data: JsonValue };
+  const { version, data } = stored as { version?: unknown; data?: JsonValue };
+  if (data === undefined) {
+    throw new UnsupportedDocumentVersionError(`Document "${name}" has no data`);
+  }
   if (
     typeof version !== "number" ||
     !Number.isInteger(version) ||
@@ -41,7 +45,7 @@ export async function readDocument<T extends JsonValue>(
   }
   return migrations
     .slice(version - 1)
-    .reduce((older, migrate) => migrate(older), data) as T;
+    .reduce<JsonValue>((older, migrate) => migrate(older), data) as T;
 }
 
 export async function writeDocument<T extends JsonValue>(
