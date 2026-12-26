@@ -3,6 +3,7 @@ import type { Ports } from "./ports";
 
 export type { JsonValue } from "./json";
 export type { KeyState } from "./key";
+export { checkPorts, type PortCheck } from "./port-check";
 export type * from "./ports";
 
 export interface Core {

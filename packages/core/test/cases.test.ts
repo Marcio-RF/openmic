@@ -21,14 +21,12 @@ describe.each([
   { target: "bundle in a bare context", core: loadQuickjsBundle() },
 ])("core cases against the $target", ({ core }) => {
   test.each(cases)("$file: $coreCase.description", async ({ coreCase }) => {
-    expect(await runCase(core.createCore, coreCase)).toStrictEqual(
-      coreCase.expect,
-    );
+    expect(await runCase(core, coreCase)).toStrictEqual(coreCase.expect);
   });
 });
 
 /** Runs the bundle where only the language's own globals exist, as in QuickJS. */
-function loadQuickjsBundle(): Pick<typeof source, "createCore"> {
+function loadQuickjsBundle(): typeof source {
   const { outputFiles } = buildSync({ ...quickjsBundle, write: false });
   const script = outputFiles.map((file) => file.text).join("\n");
   return runInNewContext(`${script}\nOpenMicCore`) as typeof source;
