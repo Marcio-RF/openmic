@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+target/
+.gradle/
+*.tsbuildinfo
+coverage/
+
+# Turborepo
+.turbo/
+
+# Secrets
+.env*
+!.env.example
+*.keystore
+*.jks
+*.p12
+*.key
+keystore.properties
+
+# Local machine
+local.properties
+*.log
+.DS_Store
+
+# Audio is never committed: it may hold someone's voice
+*.wav
+*.mp3
+*.mp4
+*.mpeg
+*.mpga
+*.m4a
+*.ogg
+*.opus
+*.flac
+*.webm
+*.aac

@@ -1,0 +1,10 @@
+{
+  // Tests and build scripts. Node runs the scripts directly, by stripping the types.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true
+  },
+  "include": ["test", "build.ts", "bundles.ts"]
+}
