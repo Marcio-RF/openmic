@@ -1,7 +1,7 @@
 import { type SubmitEvent, useEffect, useRef, useState } from "react";
 import { core } from "../../core";
 import { useStrings } from "../../language";
-import { type SaveError, savedKey, saveKeyFrom } from "./key";
+import { readSaved, type SaveFailure, saveKeyFrom } from "./key";
 import { KeyStatus, type Saved } from "./KeyStatus";
 import { groqKeyStrings } from "./strings";
 
@@ -9,23 +9,12 @@ export function GroqKeySection() {
   const t = useStrings(groqKeyStrings);
   const field = useRef<HTMLInputElement>(null);
   const [saved, setSaved] = useState<Saved>({ type: "loading" });
-  const [saveError, setSaveError] = useState<SaveError | null>(null);
+  const [saveError, setSaveError] = useState<SaveFailure["error"] | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     // Only reads it: Groq is called when the user asks, not when the app opens.
-    savedKey().then(
-      (key) => {
-        setSaved(
-          key
-            ? { type: "saved", ...key, check: "not-checked" }
-            : { type: "none" },
-        );
-      },
-      () => {
-        setSaved({ type: "unreadable" });
-      },
-    );
+    void readSaved().then(setSaved);
   }, []);
 
   async function check(last4: string) {
@@ -45,8 +34,12 @@ export function GroqKeySection() {
   async function save(input: HTMLInputElement) {
     setSaveError(null);
     const result = await saveKeyFrom(input);
-    if ("error" in result) setSaveError(result.error);
-    else await check(result.last4);
+    if ("error" in result) {
+      setSaveError(result.error);
+      if (result.error === "vault") setSaved(result.saved);
+    } else {
+      await check(result.last4);
+    }
   }
 
   /** One at a time, so that no answer is about an older key. */

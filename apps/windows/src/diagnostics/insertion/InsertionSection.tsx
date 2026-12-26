@@ -1,7 +1,7 @@
-import { useStrings } from "../language";
-import { clockTime } from "./clock-time";
-import { insertionStrings } from "./insertion-strings";
-import type { Attempt, Insertion, Outcome, PasteWith } from "./snapshot";
+import { useStrings } from "../../language";
+import { clockTime } from "../clock-time";
+import type { Attempt, Insertion, Outcome, PasteWith } from "../snapshot";
+import { insertionStrings } from "./strings";
 
 type Texts = (typeof insertionStrings)["en"];
 

@@ -1,5 +1,5 @@
-import { defineStrings } from "../language";
-import type { Doubt, PasteWith, Refusal, Shortcut } from "./snapshot";
+import { defineStrings } from "../../language";
+import type { Doubt, PasteWith, Refusal, Shortcut } from "../snapshot";
 
 const shortcuts: Record<Shortcut, string> = {
   ctrlV: "Ctrl+V",
@@ -33,7 +33,7 @@ export const insertionStrings = defineStrings({
       password: "é um campo de senha",
       clipboardBusy: "outro app está usando a área de transferência",
       clipboardFailed: "a área de transferência falhou",
-      focusChanged: "a janela em foco mudou",
+      focusChanged: "o foco mudou antes de colar",
       inputBlocked: "o Windows recusou as teclas",
     } satisfies Record<Refusal, string>,
     app: "App",
@@ -86,7 +86,7 @@ export const insertionStrings = defineStrings({
       password: "it is a password field",
       clipboardBusy: "another app is using the clipboard",
       clipboardFailed: "the clipboard failed",
-      focusChanged: "the window in focus changed",
+      focusChanged: "the focus changed before the paste",
       inputBlocked: "Windows refused the keys",
     },
     app: "App",

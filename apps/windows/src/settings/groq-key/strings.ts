@@ -12,7 +12,7 @@ export const groqKeyStrings = defineStrings({
     none: "Nenhuma chave salva.",
     unreadable: "O Windows não conseguiu ler a chave salva.",
     saved: (last4: string) => `Chave salva, com final ${last4}.`,
-    notChecked: "Ainda não verificada desde que o OpenMic abriu.",
+    notChecked: "Falta verificar se ela funciona.",
     checking: "Verificando com a Groq…",
     valid: "A chave funciona.",
     refused:
@@ -23,7 +23,8 @@ export const groqKeyStrings = defineStrings({
     checkFailed: "Não foi possível verificar a chave.",
     malformed:
       "Isso não parece uma chave da Groq, e nada foi salvo. Copie a chave inteira e cole de novo.",
-    vault: "O Windows não conseguiu salvar a chave. Tente de novo.",
+    vault:
+      "O Windows não confirmou que salvou a chave nova. Confira abaixo o que está salvo e, se preciso, tente de novo.",
     // Fixed text of the spec (#19). Do not change it here alone.
     notice:
       "Seu áudio e seu texto são enviados à Groq com a sua chave. Por padrão ela não os guarda, mas pode retê-los por até 30 dias para investigar falhas ou abuso. Você pode desativar isso na sua conta.",
@@ -40,7 +41,7 @@ export const groqKeyStrings = defineStrings({
     none: "No key saved.",
     unreadable: "Windows could not read the saved key.",
     saved: (last4: string) => `Key saved, ending in ${last4}.`,
-    notChecked: "Not checked since OpenMic opened.",
+    notChecked: "It still has to be checked.",
     checking: "Checking with Groq…",
     valid: "The key works.",
     refused:
@@ -51,7 +52,8 @@ export const groqKeyStrings = defineStrings({
     checkFailed: "The key could not be checked.",
     malformed:
       "This does not look like a Groq key, and nothing was saved. Copy the whole key and paste it again.",
-    vault: "Windows could not save the key. Try again.",
+    vault:
+      "Windows did not confirm that it saved the new key. See below what is saved, and try again if needed.",
     notice:
       "Your audio and your text are sent to Groq with your key. By default Groq does not keep them, but it may retain them for up to 30 days to investigate failures or abuse. You can turn this off in your account.",
     dataControls: "Open Groq's Data Controls",

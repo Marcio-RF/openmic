@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
-import { InsertionSection } from "../src/diagnostics/InsertionSection.tsx";
+import { InsertionSection } from "../src/diagnostics/insertion/InsertionSection.tsx";
 import type {
   Attempt,
   FieldContent,

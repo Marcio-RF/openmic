@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
 import { useStrings } from "../language";
 import { GesturesSection } from "./GesturesSection";
-import { InsertionSection } from "./InsertionSection";
+import { InsertionSection } from "./insertion/InsertionSection";
 import type { DiagnosticsSnapshot } from "./snapshot";
 import { diagnosticsStrings } from "./strings";
 import "./diagnostics.css";
@@ -12,7 +12,7 @@ export function Diagnostics() {
   const t = useStrings(diagnosticsStrings);
   const snapshot = useSnapshot();
   return (
-    <main>
+    <main className="diagnostics">
       <h1>{t.title}</h1>
       {snapshot && (
         <>

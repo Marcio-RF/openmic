@@ -1,68 +1,68 @@
-.muted {
+.diagnostics .muted {
   color: var(--muted);
   font-size: 0.85rem;
 }
 
-.warning {
+.diagnostics .warning {
   color: var(--warning);
   font-weight: 600;
 }
 
-.dictating {
+.diagnostics .dictating {
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--line);
   border-radius: 6px;
 }
 
-.dictating.on {
+.diagnostics .dictating.on {
   border-color: var(--accent);
   background: var(--accent);
   color: light-dark(#fff, #10201b);
   font-weight: 600;
 }
 
-.gestures {
+.diagnostics .gestures {
   margin: 1rem 0 0;
   padding: 0;
   list-style: none;
 }
 
-.gestures li {
+.diagnostics .gestures li {
   display: grid;
   grid-template-columns: 6.5rem 1fr;
   padding: 0.5rem 0;
   border-top: 1px solid var(--line);
 }
 
-.gestures time {
+.diagnostics .gestures time {
   color: var(--muted);
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
   line-height: 1.5rem;
 }
 
-.gestures strong {
+.diagnostics .gestures strong {
   display: block;
 }
 
-.gestures .cancelled strong {
+.diagnostics .gestures .cancelled strong {
   color: var(--warning);
 }
 
-.hold-bar {
+.diagnostics .hold-bar {
   position: relative;
   height: 6px;
   margin-top: 0.35rem;
   background: var(--line);
 }
 
-.hold-bar > div {
+.diagnostics .hold-bar > div {
   height: 100%;
   background: var(--accent);
 }
 
 /* The threshold. */
-.hold-bar::after {
+.diagnostics .hold-bar::after {
   content: "";
   position: absolute;
   top: -3px;
@@ -72,51 +72,51 @@
   background: currentColor;
 }
 
-.insertion {
+.diagnostics .insertion {
   margin-bottom: 1.5rem;
 }
 
-.insertion h2 {
+.diagnostics .insertion h2 {
   margin: 0 0 0.5rem;
   font-size: 1rem;
 }
 
-.outcome {
+.diagnostics .outcome {
   font-weight: 600;
 }
 
-.outcome.inserted {
+.diagnostics .outcome.inserted {
   color: var(--accent);
 }
 
-.outcome.unconfirmed,
-.outcome.refused {
+.diagnostics .outcome.unconfirmed,
+.diagnostics .outcome.refused {
   color: var(--warning);
 }
 
-.outcome time {
+.diagnostics .outcome time {
   color: var(--muted);
   font-size: 0.8rem;
   font-weight: normal;
 }
 
-.insertion dl {
+.diagnostics .insertion dl {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 0.2rem 1rem;
   margin: 0.5rem 0;
 }
 
-.insertion dt {
+.diagnostics .insertion dt {
   color: var(--muted);
 }
 
-.insertion dd {
+.diagnostics .insertion dd {
   min-width: 0;
   margin: 0;
 }
 
-.insertion pre {
+.diagnostics .insertion pre {
   max-height: 8rem;
   margin: 0;
   overflow: auto;
@@ -125,7 +125,7 @@
   overflow-wrap: anywhere;
 }
 
-.insertion-controls {
+.diagnostics .insertion-controls {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
