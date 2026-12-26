@@ -16,6 +16,7 @@ mod language;
 mod screens;
 mod single_instance;
 mod tray;
+mod web_content;
 
 use std::sync::Arc;
 

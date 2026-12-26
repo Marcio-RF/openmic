@@ -187,21 +187,21 @@ fn input(stroke: &Stroke) -> INPUT {
 }
 
 /// `None` if the window is gone.
-fn class_of(window: HWND) -> Option<String> {
+pub fn class_of(window: HWND) -> Option<String> {
     let mut name = [0; 256];
     // SAFETY: the buffer is valid for the call, which knows its size.
     let length = unsafe { GetClassNameW(window, &mut name) };
     (length > 0).then(|| String::from_utf16_lossy(&name[..length as usize]))
 }
 
-fn process_of(window: HWND) -> Option<u32> {
+pub fn process_of(window: HWND) -> Option<u32> {
     let mut process = 0;
     // SAFETY: `process` is valid for the call.
     unsafe { GetWindowThreadProcessId(window, Some(&mut process)) };
     (process != 0).then_some(process)
 }
 
-fn open(process: u32) -> Result<OwnedHandle> {
+pub fn open(process: u32) -> Result<OwnedHandle> {
     // SAFETY: the handle that comes back belongs to nobody else.
     unsafe {
         let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process)?;

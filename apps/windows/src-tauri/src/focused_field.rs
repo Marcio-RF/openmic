@@ -11,23 +11,31 @@ use std::{
 
 use windows::{
     Win32::{
+        Foundation::HWND,
         System::{
             Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoIncrementMTAUsage, SAFEARRAY},
             Ole::{SafeArrayDestroy, SafeArrayGetElement, SafeArrayGetUBound},
+            Variant::VARIANT,
         },
         UI::Accessibility::{
             CUIAutomation8, IUIAutomation2, IUIAutomationCacheRequest, IUIAutomationElement,
             IUIAutomationTextPattern, IUIAutomationTextRange, IUIAutomationValuePattern,
             TextPatternRangeEndpoint_End, TextPatternRangeEndpoint_Start, TextUnit_Character,
-            UIA_CONTROLTYPE_ID, UIA_ClassNamePropertyId, UIA_ControlTypePropertyId, UIA_E_TIMEOUT,
-            UIA_EditControlTypeId, UIA_IsPasswordPropertyId, UIA_IsReadOnlyAttributeId,
-            UIA_TextPatternId, UIA_ValuePatternId,
+            TreeScope_Subtree, UIA_CONTROLTYPE_ID, UIA_ClassNamePropertyId,
+            UIA_ControlTypePropertyId, UIA_DocumentControlTypeId, UIA_E_TIMEOUT,
+            UIA_EditControlTypeId, UIA_HasKeyboardFocusPropertyId, UIA_IsPasswordPropertyId,
+            UIA_IsReadOnlyAttributeId, UIA_ProcessIdPropertyId, UIA_TextPatternId,
+            UIA_ValuePatternId,
         },
     },
     core::Result,
 };
 
-use crate::insertion::{Content, Field, FieldError, FieldText};
+use crate::{
+    desktop,
+    insertion::{Content, Field, FieldError, FieldText},
+    web_content,
+};
 
 /// The most that is read of a field. A longer one is read around the cursor.
 const MAX_CHARS: i32 = 20_000;
@@ -83,24 +91,33 @@ const CONTROL_TYPES: [&str; 41] = [
 ];
 const FIRST_CONTROL_TYPE: i32 = 50_000;
 
+/// What has the focus in a WinUI 3 app when it is in the web content that the
+/// app shows. Windows sees no further than this.
+const WEB_CONTENT_HOST: &str = "Microsoft.UI.Content.DesktopChildSiteBridge";
+
 /// Returns at most `limit` later, whatever the target app does.
 pub fn read(limit: Duration) -> std::result::Result<Field, FieldError> {
-    read_element(limit, |automation, properties| {
-        // SAFETY: both interfaces are valid for the call.
-        unsafe { automation.GetFocusedElementBuildCache(properties) }
+    within(limit, || {
+        let reader = Reader::new()?;
+        let element = reader.focused()?;
+        let field = describe(&element)?;
+        let host = Host {
+            reader: &reader,
+            element: &element,
+            field: &field,
+        };
+        Ok(field_in_web_content(&field, &host).unwrap_or(field))
     })
 }
 
-fn read_element(
+fn within(
     limit: Duration,
-    find: impl FnOnce(&IUIAutomation2, &IUIAutomationCacheRequest) -> Result<IUIAutomationElement>
-    + Send
-    + 'static,
+    read: impl FnOnce() -> Result<Field> + Send + 'static,
 ) -> std::result::Result<Field, FieldError> {
     let (sender, result) = channel();
     std::thread::spawn(move || {
         // It only fails if the time was over and nobody waits any more.
-        let _ = sender.send(read_here(find));
+        let _ = sender.send(read());
     });
     match result.recv_timeout(limit) {
         Ok(Ok(field)) => Ok(field),
@@ -112,30 +129,154 @@ fn read_element(
     }
 }
 
-fn read_here(
-    find: impl FnOnce(&IUIAutomation2, &IUIAutomationCacheRequest) -> Result<IUIAutomationElement>,
-) -> Result<Field> {
-    let automation = automation()?;
-    // SAFETY: the interfaces of the element stay in this thread.
-    unsafe {
-        // The value is left out: it would bring the text of a password field.
-        let properties = automation.CreateCacheRequest()?;
-        properties.AddProperty(UIA_IsPasswordPropertyId)?;
-        properties.AddProperty(UIA_ControlTypePropertyId)?;
-        properties.AddProperty(UIA_ClassNamePropertyId)?;
+/// Finds elements, with what must be known of each before its text is read.
+struct Reader {
+    automation: IUIAutomation2,
+    properties: IUIAutomationCacheRequest,
+}
 
-        let element = find(&automation, &properties)?;
+impl Reader {
+    fn new() -> Result<Self> {
+        let automation = automation()?;
+        // SAFETY: the interfaces stay in this thread.
+        unsafe {
+            // The value is left out: it would bring the text of a password field.
+            let properties = automation.CreateCacheRequest()?;
+            properties.AddProperty(UIA_IsPasswordPropertyId)?;
+            properties.AddProperty(UIA_ControlTypePropertyId)?;
+            properties.AddProperty(UIA_ClassNamePropertyId)?;
+            properties.AddProperty(UIA_ProcessIdPropertyId)?;
+            Ok(Self {
+                automation,
+                properties,
+            })
+        }
+    }
+
+    fn focused(&self) -> Result<IUIAutomationElement> {
+        // SAFETY: both interfaces are valid for the call.
+        unsafe {
+            self.automation
+                .GetFocusedElementBuildCache(&self.properties)
+        }
+    }
+}
+
+/// `element` comes from a `Reader`.
+fn describe(element: &IUIAutomationElement) -> Result<Field> {
+    // SAFETY: the interface is valid, and belongs to this thread.
+    unsafe {
         let control_type = element.CachedControlType()?;
         Ok(Field {
-            identity: runtime_id(&element)?,
+            identity: runtime_id(element)?,
             control_type: control_type_name(control_type),
             class_name: element.CachedClassName()?.to_string(),
             content: if element.CachedIsPassword()?.as_bool() {
                 Content::Password
             } else {
-                content(&element, control_type)
+                content(element, control_type)
             },
         })
+    }
+}
+
+/// The web content that the app in front may have, as seen by the choice of a
+/// field in it.
+trait WebContent {
+    type Page;
+    type Element;
+    fn pages(&self) -> Result<Vec<Self::Page>>;
+    /// The element of the page that has the focus of the keyboard, if any. A
+    /// page may keep one even when it is not the one in use.
+    fn focused_in(&self, page: Self::Page) -> Result<Option<Self::Element>>;
+    /// Whether the element is a whole page, and not a field in it.
+    fn is_document(&self, element: &Self::Element) -> Result<bool>;
+    fn read(&self, element: Self::Element) -> Result<Field>;
+    /// Whether Windows still gives the focus to the host.
+    fn host_has_focus(&self) -> Result<bool>;
+}
+
+/// The element inside of web content that has the focus, when Windows only says
+/// that it is in `focused`, its host. `None` at the smallest doubt about which
+/// one it is: the text would go to the wrong place.
+fn field_in_web_content(focused: &Field, web: &impl WebContent) -> Option<Field> {
+    if focused.class_name != WEB_CONTENT_HOST || focused.content != Content::NotEditable {
+        return None;
+    }
+    let mut with_focus = None;
+    for page in web.pages().ok()? {
+        if let Some(element) = web.focused_in(page).ok()?
+            && with_focus.replace(element).is_some()
+        {
+            return None;
+        }
+    }
+    let element = with_focus?;
+    if web.is_document(&element).ok()? {
+        return None;
+    }
+    let field = web.read(element).ok()?;
+    // The search took a while, and the focus may now be in another part of the
+    // app, while the page still tells of its own.
+    web.host_has_focus().ok()?.then_some(field)
+}
+
+/// The host of web content in the app that has the focus.
+struct Host<'a> {
+    reader: &'a Reader,
+    element: &'a IUIAutomationElement,
+    field: &'a Field,
+}
+
+impl WebContent for Host<'_> {
+    type Page = HWND;
+    type Element = IUIAutomationElement;
+
+    fn pages(&self) -> Result<Vec<HWND>> {
+        // SAFETY: the interface is valid, and belongs to this thread.
+        let host = unsafe { self.element.CachedProcessId()? }.cast_unsigned();
+        let in_front =
+            desktop::foreground().and_then(|window| desktop::process_of(HWND(window.0 as _)));
+        if in_front != Some(host) {
+            return Ok(vec![]);
+        }
+        web_content::pages_of(host)
+    }
+
+    fn focused_in(&self, page: HWND) -> Result<Option<IUIAutomationElement>> {
+        let Reader {
+            automation,
+            properties,
+        } = self.reader;
+        // SAFETY: the interfaces are valid. A window that is gone is an error.
+        let found = unsafe {
+            let has_focus = automation
+                .CreatePropertyCondition(UIA_HasKeyboardFocusPropertyId, &VARIANT::from(true))?;
+            automation.ElementFromHandle(page)?.FindFirstBuildCache(
+                TreeScope_Subtree,
+                &has_focus,
+                properties,
+            )
+        };
+        match found {
+            Ok(element) => Ok(Some(element)),
+            // Finding nothing is a success that comes without an element.
+            Err(error) if error.code().is_ok() => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn is_document(&self, element: &IUIAutomationElement) -> Result<bool> {
+        // SAFETY: the interface is valid, and belongs to this thread.
+        Ok(unsafe { element.CachedControlType()? } == UIA_DocumentControlTypeId)
+    }
+
+    fn read(&self, element: IUIAutomationElement) -> Result<Field> {
+        describe(&element)
+    }
+
+    fn host_has_focus(&self) -> Result<bool> {
+        Ok(runtime_id(&self.reader.focused()?)? == self.field.identity)
     }
 }
 
@@ -318,6 +459,7 @@ fn automation() -> Result<IUIAutomation2> {
 #[cfg(test)]
 mod tests {
     use std::{
+        cell::Cell,
         sync::{
             atomic::{AtomicUsize, Ordering},
             mpsc::{Sender, channel},
@@ -327,7 +469,7 @@ mod tests {
 
     use windows::{
         Win32::{
-            Foundation::{E_FAIL, HWND},
+            Foundation::E_FAIL,
             UI::WindowsAndMessaging::{
                 CreateWindowExW, DispatchMessageW, ES_PASSWORD, ES_READONLY, GetMessageW, MSG,
                 WINDOW_STYLE, WS_POPUP,
@@ -381,9 +523,15 @@ mod tests {
     }
 
     fn read_window(window: isize, limit: Duration) -> std::result::Result<Field, FieldError> {
-        read_element(limit, move |automation, properties| {
+        within(limit, move || {
+            let reader = Reader::new()?;
             // SAFETY: the interfaces are valid. A bad window is an error.
-            unsafe { automation.ElementFromHandleBuildCache(HWND(window as _), properties) }
+            let element = unsafe {
+                reader
+                    .automation
+                    .ElementFromHandleBuildCache(HWND(window as _), &reader.properties)
+            }?;
+            describe(&element)
         })
     }
 
@@ -463,6 +611,145 @@ mod tests {
             }
         });
         assert_eq!(set_ups.into_inner(), 1);
+    }
+
+    /// Pages by number. Its elements are the fields themselves.
+    struct FakeWeb {
+        pages: Result<Vec<Result<Option<Field>>>>,
+        read_fails: bool,
+        host_has_focus: Result<bool>,
+        asked: Cell<bool>,
+    }
+
+    impl WebContent for FakeWeb {
+        type Page = usize;
+        type Element = Field;
+
+        fn pages(&self) -> Result<Vec<usize>> {
+            self.asked.set(true);
+            self.pages.clone().map(|pages| (0..pages.len()).collect())
+        }
+
+        fn focused_in(&self, page: usize) -> Result<Option<Field>> {
+            self.pages.clone()?[page].clone()
+        }
+
+        fn is_document(&self, element: &Field) -> Result<bool> {
+            Ok(element.control_type == "Document")
+        }
+
+        fn read(&self, element: Field) -> Result<Field> {
+            assert_ne!(element.control_type, "Document", "its text is not needed");
+            if self.read_fails {
+                return Err(E_FAIL.into());
+            }
+            Ok(element)
+        }
+
+        fn host_has_focus(&self) -> Result<bool> {
+            self.host_has_focus.clone()
+        }
+    }
+
+    fn web(pages: Vec<Result<Option<Field>>>) -> FakeWeb {
+        FakeWeb {
+            pages: Ok(pages),
+            read_fails: false,
+            host_has_focus: Ok(true),
+            asked: Cell::new(false),
+        }
+    }
+
+    fn field(id: i32, control_type: &str, class_name: &str, content: Content) -> Field {
+        Field {
+            identity: vec![id],
+            control_type: control_type.into(),
+            class_name: class_name.into(),
+            content,
+        }
+    }
+
+    fn host() -> Field {
+        field(1, "Pane", WEB_CONTENT_HOST, Content::NotEditable)
+    }
+
+    fn message_box(id: i32) -> Field {
+        let text = Some(FieldText("mensagem".into()));
+        field(id, "Edit", "", Content::Editable { text })
+    }
+
+    #[test]
+    fn the_only_field_with_focus_in_the_web_content_is_the_one() {
+        let one = web(vec![Ok(None), Ok(Some(message_box(7))), Ok(None)]);
+        assert_eq!(field_in_web_content(&host(), &one), Some(message_box(7)));
+    }
+
+    #[test]
+    fn a_password_field_in_the_web_content_is_still_a_password_field() {
+        let password = field(7, "Edit", "", Content::Password);
+        let page = web(vec![Ok(Some(password.clone()))]);
+        assert_eq!(field_in_web_content(&host(), &page), Some(password));
+    }
+
+    #[test]
+    fn web_content_is_only_looked_for_behind_its_host() {
+        let page = web(vec![Ok(Some(message_box(7)))]);
+        for focused in [
+            field(1, "Button", "Button", Content::NotEditable),
+            field(1, "Edit", WEB_CONTENT_HOST, message_box(1).content),
+            field(1, "Edit", WEB_CONTENT_HOST, Content::Password),
+        ] {
+            assert_eq!(field_in_web_content(&focused, &page), None);
+        }
+        assert!(!page.asked.get());
+    }
+
+    #[test]
+    fn at_any_doubt_the_host_stays_not_editable() {
+        let found = || Ok(Some(message_box(7)));
+        let failed = || Err(E_FAIL.into());
+        let document = field(7, "Document", "", message_box(7).content);
+        for (doubt, web) in [
+            ("no page", web(vec![])),
+            ("no focus in any page", web(vec![Ok(None), Ok(None)])),
+            (
+                "two with focus",
+                web(vec![found(), Ok(Some(message_box(8)))]),
+            ),
+            ("a document", web(vec![Ok(Some(document))])),
+            ("a page that fails first", web(vec![failed(), found()])),
+            ("a page that fails last", web(vec![found(), failed()])),
+            (
+                "pages that cannot be listed",
+                FakeWeb {
+                    pages: failed().map(|_: Option<Field>| vec![]),
+                    ..web(vec![])
+                },
+            ),
+            (
+                "a field that cannot be read",
+                FakeWeb {
+                    read_fails: true,
+                    ..web(vec![found()])
+                },
+            ),
+            (
+                "a focus that left the host",
+                FakeWeb {
+                    host_has_focus: Ok(false),
+                    ..web(vec![found()])
+                },
+            ),
+            (
+                "a focus that is not known any more",
+                FakeWeb {
+                    host_has_focus: failed().map(|_: Option<Field>| true),
+                    ..web(vec![found()])
+                },
+            ),
+        ] {
+            assert_eq!(field_in_web_content(&host(), &web), None, "{doubt}");
+        }
     }
 
     #[test]
