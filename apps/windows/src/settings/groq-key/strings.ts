@@ -4,7 +4,7 @@ export const groqKeyStrings = defineStrings({
   "pt-BR": {
     field: "Chave da Groq",
     save: "Salvar e verificar",
-    check: "Verificar de novo",
+    check: "Verificar a chave",
     create: "Criar uma chave em console.groq.com",
     storage:
       "A chave fica no Gerenciador de Credenciais do Windows. Depois de salva, o OpenMic só mostra os últimos 4 caracteres.",
@@ -32,7 +32,7 @@ export const groqKeyStrings = defineStrings({
   en: {
     field: "Groq key",
     save: "Save and check",
-    check: "Check again",
+    check: "Check the key",
     create: "Create a key at console.groq.com",
     storage:
       "The key stays in Windows Credential Manager. Once it is saved, OpenMic only shows its last 4 characters.",

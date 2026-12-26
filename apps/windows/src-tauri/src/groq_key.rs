@@ -180,6 +180,8 @@ pub fn save_groq_key(vault: State<'_, Arc<Vault>>, key: String) -> Result<SavedK
 
 #[cfg(test)]
 pub mod tests {
+    use std::sync::{Mutex, MutexGuard, PoisonError};
+
     use serde_json::json;
 
     use super::*;
@@ -187,25 +189,31 @@ pub mod tests {
     /// Made up, and clearly not a key.
     pub const FAKE_KEY: &str = "not-a-real-key-made-up-for-tests-WXYZ";
 
-    /// An entry that only this test uses, and that goes away with it.
-    pub struct TestVault(pub Arc<Vault>);
+    /// An entry that only this test uses, and that goes away with it. One at a
+    /// time: Credential Manager loses writes and deletions that run together.
+    pub struct TestVault(pub Arc<Vault>, #[expect(dead_code)] MutexGuard<'static, ()>);
+
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
     impl TestVault {
         pub fn new(name: &str) -> Self {
-            let service = format!("openmic-test-{name}-{}", std::process::id());
-            Self(Arc::new(Vault::open(&service).unwrap()))
+            let turn = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+            Self(Arc::new(open(name)), turn)
         }
+    }
+
+    fn open(name: &str) -> Vault {
+        Vault::open(&format!("openmic-test-{name}-{}", std::process::id())).unwrap()
     }
 
     impl Drop for TestVault {
         fn drop(&mut self) {
-            // A deletion can be lost too.
-            for _ in 0..50 {
-                let _ = self.0.0.delete_credential();
-                thread::sleep(Duration::from_millis(10));
-                if matches!(self.0.0.get_password(), Err(Error::NoEntry)) {
+            let entry = &self.0.0;
+            for _ in 0..100 {
+                if matches!(entry.delete_credential(), Err(Error::NoEntry)) {
                     break;
                 }
+                thread::sleep(Duration::from_millis(10));
             }
         }
     }
@@ -282,10 +290,10 @@ pub mod tests {
 
     #[test]
     fn development_and_production_have_separate_entries() {
-        let production = TestVault::new("app");
         let development = TestVault::new("app.dev");
+        let production = open("app");
         save(&development.0, FAKE_KEY).unwrap();
-        assert_eq!(saved(&production.0), Ok(None));
+        assert_eq!(saved(&production), Ok(None));
     }
 
     #[test]
