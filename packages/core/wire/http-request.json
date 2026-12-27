@@ -12,6 +12,11 @@
       "accept": "application/json"
     }
   },
+  "models": {
+    "method": "GET",
+    "url": "https://raw.githubusercontent.com/Marcio-RF/openmic/main/models.v1.json",
+    "timeoutMs": 10000
+  },
   "transcription": {
     "method": "POST",
     "url": "https://api.groq.com/openai/v1/audio/transcriptions",

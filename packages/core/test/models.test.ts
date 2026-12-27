@@ -122,3 +122,24 @@ test("a core that receives a models file uses it instead of the embedded one", a
     value: { model: EMBEDDED_MODELS.cleanup.reserve.model },
   });
 });
+
+test("a core that receives a models file never reads another one", async () => {
+  const clock = new FakeClock("2026-01-01T00:00:00Z");
+  const gone = {
+    type: "response",
+    status: 404,
+    headers: {},
+    body: { error: { code: "model_not_found" } },
+  } as const;
+  const http = new FakeHttp([gone, gone], clock);
+  const storage = new FakeStorage({});
+  const system = new FakeSystem("pt-BR");
+  const core = createCore({ http, storage, clock, system }, EMBEDDED_MODELS);
+
+  await core.refreshModels();
+  await core.processDictation({ audioRef: "a", durationMs: 1000 });
+  await new Promise((resolve) => setTimeout(resolve));
+
+  expect(http.unexpected).toEqual([]);
+  expect(storage.written).not.toHaveProperty("models-file");
+});

@@ -58,6 +58,7 @@ impl fmt::Debug for DictatedText {
 #[serde(rename_all = "kebab-case")]
 pub enum Warning {
     InsertedWithoutCleanup,
+    CleanupUnavailable,
 }
 
 /// `DictationResult` in `packages/core/src/dictation.ts`, and what happens when
@@ -456,6 +457,21 @@ mod tests {
             expected
                 .map(|(name, answer)| (name.to_owned(), answer))
                 .into()
+        );
+    }
+
+    #[test]
+    fn every_warning_of_the_core_is_understood() {
+        let case =
+            include_str!("../../../../packages/core/cases/cleanup-reserve-also-not-found.json");
+        let mut case: serde_json::Value = serde_json::from_str(case).unwrap();
+        let result = case["expect"]["result"]["value"].take();
+        let Answer::Text { warnings, .. } = serde_json::from_value(result).unwrap() else {
+            panic!("no text");
+        };
+        assert_eq!(
+            warnings,
+            [Warning::InsertedWithoutCleanup, Warning::CleanupUnavailable]
         );
     }
 

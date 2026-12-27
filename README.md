@@ -92,12 +92,21 @@ against both the source and the QuickJS bundle.
 of the cleanup of the text, each with its parameters and, for the cleanup, its
 prompt. Its format is `ModelsFile` in `packages/core/src/models.ts`. The app
 comes with a copy of it, `packages/core/src/models.v1.json`: change both, or the
-tests of the core fail. The core adds the language of the dictation to the end of
+tests of the core fail.
+
+The apps read the file from the `main` branch when they start, at most once a
+day, so a merge that changes it reaches the apps already installed. They keep the
+last valid one in the document `models-file` and drop a field that they do not
+know. They ignore a file without a field that they need, or with a new
+parameter: such a change needs a `models.v2.json`. The core adds the language of the dictation to the end of
 the prompt, and puts the text between `<ditado>` and `</ditado>`.
 
 When Groq cannot serve a default model, the core asks the reserve in the same
 dictation (`packages/core/src/reserve.ts`). The document `model-status` keeps
-which models are offline and until when the cleanup one is at its limit. On
+which models are offline and until when the cleanup one is at its limit. When
+both models of a step are offline, the core reads the file again, at most once an
+hour, and tells the user that there is no cleanup, at most once a day
+(`cleanup-notice`). On
 Windows, each document is a JSON file in
 `%LOCALAPPDATA%\<identifier of the app>\documents`.
 

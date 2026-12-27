@@ -23,6 +23,8 @@ if (!Screen || !root) throw new Error(`No screen for the window "${label}"`);
 // The main webview, where the core works even while the window is hidden.
 if (label === "settings") {
   await answerDictations({ ...core, onDictation, finishDictation });
+  // A Ditado does not wait for it.
+  void core.refreshModels();
 }
 
 const language = await interfaceLanguage();

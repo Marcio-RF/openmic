@@ -50,7 +50,8 @@ describe("what crosses to the HTTP adapter", () => {
     });
     await core.validateKey();
     await core.processDictation(recording);
-    expect(sent).toHaveLength(3);
+    await core.refreshModels();
+    expect(sent).toHaveLength(4);
     // The core sends no headers yet. This one is only held to the type.
     const getWithHeaders: HttpRequest = {
       method: "GET",
@@ -63,6 +64,7 @@ describe("what crosses to the HTTP adapter", () => {
       getWithHeaders,
       transcription: sent[1],
       cleanup: sent[2],
+      models: sent[3],
     }).toEqual(parseWithPrompts(JSON.stringify(httpRequest)));
   });
 

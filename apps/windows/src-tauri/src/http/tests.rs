@@ -140,6 +140,58 @@ fn requests_to_other_addresses_go_without_the_key() {
     }
 }
 
+/// The request that the core makes for `models.v1.json`.
+fn models_file() -> serde_json::Value {
+    let requests = include_str!("../../../../../packages/core/wire/http-request.json");
+    let mut requests: serde_json::Value = serde_json::from_str(requests).unwrap();
+    requests["models"].take()
+}
+
+/// Nothing is sent.
+#[test]
+fn the_models_file_is_asked_of_github_without_the_key() {
+    let request = serde_json::from_value(models_file()).unwrap();
+
+    let (request, key) = shipped().prepare(request).unwrap().unwrap();
+
+    assert_eq!(
+        request.url().as_str(),
+        "https://raw.githubusercontent.com/Marcio-RF/openmic/main/models.v1.json"
+    );
+    assert!(key.is_none());
+    assert!(!request.headers().contains_key(AUTHORIZATION));
+}
+
+#[test]
+fn the_models_file_arrives_without_the_key_and_even_if_there_is_none() {
+    let server = FakeServer::start(|_| answer(r#"{"cleanup":{}}"#));
+    let groq = server.origin(FAKE_GROQ);
+    let mut request = models_file();
+    let path = "/Marcio-RF/openmic/main/models.v1.json";
+    request["url"] = format!("{}{path}", server.origin("other.test")).into();
+
+    for adapter in [
+        adapter_with_key(&groq),
+        adapter(&groq, || Ok(None)),
+        adapter(&groq, || Err(KeyError::Vault)),
+    ] {
+        let request = serde_json::from_value(request.clone()).unwrap();
+        let result = block_on(adapter.send(request)).unwrap();
+        assert!(
+            matches!(&result, HttpResult::Response { status: 200, body, .. } if body == r#"{"cleanup":{}}"#),
+            "{result:?}"
+        );
+    }
+
+    let requests = server.requests();
+    assert_eq!(requests.len(), 3);
+    for request in requests {
+        assert_eq!(request.line, format!("GET {path} HTTP/1.1"));
+        assert!(request.all("authorization").is_empty(), "{}", request.text);
+        assert!(!request.text.contains(FAKE_KEY), "{}", request.text);
+    }
+}
+
 #[test]
 fn another_port_of_the_same_host_does_not_get_the_key() {
     let groq = FakeServer::start(|_| answer("ok"));
@@ -194,6 +246,7 @@ fn the_requests_of_the_core_are_understood() {
         let (request, _) = adapter.prepare(request).unwrap().expect("there is a key");
 
         let expected = match entry.as_str() {
+            "models" => ("GET", "/Marcio-RF/openmic/main/models.v1.json", 10),
             "transcription" => ("POST", "/openai/v1/audio/transcriptions", 15),
             "cleanup" => ("POST", "/openai/v1/chat/completions", 3),
             _ => ("GET", "/openai/v1/models", 10),
