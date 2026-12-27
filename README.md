@@ -12,6 +12,7 @@ there is no OpenMic server, no account and no telemetry.
 | ----------------- | ---------------------------------------------------------- |
 | `apps/windows`    | The Windows app: Tauri v2, with React in `src`             |
 | `packages/core`   | The product rules, in pure TypeScript, shared by both apps |
+| `models.v1.json`  | The models, prompts and parameters that the apps use       |
 | `tools/groq-risk` | A local check of how Groq's transcription behaves          |
 | `docs/adr`        | Architecture decisions (in Portuguese)                     |
 | `GLOSSARY.md`     | The project's vocabulary (in Portuguese)                   |
@@ -54,8 +55,8 @@ To dictate, save your Groq key in the settings, put the cursor in a field and
 use Ctrl+Win: tap it to start and again to finish, or hold it while you speak.
 The text goes in through the clipboard: it replaces what you had there and stays
 in the Windows clipboard history. Diagnostics shows what came of the last
-insertion, without the text. When a dictation gives no text, the terminal of
-`pnpm dev` says why.
+insertion, without the text. When a dictation gives no text, or a text that
+could not be cleaned, the terminal of `pnpm dev` says so.
 
 `pnpm --filter @openmic/windows dev-check [absolute folder]` starts the dev app,
 prints the text of each window and stops the app. With a folder, it saves there
@@ -85,6 +86,13 @@ documents, the clock, the system language, the scheduled HTTP responses and a ca
 expected result, HTTP requests and written documents. To add a test, add a file:
 the format is `CoreCase` in `packages/core/test/run-case.ts`. Every case runs
 against both the source and the QuickJS bundle.
+
+`models.v1.json` has the default and the reserve model of the transcription and
+of the cleanup of the text, each with its parameters and, for the cleanup, its
+prompt. Its format is `ModelsFile` in `packages/core/src/models.ts`. The app
+comes with a copy of it, `packages/core/src/models.v1.json`: change both, or the
+tests of the core fail. The core adds the language of the dictation to the end of
+the prompt, and puts the text between `<ditado>` and `</ditado>`.
 
 ### The Groq risk check
 
