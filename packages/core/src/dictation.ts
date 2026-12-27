@@ -1,8 +1,10 @@
 import { cleanUp } from "./cleanup";
-import { GROQ_API } from "./groq";
+import { GROQ_API, retryAfterSeconds } from "./groq";
 import { whisperLanguage } from "./languages";
-import type { ModelChoice, ModelsFile } from "./models";
+import { ModelStatus } from "./model-status";
+import type { Choices, ModelChoice, ModelsFile } from "./models";
 import type { HttpPort, HttpResult, MultipartPart, Ports } from "./ports";
+import { askWithReserve } from "./reserve";
 
 const TRANSCRIPTION_TIMEOUT_MS = 15_000;
 
@@ -46,13 +48,27 @@ export type DictationError =
 
 /** Turns the speech in a recording into the text to insert. */
 export async function processDictation(
-  { http, system }: Pick<Ports, "http" | "system">,
+  ports: Ports,
   models: ModelsFile,
+  recording: Recording,
+): Promise<DictationResult> {
+  const status = await ModelStatus.read(ports, models);
+  try {
+    return await dictate(ports, models, status, recording);
+  } finally {
+    await status.save();
+  }
+}
+
+async function dictate(
+  { http, system }: Ports,
+  models: ModelsFile,
+  status: ModelStatus,
   { audioRef, durationMs }: Recording,
 ): Promise<DictationResult> {
   // Until the user declares others, the Idioma principal is that of the system.
   const language = whisperLanguage(await system.language());
-  const transcription = await transcribe(http, models.transcription.default, {
+  const transcription = await transcribe(http, models.transcription, status, {
     audioRef,
     language,
   });
@@ -74,11 +90,48 @@ export async function processDictation(
 
 type Transcription = { type: "transcribed"; text: string } | DictationError;
 
+interface Speech {
+  audioRef: string;
+  /** Null to let Groq detect it. */
+  language: string | null;
+}
+
 async function transcribe(
   http: HttpPort,
-  { model, parameters }: ModelChoice,
-  { audioRef, language }: { audioRef: string; language: string | null },
+  choices: Choices<ModelChoice>,
+  status: ModelStatus,
+  speech: Speech,
 ): Promise<Transcription> {
+  const results = await askWithReserve(choices, status, (choice) =>
+    sendSpeech(http, choice, speech),
+  );
+  const [first, last = first] = results.map(transcriptionOf) as [
+    Transcription,
+    Transcription?,
+  ];
+  return first.type === "rate-limited" && last.type === "rate-limited"
+    ? soonest(first, last)
+    : last;
+}
+
+type RateLimited = Extract<DictationError, { type: "rate-limited" }>;
+
+/** The user can dictate again as soon as one of the models is back. */
+function soonest(one: RateLimited, other: RateLimited): RateLimited {
+  const seconds = [one, other]
+    .map(({ retryAfterSeconds }) => retryAfterSeconds)
+    .filter((known) => known !== null);
+  return {
+    type: "rate-limited",
+    retryAfterSeconds: seconds.length > 0 ? Math.min(...seconds) : null,
+  };
+}
+
+function sendSpeech(
+  http: HttpPort,
+  { model, parameters }: ModelChoice,
+  { audioRef, language }: Speech,
+): Promise<HttpResult> {
   const parts: MultipartPart[] = [
     { name: "model", value: model },
     ...Object.entries(parameters).map(([name, value]) => ({
@@ -89,14 +142,12 @@ async function transcribe(
     ...(language === null ? [] : [{ name: "language", value: language }]),
     { name: "file", fileRef: audioRef },
   ];
-  return transcriptionOf(
-    await http.send({
-      method: "POST",
-      url: `${GROQ_API}/audio/transcriptions`,
-      timeoutMs: TRANSCRIPTION_TIMEOUT_MS,
-      body: { type: "multipart", parts },
-    }),
-  );
+  return http.send({
+    method: "POST",
+    url: `${GROQ_API}/audio/transcriptions`,
+    timeoutMs: TRANSCRIPTION_TIMEOUT_MS,
+    body: { type: "multipart", parts },
+  });
 }
 
 function transcriptionOf(result: HttpResult): Transcription {
@@ -110,8 +161,10 @@ function transcriptionOf(result: HttpResult): Transcription {
       const { status, headers, body } = result;
       if (status === 401) return { type: "key-refused" };
       if (status === 429) {
-        const retryAfterSeconds = secondsIn(headers["retry-after"]);
-        return { type: "rate-limited", retryAfterSeconds };
+        return {
+          type: "rate-limited",
+          retryAfterSeconds: retryAfterSeconds(headers),
+        };
       }
       const text = status === 200 ? transcribedText(body) : null;
       return text === null
@@ -119,12 +172,6 @@ function transcriptionOf(result: HttpResult): Transcription {
         : { type: "transcribed", text };
     }
   }
-}
-
-function secondsIn(header: string | undefined): number | null {
-  return header !== undefined && /^\d+(\.\d+)?$/.test(header)
-    ? Math.ceil(Number(header))
-    : null;
 }
 
 /** Null if there is none. An error would quote the body, with what was said. */

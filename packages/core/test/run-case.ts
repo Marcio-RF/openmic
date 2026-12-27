@@ -10,10 +10,11 @@ import {
 } from "./fakes";
 
 /**
- * The format of the files in `cases/`. Every field is required.
+ * The format of the files in `cases/`. Every field is required, except `tookMs`.
  *
- * `{{cleanup.default.prompt}}` stands for that prompt of `models.v1.json`, so
- * that a change to a prompt does not change the cases.
+ * `{{cleanup.default.prompt}}` and `{{cleanup.reserve.prompt}}` stand for those
+ * prompts of `models.v1.json`, so that a change to a prompt does not change the
+ * cases.
  */
 export interface CoreCase {
   description: string;
@@ -31,8 +32,8 @@ export function parseWithPrompts(json: string): unknown {
   return JSON.parse(json, (_, value: unknown) =>
     typeof value === "string"
       ? value.replace(
-          "{{cleanup.default.prompt}}",
-          () => models.cleanup.default.prompt,
+          /\{\{cleanup\.(default|reserve)\.prompt\}\}/,
+          (_, role: "default" | "reserve") => models.cleanup[role].prompt,
         )
       : value,
   );
@@ -57,12 +58,13 @@ export async function runCase(
     expect: expected,
   }: CoreCase,
 ): Promise<Observed> {
-  const http = new FakeHttp(scheduled);
+  const fakeClock = new FakeClock(clock);
+  const http = new FakeHttp(scheduled, fakeClock);
   const storage = new FakeStorage(documents);
   const core = createCore({
     http,
     storage,
-    clock: new FakeClock(clock),
+    clock: fakeClock,
     system: new FakeSystem(systemLanguage),
   });
   // A case is untyped JSON, so the core is called the way Kotlin will call it.

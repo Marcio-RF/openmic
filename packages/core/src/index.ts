@@ -28,10 +28,7 @@ export interface Core {
   processDictation(recording: Recording): Promise<DictationResult>;
 }
 
-/** The ports that some operation uses. The others join with their first use. */
-export type CorePorts = Pick<Ports, "http" | "system">;
-
-export function createCore(ports: CorePorts): Core {
+export function createCore(ports: Ports): Core {
   return {
     validateKey: () => validateKey(ports),
     processDictation: (recording) =>

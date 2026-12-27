@@ -1,0 +1,92 @@
+import {
+  readDocument,
+  writeDocument,
+  type DocumentDefinition,
+} from "./documents";
+import type { ModelsFile } from "./models";
+import type { Ports } from "./ports";
+
+// A type and not an interface, which would not be a `JsonValue`.
+type StatusData = {
+  /** The models that Groq answered it does not have, of any step. */
+  offline: string[];
+  /** Until when the default model of the Limpeza is at its limit. */
+  cleanupLimit: {
+    model: string;
+    /** Milliseconds since the Unix epoch. */
+    until: number;
+  } | null;
+};
+
+const MODEL_STATUS: DocumentDefinition<StatusData> = {
+  name: "model-status",
+  initial: { offline: [], cleanupLimit: null },
+  migrations: [],
+};
+
+/**
+ * What the core knows about the models that Groq did not serve. It only saves
+ * requests that would fail, so a storage that fails never stops a Ditado.
+ */
+export class ModelStatus {
+  readonly #ports: Pick<Ports, "storage" | "clock">;
+  readonly #data: StatusData;
+  #changed = false;
+
+  private constructor(
+    ports: Pick<Ports, "storage" | "clock">,
+    data: StatusData,
+  ) {
+    this.#ports = ports;
+    this.#data = data;
+  }
+
+  /** The mark of a model lasts until the models file no longer has it. */
+  static async read(
+    ports: Pick<Ports, "storage" | "clock">,
+    { transcription, cleanup }: ModelsFile,
+  ): Promise<ModelStatus> {
+    const data = await readDocument(ports.storage, MODEL_STATUS).catch(
+      () => MODEL_STATUS.initial,
+    );
+    const inTheFile = [
+      transcription.default,
+      transcription.reserve,
+      cleanup.default,
+      cleanup.reserve,
+    ].map(({ model }) => model);
+    const offline = data.offline.filter((model) => inTheFile.includes(model));
+    const status = new ModelStatus(ports, { ...data, offline });
+    status.#changed = offline.length < data.offline.length;
+    return status;
+  }
+
+  /** Whether it makes sense to ask Groq for this model now. */
+  isAvailable(model: string): boolean {
+    const { offline, cleanupLimit } = this.#data;
+    const isLimited =
+      cleanupLimit?.model === model &&
+      this.#ports.clock.now() < cleanupLimit.until;
+    return !offline.includes(model) && !isLimited;
+  }
+
+  markOffline(model: string): void {
+    if (this.#data.offline.includes(model)) return;
+    this.#data.offline.push(model);
+    this.#changed = true;
+  }
+
+  limitCleanup(model: string, seconds: number): void {
+    const until = this.#ports.clock.now() + seconds * 1_000;
+    this.#data.cleanupLimit = { model, until };
+    this.#changed = true;
+  }
+
+  async save(): Promise<void> {
+    if (!this.#changed) return;
+    await writeDocument(this.#ports.storage, MODEL_STATUS, this.#data).catch(
+      // The next Ditado finds out again.
+      () => undefined,
+    );
+  }
+}

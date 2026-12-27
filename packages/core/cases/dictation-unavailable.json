@@ -1,12 +1,12 @@
 {
-  "description": "Any other answer means that the transcription is unavailable",
+  "description": "Any other answer means that the transcription is unavailable, and the reserve is not asked",
   "documents": {},
   "clock": "2026-01-02T03:04:05.000Z",
   "systemLanguage": "pt-BR",
   "http": [
     {
       "type": "response",
-      "status": 503,
+      "status": 413,
       "headers": {
         "content-type": "application/json"
       },
@@ -24,7 +24,7 @@
     "result": {
       "value": {
         "type": "unavailable",
-        "status": 503
+        "status": 413
       }
     },
     "requests": [

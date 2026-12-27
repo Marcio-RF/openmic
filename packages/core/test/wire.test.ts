@@ -12,6 +12,7 @@ import dictationResult from "../wire/dictation-result.json";
 import httpError from "../wire/http-error.json";
 import httpRequest from "../wire/http-request.json";
 import httpResult from "../wire/http-result.json";
+import { FakeClock, FakeStorage } from "./fakes";
 import { parseWithPrompts } from "./run-case";
 
 // The files in `wire/` have what crosses between the core and its HTTP adapter.
@@ -28,6 +29,8 @@ const variants: Exactly<DictationResult["type"], typeof dictationResult> =
 const coreWith = (send: (request: HttpRequest) => Promise<HttpResult>) =>
   createCore({
     http: { send },
+    storage: new FakeStorage({}),
+    clock: new FakeClock("2026-01-02T03:04:05.000Z"),
     system: { language: () => Promise.resolve("pt-BR") },
   });
 
