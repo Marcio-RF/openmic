@@ -13,11 +13,13 @@ import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
 import android.util.Log
+import androidx.annotation.MainThread
 import io.github.marciorf.openmic.core.ClockPort
 import io.github.marciorf.openmic.core.Core
 import io.github.marciorf.openmic.core.DocumentFolder
 import io.github.marciorf.openmic.core.HttpAdapter
 import io.github.marciorf.openmic.core.Ports
+import io.github.marciorf.openmic.core.keepOpen
 import io.github.marciorf.openmic.diagnostics.Diagnostics
 import io.github.marciorf.openmic.diagnostics.DiagnosticsActivity
 import io.github.marciorf.openmic.diagnostics.PortCheck
@@ -27,14 +29,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -50,6 +52,9 @@ class CoreService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var core: Deferred<Core>
 
+    /** The last check of the ports. Only the main thread uses it. */
+    private var check: Job? = null
+
     val diagnostics: StateFlow<Diagnostics> get() = state
 
     inner class LocalBinder : Binder() {
@@ -63,7 +68,7 @@ class CoreService : Service() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.service_channel), NotificationManager.IMPORTANCE_LOW),
         )
-        core = scope.async(Dispatchers.IO) {
+        core = scope.keepOpen(Dispatchers.IO) {
             val bundle = assets.open("core.quickjs.js").bufferedReader().use { it.readText() }
             val http = HttpAdapter(File(cacheDir, "audio"))
             Core.load(bundle, Ports(http, DocumentFolder(File(filesDir, "documents")), ClockPort(System::currentTimeMillis)))
@@ -84,39 +89,49 @@ class CoreService : Service() {
         return START_STICKY
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     override fun onDestroy() {
-        if (core.isCompleted && core.getCompletionExceptionOrNull() == null) core.getCompleted().close()
+        // It also closes the core, and stops a check before it shows a notification.
         scope.cancel()
+        // One from a check after Android refused the foreground would stay behind.
+        getSystemService(NotificationManager::class.java).cancel(NOTIFICATION)
         super.onDestroy()
     }
 
     /** Calls an operation of the core, after it loads. */
     suspend fun call(operation: String, input: JsonElement = JsonNull): JsonElement = core.await().call(operation, input)
 
-    /** Makes the core use its three ports. The result goes to [diagnostics] and to the notification. */
+    /**
+     * Makes the core use its three ports. The result goes to [diagnostics] and
+     * to the notification. It does nothing while a check runs, because two at
+     * the same time would count as one in the document.
+     */
+    @MainThread
     fun checkPorts() {
+        if (check?.isActive == true) return
         state.update { it.copy(lastCheck = Diagnostics.Check.Running) }
-        // Not in the main thread, which draws the first screen at the same time.
-        scope.launch(Dispatchers.Default) {
-            val check = try {
-                core.await()
-                val calledAt = SystemClock.elapsedRealtime()
-                state.update { it.copy(loadedAfterMs = it.loadedAfterMs ?: (calledAt - startedAt)) }
-                val result = Json.decodeFromJsonElement<PortCheck>(call("checkPorts"))
-                val answeredAt = SystemClock.elapsedRealtime()
-                state.update { it.copy(firstAnswerAfterMs = it.firstAnswerAfterMs ?: (answeredAt - startedAt)) }
-                Diagnostics.Check.Done(result, System.currentTimeMillis(), answeredAt - calledAt)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                Log.e(TAG, "The port check failed", error)
-                Diagnostics.Check.Failed(error.message ?: error.toString())
-            }
-            state.update { it.copy(lastCheck = check) }
+        check = scope.launch {
+            // Not in the main thread, which draws the first screen at the same time.
+            val result = withContext(Dispatchers.Default) { runCheck() }
+            // Back in the main thread, where a service that was destroyed does not get.
+            state.update { it.copy(lastCheck = result) }
             Log.i(TAG, "${state.value}")
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification())
         }
+    }
+
+    private suspend fun runCheck(): Diagnostics.Check = try {
+        core.await()
+        val calledAt = SystemClock.elapsedRealtime()
+        state.update { it.copy(loadedAfterMs = it.loadedAfterMs ?: (calledAt - startedAt)) }
+        val result = Json.decodeFromJsonElement<PortCheck>(call("checkPorts"))
+        val answeredAt = SystemClock.elapsedRealtime()
+        state.update { it.copy(firstAnswerAfterMs = it.firstAnswerAfterMs ?: (answeredAt - startedAt)) }
+        Diagnostics.Check.Done(result, System.currentTimeMillis(), answeredAt - calledAt)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        Log.e(TAG, "The port check failed", error)
+        Diagnostics.Check.Failed(error.message ?: error.toString())
     }
 
     private fun notification(): Notification {

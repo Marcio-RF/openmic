@@ -32,7 +32,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Keeps the dictation engine ready for the button that floats over other apps" />
+                android:value="Keeps the dictation engine ready for the FAB, which shows over other apps" />
         </service>
 
         <!-- Only the system can bind to it. -->

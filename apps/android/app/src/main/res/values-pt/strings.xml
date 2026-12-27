@@ -3,14 +3,15 @@
     <string name="service_channel">Serviço do OpenMic</string>
     <string name="service_running">O OpenMic está pronto</string>
 
-    <string name="field_service_summary">Mostra o botão sobre o teclado</string>
-    <string name="field_service_description">O OpenMic usa a Acessibilidade para saber quando o teclado está aberto, mostrar o botão acima dele, e escrever no campo em que você está e ler o texto dele. Não faz nada em campos de senha. O que ele lê fica neste aparelho.</string>
+    <string name="field_service_summary">Mostra o FAB sobre o teclado</string>
+    <string name="field_service_description">O OpenMic usa a Acessibilidade para saber quando o teclado está aberto, mostrar o FAB acima dele, e escrever no campo em que você está e ler o texto dele. Não faz nada em campos de senha. O que ele lê fica neste aparelho.</string>
     <string name="fab_insert_test_text">Inserir o texto de teste</string>
 
     <string name="diagnostics_title">Diagnóstico</string>
     <string name="diagnostics_check">Testar o núcleo</string>
     <string name="diagnostics_service">Serviço</string>
     <string name="diagnostics_service_connecting">Iniciando…</string>
+    <string name="diagnostics_service_refused">O Android não deixou o serviço iniciar. Saia desta tela e abra de novo.</string>
     <string name="diagnostics_service_since">Rodando desde %1$s</string>
     <string name="diagnostics_loaded">Núcleo carregado %1$d ms depois de o serviço iniciar</string>
     <string name="diagnostics_first_answer">Primeira resposta do núcleo %1$d ms depois de o serviço iniciar, contando o pedido à internet</string>
@@ -23,12 +24,18 @@
     <string name="diagnostics_document">Armazenamento: gravou e leu de volta o teste número %1$d</string>
     <string name="diagnostics_clock">Relógio: %1$s</string>
 
-    <string name="diagnostics_field_service">Botão sobre o teclado</string>
+    <string name="diagnostics_field_service">FAB sobre o teclado</string>
     <string name="diagnostics_field_service_on">O Serviço de Acessibilidade está ligado</string>
     <string name="diagnostics_field_service_off">O Serviço de Acessibilidade está desligado</string>
+    <string name="diagnostics_fab_visible">O FAB está visível agora</string>
+    <string name="diagnostics_fab_hidden">O FAB está escondido agora: %1$s</string>
+    <string name="diagnostics_fab_service_off">o serviço está desligado</string>
+    <string name="diagnostics_fab_keyboard_closed">o teclado está fechado</string>
+    <string name="diagnostics_fab_no_field">nenhum campo que possa ser lido está em foco</string>
+    <string name="diagnostics_fab_secret_field">o campo é de senha ou sensível</string>
     <string name="diagnostics_open_accessibility">Abrir as configurações de Acessibilidade</string>
     <string name="diagnostics_attempt">Última inserção</string>
-    <string name="diagnostics_attempt_none">Nenhuma ainda. Abra o teclado em outro app e toque no botão.</string>
+    <string name="diagnostics_attempt_none">Nenhuma ainda. Abra o teclado em outro app e toque no FAB.</string>
     <string name="diagnostics_attempt_app">App: %1$s, às %2$s</string>
     <string name="diagnostics_attempt_worked">Entrou por: %1$s</string>
     <string name="diagnostics_attempt_failed">Não entrou por nenhum caminho</string>

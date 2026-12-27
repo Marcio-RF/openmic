@@ -10,7 +10,13 @@ sealed interface Fab {
 
     data class Hidden(val reason: Reason) : Fab
 
-    enum class Reason { KEYBOARD_CLOSED, NO_FIELD, SECRET_FIELD }
+    enum class Reason {
+        /** The user has the Accessibility Service off, or Android did not start it yet. */
+        SERVICE_OFF,
+        KEYBOARD_CLOSED,
+        NO_FIELD,
+        SECRET_FIELD,
+    }
 }
 
 /** [keyboard] is null while it is closed, and [field] while no field that can be read has the focus. */

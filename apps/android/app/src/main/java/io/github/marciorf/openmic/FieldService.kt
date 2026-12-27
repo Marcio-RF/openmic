@@ -15,7 +15,7 @@ import androidx.annotation.RequiresApi
 import io.github.marciorf.openmic.diagnostics.InsertionAttempt
 import io.github.marciorf.openmic.field.Bounds
 import io.github.marciorf.openmic.field.Fab
-import io.github.marciorf.openmic.field.FabOverlay
+import io.github.marciorf.openmic.field.FabWindow
 import io.github.marciorf.openmic.field.NodeField
 import io.github.marciorf.openmic.field.fab
 import io.github.marciorf.openmic.field.focusedFieldInside
@@ -42,19 +42,18 @@ import kotlinx.coroutines.launch
  */
 class FieldService : AccessibilityService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var overlay: FabOverlay? = null
-    private var fab: Fab? = null
+    private var fabWindow: FabWindow? = null
     private var recheck: Job? = null
     private var insertion: Job? = null
 
-    /** The last one that said it got the focus. */
+    /** The last one that said it got the focus, or that a search found with it. */
     private var lastFocused: AccessibilityNodeInfo? = null
 
     /** The field of the last attempt, while the app follows its changes. */
     private var followed: Pair<AccessibilityNodeInfo, NodeField>? = null
 
     override fun onServiceConnected() {
-        overlay = FabOverlay(this, ::onFabClick)
+        fabWindow = FabWindow(this, ::onFabClick)
         enabledState.value = true
         Log.i(TAG, "The Accessibility Service started")
         refreshFab()
@@ -62,10 +61,13 @@ class FieldService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         scope.cancel()
-        overlay?.update(Fab.Hidden(Fab.Reason.KEYBOARD_CLOSED))
-        overlay = null
+        fabWindow?.update(SERVICE_OFF)
+        fabWindow = null
+        fabState.value = SERVICE_OFF
         followed = null
         lastFocused = null
+        // It has the text of a field, and nothing follows that field anymore.
+        attemptState.value = null
         enabledState.value = false
         return super.onUnbind(intent)
     }
@@ -97,13 +99,13 @@ class FieldService : AccessibilityService() {
     }
 
     private fun refreshFab() {
-        val overlay = overlay ?: return
+        val fabWindow = fabWindow ?: return
         val keyboard = keyboard()
         val node = if (keyboard == null) null else fieldInFocus()
-        val now = fab(keyboard, node?.toFocusedField(editorInputType(node)), overlay.size, overlay.margin)
-        overlay.update(now)
-        if (now != fab) Log.i(TAG, "FAB: $now, app=${node?.packageName}")
-        fab = now
+        val now = fab(keyboard, node?.toFocusedField(editorInputType(node)), fabWindow.size, fabWindow.margin)
+        fabWindow.update(now)
+        if (now != fabState.value) Log.i(TAG, "FAB: $now, app=${node?.packageName}")
+        fabState.value = now
     }
 
     private fun keyboard(): Bounds? {
@@ -120,7 +122,8 @@ class FieldService : AccessibilityService() {
         val focus = findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return null
         if (focus.isEditable) return focus
         val last = lastFocused?.takeIf { it.windowId == focus.windowId && it.refresh() && it.isFocusedField() }
-        return last ?: focus.focusedFieldInside() ?: focus
+        // Keeping what it finds saves the search the next time.
+        return last ?: focus.focusedFieldInside()?.also { lastFocused = it } ?: focus
     }
 
     private fun editorInputType(node: AccessibilityNodeInfo): Int? {
@@ -138,14 +141,25 @@ class FieldService : AccessibilityService() {
         if (insertion?.isActive == true) return
         // The field can have changed since the FAB showed up.
         refreshFab()
-        if (fab !is Fab.Shown) return
+        if (fabState.value !is Fab.Shown) return
         val node = fieldInFocus() ?: return
-        val field = NodeField(node, getSystemService(ClipboardManager::class.java), inFocus = { fieldInFocus() == node }) {
+        val field = NodeField(
+            node,
+            getSystemService(ClipboardManager::class.java),
+            inFocus = { fieldInFocus() == node },
+            editorInputType = { editorInputType(node) },
+        ) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) null else editor(node)?.currentInputConnection
         }
         followed = null
         insertion = scope.launch {
             val result = insert(TEST_TEXT, field)
+            if (result == null) {
+                Log.i(TAG, "The insertion stopped: the field became secret")
+                attemptState.value = null
+                refreshFab()
+                return@launch
+            }
             val attempt = InsertionAttempt(node.packageName?.toString().orEmpty(), System.currentTimeMillis(), result)
             attemptState.value = attempt
             followed = node to field
@@ -157,7 +171,12 @@ class FieldService : AccessibilityService() {
         val (node, field) = followed ?: return
         val attempt = attemptState.value ?: return
         val focused = if (fieldInFocus() == node && node.refresh()) node.toFocusedField(editorInputType(node)) else null
-        val text = if (focused == null || focused.secret) null else field.read()?.text
+        if (focused?.secret == true) {
+            followed = null
+            attemptState.value = null
+            return
+        }
+        val text = if (focused == null) null else field.read()?.text
         val next = attempt.follow(focused, text, System.currentTimeMillis())
         if (next == null) followed = null else attemptState.value = next
     }
@@ -168,13 +187,19 @@ class FieldService : AccessibilityService() {
         /** Accents, more than one sentence, and nothing personal. */
         private const val TEST_TEXT = "Amanhã às três há reunião. O João leva o relatório, e a Conceição traz o café."
 
+        private val SERVICE_OFF = Fab.Hidden(Fab.Reason.SERVICE_OFF)
+
         private val enabledState = MutableStateFlow(false)
+        private val fabState = MutableStateFlow<Fab>(SERVICE_OFF)
         private val attemptState = MutableStateFlow<InsertionAttempt?>(null)
 
         /** Whether the user has the Accessibility Service on. */
         val enabled: StateFlow<Boolean> = enabledState.asStateFlow()
 
-        /** The last touch of the FAB. It stays only in memory, because it has the text of a field. */
+        /** Whether the FAB shows now, and why not. */
+        val fab: StateFlow<Fab> = fabState.asStateFlow()
+
+        /** The last touch of the FAB. It stays only in memory and while the service is on, because it has the text of a field. */
         val lastAttempt: StateFlow<InsertionAttempt?> = attemptState.asStateFlow()
     }
 }

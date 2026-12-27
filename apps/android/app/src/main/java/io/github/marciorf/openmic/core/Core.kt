@@ -149,12 +149,23 @@ private const val HOST = """
     ...OpenMicCore.createCore(ports),
     checkPorts: () => OpenMicCore.checkPorts(ports),
   };
+  // JavaScript can throw any value, and not only an `Error`.
+  const describe = (error) => {
+    try {
+      return {
+        name: String(error?.name ?? "Error"),
+        message: String(error?.message ?? error),
+      };
+    } catch {
+      return { name: "Error", message: "unknown" };
+    }
+  };
   const run = async ({ id, operation, input }) => {
     let outcome;
     try {
       outcome = { value: (await operations[operation](input)) ?? null };
     } catch (error) {
-      outcome = { error: { name: error.name, message: error.message } };
+      outcome = { error: describe(error) };
     }
     openMicAnswer(id, JSON.stringify(outcome));
   };
