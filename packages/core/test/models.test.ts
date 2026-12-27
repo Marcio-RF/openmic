@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
+import { createCore, type Ports } from "../src/index";
 import {
   EMBEDDED_MODELS,
   InvalidModelsError,
   parseModels,
 } from "../src/models";
+import { FakeClock, FakeHttp, FakeStorage, FakeSystem } from "./fakes";
 
 const repositoryFile = readFileSync(
   new URL("../../../models.v1.json", import.meta.url),
@@ -70,4 +72,36 @@ test.each([
 
 test.each([null, [], "text"])("%j is not a models file", (value) => {
   expect(() => parseModels(value)).toThrow(InvalidModelsError);
+});
+
+test("a core that receives a models file uses it instead of the embedded one", async () => {
+  const models = parseModels(
+    fileWith("cleanup.default", EMBEDDED_MODELS.cleanup.reserve),
+  );
+  const http = new FakeHttp([
+    { type: "response", status: 200, headers: {}, body: { text: "oi" } },
+    {
+      type: "response",
+      status: 200,
+      headers: {},
+      body: {
+        choices: [{ message: { content: "Oi." }, finish_reason: "stop" }],
+      },
+    },
+  ]);
+  const ports: Ports = {
+    http,
+    storage: new FakeStorage({}),
+    clock: new FakeClock("2026-01-01T00:00:00Z"),
+    system: new FakeSystem("pt-BR"),
+  };
+
+  await createCore(ports, models).processDictation({
+    audioRef: "a",
+    durationMs: 1000,
+  });
+
+  expect(http.requests[1]?.body).toMatchObject({
+    value: { model: EMBEDDED_MODELS.cleanup.reserve.model },
+  });
 });
