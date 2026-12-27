@@ -5,6 +5,10 @@
   "windows": ["settings"],
   "permissions": [
     "core:default",
+    "allow-interface-language",
+    "allow-saved-groq-key",
+    "allow-save-groq-key",
+    "allow-send-http",
     {
       "identifier": "opener:allow-open-url",
       "allow": [
