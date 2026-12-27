@@ -1,0 +1,40 @@
+{
+  "noWindow": {
+    "reason": "noWindow"
+  },
+  "elevated": {
+    "reason": "elevated"
+  },
+  "elevationUnknown": {
+    "reason": "elevationUnknown"
+  },
+  "shortcutHeld": {
+    "reason": "shortcutHeld"
+  },
+  "notResponding": {
+    "reason": "notResponding"
+  },
+  "fieldFailed": {
+    "reason": "fieldFailed",
+    "message": "no element"
+  },
+  "notEditable": {
+    "reason": "notEditable"
+  },
+  "password": {
+    "reason": "password"
+  },
+  "clipboardBusy": {
+    "reason": "clipboardBusy"
+  },
+  "clipboardFailed": {
+    "reason": "clipboardFailed",
+    "message": "no memory"
+  },
+  "focusChanged": {
+    "reason": "focusChanged"
+  },
+  "inputBlocked": {
+    "reason": "inputBlocked"
+  }
+}

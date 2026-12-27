@@ -1,5 +1,5 @@
-import { createCore, type HttpResult } from "@openmic/core";
-import { invoke } from "@tauri-apps/api/core";
+import { createCore } from "@openmic/core";
+import { sendHttp } from "./native";
 
 /**
  * The core, with the Windows adapters. It belongs in the settings window, the
@@ -7,5 +7,5 @@ import { invoke } from "@tauri-apps/api/core";
  */
 export const core = createCore({
   // `http.rs`
-  http: { send: (request) => invoke<HttpResult>("send_http", { request }) },
+  http: { send: sendHttp },
 });

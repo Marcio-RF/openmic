@@ -1,0 +1,31 @@
+{
+  "waiting": {
+    "status": "waiting"
+  },
+  "running": {
+    "status": "running"
+  },
+  "done": {
+    "status": "done",
+    "at": 1850,
+    "attempt": {
+      "target": {
+        "app": "chrome.exe",
+        "windowClass": "Chrome_WidgetWin_1",
+        "elevated": false
+      },
+      "field": {
+        "controlType": "Edit",
+        "className": "box",
+        "content": {
+          "kind": "editable",
+          "text": "Olá! Deu certo?"
+        }
+      },
+      "shortcut": "ctrlV",
+      "outcome": {
+        "kind": "inserted"
+      }
+    }
+  }
+}

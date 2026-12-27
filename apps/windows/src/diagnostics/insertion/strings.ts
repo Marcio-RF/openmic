@@ -1,5 +1,5 @@
 import { defineStrings } from "../../language";
-import type { Doubt, PasteWith, Refusal, Shortcut } from "../snapshot";
+import type { Doubt, PasteWith, Refusal, Shortcut } from "../../native";
 
 const shortcuts: Record<Shortcut, string> = {
   ctrlV: "Ctrl+V",

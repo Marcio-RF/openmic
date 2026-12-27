@@ -1,0 +1,19 @@
+{
+  "response": {
+    "type": "response",
+    "status": 429,
+    "headers": {
+      "retry-after": "12"
+    },
+    "body": "slow"
+  },
+  "timeout": {
+    "type": "timeout"
+  },
+  "network-error": {
+    "type": "network-error"
+  },
+  "no-key": {
+    "type": "no-key"
+  }
+}

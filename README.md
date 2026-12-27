@@ -55,19 +55,22 @@ insert a test text into the field in focus, and shows what came of it. This
 replaces what you had in the clipboard, and the text goes into the Windows
 clipboard history.
 
-`pnpm --filter @openmic/windows dev-check [absolute folder for screenshots]`
-starts the dev app, prints the text of each window and stops the app.
+`pnpm --filter @openmic/windows dev-check [absolute folder]` starts the dev app,
+prints the text of each window and stops the app. With a folder, it saves there
+the text and a screenshot of each window: compare two runs with
+`git diff --no-index`.
 
 The Groq key goes to Windows Credential Manager. The dev variant has its own
 entry there, `groq-api-key.io.github.marciorf.openmic.dev`.
 
-| To add                    | Where                                                        |
-| ------------------------- | ------------------------------------------------------------ |
-| A Tauri command           | Its own module in `src-tauri/src`, and the list in `main.rs` |
-| A permission for a window | `src-tauri/capabilities/<window>.json`                       |
-| A section in a window     | A component in `src/<window>`                                |
-| Interface texts           | A `strings.ts` next to the component, in pt-BR and English   |
-| A port of the core        | Its adapter in `src-tauri/src`, and `src/core.ts`            |
+| To add                             | Where                                                                                                                                                                      |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A Tauri command                    | A module in `src-tauri/src`, the lists in `main.rs`, `build.rs` and `access.rs`, `src/native.ts`, and `src-tauri/capabilities/<window>.json` for each window that calls it |
+| A type that crosses to the webview | `src/native.ts`, and examples in `wire/` for the tests of both sides                                                                                                       |
+| A permission for a window          | `src-tauri/capabilities/<window>.json`                                                                                                                                     |
+| A section in a window              | A component in `src/<window>`                                                                                                                                              |
+| Interface texts                    | A `strings.ts` next to the component, in pt-BR and English                                                                                                                 |
+| A port of the core                 | An adapter in `src-tauri/src` with its command, as above, `src/core.ts`, and examples in `packages/core/wire/` for the tests of both sides                                 |
 
 ### The core
 

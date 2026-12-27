@@ -1,0 +1,76 @@
+import type {
+  Attempt,
+  CancelledBy,
+  Doubt,
+  FieldContent,
+  FinishedBy,
+  Gesture,
+  HookStatus,
+  Insertion,
+  KeyError,
+  Modifier,
+  Outcome,
+  PasteWith,
+  Refusal,
+  SavedKey,
+  Shortcut,
+  Snapshot,
+} from "../src/native.ts";
+import attempt from "../wire/attempt.json";
+import cancelledBy from "../wire/cancelled-by.json";
+import doubt from "../wire/doubt.json";
+import fieldContent from "../wire/field-content.json";
+import finishedBy from "../wire/finished-by.json";
+import gesture from "../wire/gesture.json";
+import hookStatus from "../wire/hook-status.json";
+import insertion from "../wire/insertion.json";
+import keyError from "../wire/key-error.json";
+import modifier from "../wire/modifier.json";
+import outcome from "../wire/outcome.json";
+import pasteWith from "../wire/paste-with.json";
+import refusal from "../wire/refusal.json";
+import savedKey from "../wire/saved-key.json";
+import shortcut from "../wire/shortcut.json";
+import snapshot from "../wire/snapshot.json";
+
+/**
+ * The fixtures in `wire/`, which the Rust tests compare with what Rust sends.
+ * TypeScript reads the texts of a JSON file as `string`, so the types are
+ * given here. It only compiles if the entries are exactly the variants.
+ */
+const variants =
+  <Variant extends string, Value = Variant>() =>
+  <File extends Record<Variant, unknown>>(
+    file: File & Record<Exclude<keyof File, Variant>, never>,
+  ) =>
+    file as unknown as Record<Variant, Value>;
+
+export const modifiers = variants<Modifier>()(modifier);
+export const waysToFinish = variants<FinishedBy>()(finishedBy);
+export const waysToCancel = variants<CancelledBy>()(cancelledBy);
+export const gestures = variants<Gesture["kind"], Gesture>()(gesture);
+export const hookStatuses = variants<HookStatus["status"], HookStatus>()(
+  hookStatus,
+);
+
+export const shortcuts = variants<Shortcut>()(shortcut);
+export const pasteOptions = variants<PasteWith>()(pasteWith);
+export const contents = variants<FieldContent["kind"], FieldContent>()(
+  fieldContent,
+);
+export const doubts = variants<Doubt, Because<"unconfirmed">>()(doubt);
+export const refusals = variants<Refusal, Because<"refused">>()(refusal);
+export const outcomes = variants<Outcome["kind"], Outcome>()(outcome);
+export const insertions = variants<Insertion["status"], Insertion>()(insertion);
+
+type Because<Kind extends Outcome["kind"]> = Extract<
+  Outcome,
+  { kind: Kind; because: unknown }
+>["because"];
+
+export const keyErrors = variants<KeyError>()(keyError);
+
+// These are not variants of a type, only examples of it.
+export const attempts = attempt as Record<keyof typeof attempt, Attempt>;
+export const snapshots = snapshot as Record<keyof typeof snapshot, Snapshot>;
+export const savedKeys: Record<keyof typeof savedKey, SavedKey> = savedKey;

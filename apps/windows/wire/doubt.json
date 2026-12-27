@@ -1,0 +1,14 @@
+{
+  "unreadable": {
+    "reason": "unreadable"
+  },
+  "notSeen": {
+    "reason": "notSeen"
+  },
+  "focusChanged": {
+    "reason": "focusChanged"
+  },
+  "notResponding": {
+    "reason": "notResponding"
+  }
+}
