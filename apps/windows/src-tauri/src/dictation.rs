@@ -143,10 +143,10 @@ fn carry_out(app: &AppHandle, dictation: &State<'_, Dictation>, effect: Effect) 
         }
         Effect::DeleteAudio(id) => app.state::<Arc<Audios>>().delete(id),
         Effect::Insert { id, window, text } => {
-            let inserting = app.clone();
+            let insertion_app = app.clone();
             let app = app.clone();
             spawn_insertion(
-                move || insert(&inserting, window, &text),
+                move || insert(&insertion_app, window, &text),
                 move |end| advance(&app, |session| session.on_inserted(id, end)),
             );
         }
