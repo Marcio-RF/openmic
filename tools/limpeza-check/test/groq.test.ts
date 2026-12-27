@@ -90,6 +90,19 @@ test("gives up after four tries", async () => {
   expect(http.requests).toBe(4);
 });
 
+test("says when a request is too large for the limit, without the message of Groq", async () => {
+  const message =
+    "Request too large for model `a/model` in organization `org_abc123` on output tokens per minute (OTPM): Limit 1000, Requested 1405.";
+  const { http } = groq(() =>
+    Response.json({ error: { message } }, { status: 429 }),
+  );
+
+  await http.send(limpeza());
+
+  expect(http.requests).toBe(1);
+  expect(http.exchanges[0]?.outcome).toBe("HTTP 429, request too large");
+});
+
 test("a model without quota for long is not asked again, and the others are", async () => {
   const { http, waits } = groq(({ body }) =>
     body["model"] === "a/model" ? limited("3600") : ok(),

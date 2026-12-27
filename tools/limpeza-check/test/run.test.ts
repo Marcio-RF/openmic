@@ -126,6 +126,7 @@ test("an audio that cannot be read fails alone, before any request", async () =>
   expect(report.cases[0]?.result).toEqual({
     type: "failed",
     reason: "the audio could not be read",
+    durationMs: null,
   });
   expect(calls).toHaveLength(2);
 });
@@ -186,7 +187,11 @@ test("a failed transcription fails the case, without asking for the reserve", as
     [audioCase],
   );
 
-  expect(result).toEqual({ type: "failed", reason: "transcription: HTTP 503" });
+  expect(result).toEqual({
+    type: "failed",
+    reason: "transcription: HTTP 503",
+    durationMs: 6000,
+  });
   expect(calls.every(isAudio)).toBe(true);
 });
 
@@ -250,7 +255,11 @@ test("an audio where nothing is heard has nothing to clean", async () => {
     () => Response.json({ text: " " }),
     [audioCase],
   );
-  expect(result).toEqual({ type: "failed", reason: "nothing was heard" });
+  expect(result).toEqual({
+    type: "failed",
+    reason: "nothing was heard",
+    durationMs: 6000,
+  });
   expect(calls).toHaveLength(1);
 });
 

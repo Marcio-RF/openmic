@@ -41,11 +41,11 @@ export function formatSummary(report: Report, modelsFile: string): string {
     "",
     "### Latency",
     "",
-    "From the end of the speech to the text, in the cases with an audio of up to 30 s. It leaves out the waits for the rate limit and the runs that failed, other than by a timeout. The reserve counts the same transcription as the default. With few audios, the p95 is the slowest one.",
+    "From the end of the speech to the text, in the cases with an audio of up to 30 s. It leaves out the waits for the rate limit and the runs that failed, other than by a timeout. The reserve counts the same transcription as the default. The criterion is only met when every one of these audios was measured. With few audios, the p95 is the slowest one.",
     "",
     "| Limpeza | Audios | p50 | p95 | Up to 2 s |",
     "|---|---|---|---|---|",
-    ...CHOICES.map((choice) => latencyRow(nameOf(choice), ran, choice)),
+    ...CHOICES.map((choice) => latencyRow(nameOf(choice), cases, choice)),
     ...listUnknownLength(ran),
     "",
     "### To judge",
@@ -84,31 +84,39 @@ function listUnknownLength(ran: RanCase[]): string[] {
       ];
 }
 
-function latencyRow(name: string, ran: RanCase[], choice: Choice): string {
-  const times = ran
-    .filter(
-      ({ result: { audio } }) =>
-        audio !== null &&
-        audio.durationMs !== null &&
-        audio.durationMs <= SHORT_SPEECH_MS,
-    )
-    .map(({ result }) => result[choice].latencyMs)
+function latencyRow(name: string, cases: CaseReport[], choice: Choice): string {
+  const short = cases
+    .map(({ result }) => result)
+    .filter((result) => isShortSpeech(result));
+  const times = short
+    .map((result) => (result.type === "ran" ? result[choice].latencyMs : null))
     .filter((ms) => ms !== null);
   const p95 = percentile(times, 95);
   const verdict =
     p95 === null
       ? "not measured"
-      : p95 <= LONGEST_P95_MS
-        ? "met"
-        : "**not met**";
+      : times.length < short.length
+        ? "**incomplete**"
+        : p95 <= LONGEST_P95_MS
+          ? "met"
+          : "**not met**";
   const cells = [
     name,
-    String(times.length),
+    `${String(times.length)} of ${String(short.length)}`,
     showMs(percentile(times, 50)),
     showMs(p95),
     verdict,
   ];
   return `| ${cells.join(" | ")} |`;
+}
+
+function isShortSpeech(result: CaseResult): boolean {
+  if (result.type === "skipped") return false;
+  const durationMs =
+    result.type === "ran"
+      ? (result.audio?.durationMs ?? null)
+      : result.durationMs;
+  return durationMs !== null && durationMs <= SHORT_SPEECH_MS;
 }
 
 /** The nearest rank: always one of the values. */

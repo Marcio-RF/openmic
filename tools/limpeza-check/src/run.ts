@@ -46,7 +46,12 @@ export type CaseResult =
   /** There is no audio. */
   | { type: "skipped" }
   /** There is no text to judge. */
-  | { type: "failed"; reason: string }
+  | {
+      type: "failed";
+      reason: string;
+      /** How long the speech is. Null when there is none or it is unknown. */
+      durationMs: number | null;
+    }
   | ({
       type: "ran";
       /** The text before the Limpeza. */
@@ -110,7 +115,8 @@ async function runCase(
       audio = await findAudio(id);
     } catch (error) {
       log(`  ${String(error)}`);
-      return { type: "failed", reason: "the audio could not be read" };
+      const reason = "the audio could not be read";
+      return { type: "failed", reason, durationMs: null };
     }
     if (audio === null) return { type: "skipped" };
   }
@@ -150,12 +156,13 @@ async function runCase(
     source.type === "text" ? transcriptionOf(source.text) : null,
   );
   const { result, transcribed } = first;
+  const durationMs = audio?.durationMs ?? null;
   if (result.type !== "text") {
     const outcome = transcribed?.outcome ?? result.type;
-    return { type: "failed", reason: `transcription: ${outcome}` };
+    return { type: "failed", reason: `transcription: ${outcome}`, durationMs };
   }
   if (result.rawText === "") {
-    return { type: "failed", reason: "nothing was heard" };
+    return { type: "failed", reason: "nothing was heard", durationMs };
   }
 
   const transcriptionMs = transcribed?.ms ?? 0;

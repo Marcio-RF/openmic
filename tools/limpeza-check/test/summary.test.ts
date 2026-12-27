@@ -86,24 +86,54 @@ test("p50 and p95 take only the audios of up to 30 s", () => {
   );
   const text = summary([...audios, spoken(30_001, 9_000), ran()]);
 
-  expect(text).toContain("| `first/model` | 10 | 500 ms | 1000 ms | met |");
+  expect(text).toContain(
+    "| `first/model` | 10 of 10 | 500 ms | 1000 ms | met |",
+  );
 });
 
 test("a p95 above 2 s does not meet the criterion, and exactly 2 s does", () => {
   const text = summary([spoken(5_000, 2_001, 2_000)]);
 
   expect(text).toContain(
-    "| `first/model` | 1 | 2001 ms | 2001 ms | **not met** |",
+    "| `first/model` | 1 of 1 | 2001 ms | 2001 ms | **not met** |",
   );
-  expect(text).toContain("| `second/model` | 1 | 2000 ms | 2000 ms | met |");
+  expect(text).toContain(
+    "| `second/model` | 1 of 1 | 2000 ms | 2000 ms | met |",
+  );
+});
+
+test("the criterion is only met when every short audio was measured", () => {
+  const text = summary([
+    spoken(5_000, 300),
+    spoken(5_000, null),
+    spoken(40_000, null),
+  ]);
+
+  expect(text).toContain(
+    "| `first/model` | 1 of 2 | 300 ms | 300 ms | **incomplete** |",
+  );
+  expect(text).toContain("| `second/model` | 2 of 2 | 900 ms | 900 ms | met |");
+});
+
+test("a short audio that gave no text was not measured on any model", () => {
+  const failed = (durationMs: number): CaseResult => ({
+    type: "failed",
+    reason: "transcription: HTTP 503",
+    durationMs,
+  });
+  const text = summary([spoken(5_000, 300), failed(5_000), failed(40_000)]);
+
+  expect(text).toContain(
+    "| `second/model` | 1 of 2 | 900 ms | 900 ms | **incomplete** |",
+  );
 });
 
 test("without audios the latency is not measured, instead of met", () => {
   expect(summary([ran(), spoken(5_000, null)])).toContain(
-    "| `second/model` | 1 |",
+    "| `second/model` | 1 of 1 |",
   );
   expect(summary([ran()])).toContain(
-    "| `first/model` | 0 | - | - | not measured |",
+    "| `first/model` | 0 of 0 | - | - | not measured |",
   );
 });
 
@@ -134,7 +164,11 @@ test("shows what failed and what was skipped, which are not judged", () => {
     { case: { ...textCase, id: "sem-audio" }, result: { type: "skipped" } },
     {
       case: { ...textCase, id: "caiu" },
-      result: { type: "failed", reason: "transcription: HTTP 503" },
+      result: {
+        type: "failed",
+        reason: "transcription: HTTP 503",
+        durationMs: null,
+      },
     },
     ran({
       default: {
@@ -195,7 +229,7 @@ test("says when a text needed more than one try", () => {
 test("an audio of unknown length is judged but left out of the latency", () => {
   const text = summary([spoken(null, 9_000), spoken(5_000, 100)]);
 
-  expect(text).toContain("| `first/model` | 1 | 100 ms | 100 ms | met |");
+  expect(text).toContain("| `first/model` | 1 of 1 | 100 ms | 100 ms | met |");
   expect(text).toContain("audio of unknown length");
   expect(text).toMatch(/Left out of the latency.*unknown length:.*`um-caso`/);
 });

@@ -197,8 +197,12 @@ function modelOf(body: HttpBody | undefined): string {
 
 function outcomeOf(result: HttpResult): string {
   switch (result.type) {
-    case "response":
-      return `HTTP ${String(result.status)}`;
+    case "response": {
+      // It comes without a time to wait for, because waiting does not help.
+      const isTooLarge =
+        result.status === 429 && /request too large/i.test(result.body);
+      return `HTTP ${String(result.status)}${isTooLarge ? ", request too large" : ""}`;
+    }
     case "network-error":
       return "network error";
     default:
