@@ -17,6 +17,8 @@ mod screens;
 mod single_instance;
 mod tray;
 mod web_content;
+#[cfg(test)]
+mod wire;
 
 use std::sync::Arc;
 
@@ -41,6 +43,7 @@ fn main() {
 
 fn run(instance: SingleInstance) {
     tauri::Builder::default()
+        // `src/native.ts` calls them, in the same order.
         .invoke_handler(tauri::generate_handler![
             // Every window
             language::interface_language,

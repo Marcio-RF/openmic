@@ -1,0 +1,12 @@
+{
+  "password": {
+    "kind": "password"
+  },
+  "notEditable": {
+    "kind": "notEditable"
+  },
+  "editable": {
+    "kind": "editable",
+    "text": "Olá! Deu certo?"
+  }
+}

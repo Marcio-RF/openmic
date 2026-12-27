@@ -16,7 +16,8 @@ use crate::{
     screens::DIAGNOSTICS,
 };
 
-/// Carries a whole `Snapshot` each time something changes.
+/// Carries a whole `Snapshot` each time something changes. `onDiagnostics` in
+/// `src/native.ts` listens to it.
 const EVENT: &str = "diagnostics";
 
 const KEPT_GESTURES: usize = 100;
@@ -60,7 +61,6 @@ pub enum HookStatus {
     },
 }
 
-/// `src/diagnostics/snapshot.ts` describes the same shape.
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
@@ -195,127 +195,70 @@ pub fn set_paste_with(app: AppHandle, paste_with: PasteWith) {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::*;
     use crate::{
-        gesture::{FinishedBy, Modifier},
-        insertion::{Content, Doubt, Field, FieldText, Outcome, Refusal, Shortcut, Target},
+        gesture::Modifier,
+        insertion,
+        wire::{assert_same, assert_variants},
     };
 
     #[test]
     fn the_snapshot_has_the_shape_that_the_window_reads() {
-        let mut log = Log {
+        let mut in_use = Log {
             hook: HookStatus::Listening,
+            insert_on_gesture: true,
+            paste_with: PasteWith::CtrlShiftV,
+            insertion: Some(Insertion::Waiting),
             ..Log::default()
         };
-        log.record(
-            Gesture::Started {
-                pressed_last: Modifier::Win,
-            },
-            true,
-            1_000,
-        );
-        log.record(
-            Gesture::Finished {
-                by: FinishedBy::Hold,
-                held_ms: 850,
-                released_first: Modifier::Ctrl,
-            },
-            false,
-            1_850,
-        );
+        let started = Gesture::Started {
+            pressed_last: Modifier::Win,
+        };
+        in_use.record(started, true, 1_000);
+        let hands_free = Gesture::HandsFree {
+            held_ms: 142,
+            released_first: Modifier::Win,
+        };
+        in_use.record(hands_free, true, 1_850);
 
-        let mut snapshot = serde_json::to_value(log.snapshot()).unwrap();
-        snapshot["slowestCallbackMicros"].take();
-        assert_eq!(
-            snapshot,
-            json!({
-                "holdThresholdMs": 300,
-                "hook": { "status": "listening" },
-                "slowestCallbackMicros": null,
-                "dictating": false,
-                "gestures": [
-                    {
-                        "id": 2,
-                        "at": 1850,
-                        "gesture": {
-                            "kind": "finished",
-                            "by": "hold",
-                            "heldMs": 850,
-                            "releasedFirst": "ctrl",
-                        },
-                    },
-                    {
-                        "id": 1,
-                        "at": 1000,
-                        "gesture": { "kind": "started", "pressedLast": "win" },
-                    },
-                ],
-                "insertOnGesture": false,
-                "pasteWith": "automatic",
-                "insertion": null,
+        // The real one is of the whole process.
+        let sent = |log: &Log, slowest_callback_micros| {
+            serde_json::to_value(Snapshot {
+                slowest_callback_micros,
+                ..log.snapshot()
             })
+            .unwrap()
+        };
+        assert_same(
+            include_str!("../../wire/snapshot.json"),
+            [
+                ("atStart", sent(&Log::default(), 0)),
+                ("inUse", sent(&in_use, 42)),
+            ],
         );
     }
 
     #[test]
+    fn the_status_of_the_hook_has_the_shape_that_the_window_reads() {
+        assert_variants!(include_str!("../../wire/hook-status.json"), HookStatus, {
+            HookStatus::Starting => "starting": HookStatus::Starting,
+            HookStatus::Listening => "listening": HookStatus::Listening,
+            HookStatus::Failed { .. } => "failed": HookStatus::Failed {
+                message: "access denied".into(),
+            },
+        });
+    }
+
+    #[test]
     fn an_insertion_has_the_shape_that_the_window_reads() {
-        let shape = |insertion: Insertion| serde_json::to_value(insertion).unwrap();
-        let attempt = Attempt {
-            target: Some(Target {
-                app: Some("chrome.exe".into()),
-                window_class: "Chrome_WidgetWin_1".into(),
-                elevated: Some(false),
-            }),
-            field: Some(Field {
-                identity: vec![1],
-                control_type: "Edit".into(),
-                class_name: "box".into(),
-                content: Content::Editable {
-                    text: Some(FieldText("Olá".into())),
-                },
-            }),
-            shortcut: Some(Shortcut::CtrlShiftV),
-            outcome: Outcome::Unconfirmed(Doubt::NotSeen),
-        };
-        assert_eq!(
-            shape(Insertion::Done {
-                at: 5,
-                attempt: Box::new(attempt),
-            }),
-            json!({
-                "status": "done",
-                "at": 5,
-                "attempt": {
-                    "target": {
-                        "app": "chrome.exe",
-                        "windowClass": "Chrome_WidgetWin_1",
-                        "elevated": false,
-                    },
-                    "field": {
-                        "controlType": "Edit",
-                        "className": "box",
-                        "content": { "kind": "editable", "text": "Olá" },
-                    },
-                    "shortcut": "ctrlShiftV",
-                    "outcome": {
-                        "kind": "unconfirmed",
-                        "because": { "reason": "notSeen" },
-                    },
-                },
-            })
-        );
-        let outcome = |outcome| serde_json::to_value(outcome).unwrap();
-        assert_eq!(outcome(Outcome::Inserted), json!({ "kind": "inserted" }));
-        assert_eq!(
-            outcome(Outcome::Refused(Refusal::FieldFailed("x".into()))),
-            json!({
-                "kind": "refused",
-                "because": { "reason": "fieldFailed", "message": "x" },
-            })
-        );
-        assert_eq!(shape(Insertion::Waiting), json!({ "status": "waiting" }));
+        assert_variants!(include_str!("../../wire/insertion.json"), Insertion, {
+            Insertion::Waiting => "waiting": Insertion::Waiting,
+            Insertion::Running => "running": Insertion::Running,
+            Insertion::Done { .. } => "done": Insertion::Done {
+                at: 1_850,
+                attempt: Box::new(insertion::tests::inserted()),
+            },
+        });
     }
 
     #[test]

@@ -1,11 +1,12 @@
 import type { KeyState } from "@openmic/core";
 import { describe, expect, test } from "vitest";
+import type { SavedKey } from "../src/native.ts";
 import {
   createGroqKey,
   type GroqKey,
-  type SavedKey,
   type Vault,
 } from "../src/settings/groq-key/key.ts";
+import { keyErrors } from "./wire.ts";
 
 const FAKE_KEY = "not-a-real-key-made-up-for-tests-WXYZ";
 
@@ -19,7 +20,8 @@ class FakeVault implements Vault {
 
   read(): Promise<SavedKey | null> {
     return this.unreadable
-      ? Promise.reject(new Error("vault"))
+      ? // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- `groq_key.rs` rejects with a string.
+        Promise.reject(keyErrors.vault)
       : Promise.resolve(this.saved);
   }
 
@@ -145,7 +147,7 @@ describe("saving the key", () => {
   test("what cannot be a key is refused and leaves the field empty", async () => {
     const vault = new FakeVault();
     vault.saved = { last4: "OLDK" };
-    vault.refusesWith = "malformed";
+    vault.refusesWith = keyErrors.malformed;
     const key = await started(vault);
     const field = { value: "WXYZ" };
 
@@ -162,7 +164,7 @@ describe("saving the key", () => {
   test("a save that failed tells what the vault has now", async () => {
     const vault = new FakeVault();
     const key = await started(vault);
-    vault.refusesWith = new Error("vault");
+    vault.refusesWith = keyErrors.vault;
     vault.saved = { last4: "WXYZ" };
 
     await key.saveFrom({ value: FAKE_KEY });
@@ -187,7 +189,7 @@ describe("saving the key", () => {
 
   test("the error of a save is gone with the next save", async () => {
     const vault = new FakeVault();
-    vault.refusesWith = "malformed";
+    vault.refusesWith = keyErrors.malformed;
     const key = await started(vault);
     await key.saveFrom({ value: "WXYZ" });
     vault.refusesWith = undefined;

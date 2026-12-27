@@ -1,10 +1,10 @@
 import { useStrings } from "../language";
+import type { Gesture, GestureEntry, Snapshot } from "../native";
 import { clockTime } from "./clock-time";
-import type { DiagnosticsSnapshot, Gesture, GestureEntry } from "./snapshot";
 import { diagnosticsStrings } from "./strings";
 
 export function GesturesSection(props: {
-  snapshot: DiagnosticsSnapshot;
+  snapshot: Snapshot;
   onClear: () => void;
 }) {
   const t = useStrings(diagnosticsStrings);

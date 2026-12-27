@@ -1,9 +1,9 @@
-import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { type ComponentType, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Diagnostics } from "./diagnostics/Diagnostics";
-import { type Language, LanguageContext } from "./language";
+import { LanguageContext } from "./language";
+import { interfaceLanguage } from "./native";
 import { Settings } from "./settings/Settings";
 import "./style.css";
 
@@ -18,7 +18,7 @@ const Screen = screens[label];
 const root = document.getElementById("root");
 if (!Screen || !root) throw new Error(`No screen for the window "${label}"`);
 
-const language = await invoke<Language>("interface_language");
+const language = await interfaceLanguage();
 document.documentElement.lang = language;
 
 createRoot(root).render(

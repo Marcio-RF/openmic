@@ -1,0 +1,47 @@
+{
+  "inserted": {
+    "target": {
+      "app": "chrome.exe",
+      "windowClass": "Chrome_WidgetWin_1",
+      "elevated": false
+    },
+    "field": {
+      "controlType": "Edit",
+      "className": "box",
+      "content": {
+        "kind": "editable",
+        "text": "Olá! Deu certo?"
+      }
+    },
+    "shortcut": "ctrlV",
+    "outcome": {
+      "kind": "inserted"
+    }
+  },
+  "unknownApp": {
+    "target": {
+      "app": null,
+      "windowClass": "Shell",
+      "elevated": null
+    },
+    "field": null,
+    "shortcut": null,
+    "outcome": {
+      "kind": "refused",
+      "because": {
+        "reason": "elevationUnknown"
+      }
+    }
+  },
+  "noWindow": {
+    "target": null,
+    "field": null,
+    "shortcut": null,
+    "outcome": {
+      "kind": "refused",
+      "because": {
+        "reason": "noWindow"
+      }
+    }
+  }
+}

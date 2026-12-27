@@ -135,7 +135,7 @@ pub enum Shortcut {
     CtrlShiftV,
 }
 
-/// `src/diagnostics/snapshot.ts` describes the same shape.
+/// What came of an insertion, for the diagnostics window.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Attempt {
@@ -452,8 +452,11 @@ fn strokes(shortcut: Shortcut, held: &[Key]) -> Vec<Stroke> {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
+    use std::collections::HashMap;
+
     use super::*;
+    use crate::wire::{assert_same, assert_variants};
 
     const TEXT: &str = "Olá! Tudo certo?";
     const WINDOW: Window = Window(7);
@@ -633,6 +636,107 @@ mod tests {
         assert_eq!(attempt.shortcut, None);
         assert_eq!(desktop.sent, []);
         assert_eq!(desktop.clipboard, None);
+    }
+
+    /// The entry `inserted` of `wire/attempt.json`.
+    pub fn inserted() -> Attempt {
+        Attempt {
+            target: Some(Target {
+                app: Some("chrome.exe".into()),
+                window_class: "Chrome_WidgetWin_1".into(),
+                elevated: Some(false),
+            }),
+            field: Some(Field {
+                identity: vec![1],
+                control_type: "Edit".into(),
+                class_name: "box".into(),
+                content: editable("Olá! Deu certo?"),
+            }),
+            shortcut: Some(Shortcut::CtrlV),
+            outcome: Outcome::Inserted,
+        }
+    }
+
+    #[test]
+    fn an_attempt_has_the_shape_that_the_window_reads() {
+        let refused = |target, refusal| Attempt {
+            target,
+            field: None,
+            shortcut: None,
+            outcome: Outcome::Refused(refusal),
+        };
+        let unknown_app = Target {
+            app: None,
+            window_class: "Shell".into(),
+            elevated: None,
+        };
+        let sent = |attempt: Attempt| serde_json::to_value(attempt).unwrap();
+        assert_same(
+            include_str!("../../wire/attempt.json"),
+            [
+                ("inserted", sent(inserted())),
+                (
+                    "unknownApp",
+                    sent(refused(Some(unknown_app), Refusal::ElevationUnknown)),
+                ),
+                ("noWindow", sent(refused(None, Refusal::NoWindow))),
+            ],
+        );
+    }
+
+    #[test]
+    fn the_parts_of_an_attempt_have_the_shape_that_the_window_reads() {
+        assert_variants!(include_str!("../../wire/shortcut.json"), Shortcut, {
+            Shortcut::CtrlV => "ctrlV": Shortcut::CtrlV,
+            Shortcut::CtrlShiftV => "ctrlShiftV": Shortcut::CtrlShiftV,
+        });
+        assert_variants!(include_str!("../../wire/field-content.json"), Content, {
+            Content::Password => "password": Content::Password,
+            Content::NotEditable => "notEditable": Content::NotEditable,
+            Content::Editable { .. } => "editable": editable("Olá! Deu certo?"),
+        });
+        assert_variants!(include_str!("../../wire/outcome.json"), Outcome, {
+            Outcome::Inserted => "inserted": Outcome::Inserted,
+            Outcome::Unconfirmed(_) => "unconfirmed": Outcome::Unconfirmed(Doubt::NotSeen),
+            Outcome::Refused(_) => "refused": Outcome::Refused(
+                Refusal::FieldFailed("no element".into())
+            ),
+        });
+        assert_variants!(include_str!("../../wire/doubt.json"), Doubt, {
+            Doubt::Unreadable => "unreadable": Doubt::Unreadable,
+            Doubt::NotSeen => "notSeen": Doubt::NotSeen,
+            Doubt::FocusChanged => "focusChanged": Doubt::FocusChanged,
+            Doubt::NotResponding => "notResponding": Doubt::NotResponding,
+        });
+        assert_variants!(include_str!("../../wire/refusal.json"), Refusal, {
+            Refusal::NoWindow => "noWindow": Refusal::NoWindow,
+            Refusal::Elevated => "elevated": Refusal::Elevated,
+            Refusal::ElevationUnknown => "elevationUnknown": Refusal::ElevationUnknown,
+            Refusal::ShortcutHeld => "shortcutHeld": Refusal::ShortcutHeld,
+            Refusal::NotResponding => "notResponding": Refusal::NotResponding,
+            Refusal::FieldFailed(_) => "fieldFailed": Refusal::FieldFailed("no element".into()),
+            Refusal::NotEditable => "notEditable": Refusal::NotEditable,
+            Refusal::Password => "password": Refusal::Password,
+            Refusal::ClipboardBusy => "clipboardBusy": Refusal::ClipboardBusy,
+            Refusal::ClipboardFailed(_) => "clipboardFailed": Refusal::ClipboardFailed("no memory".into()),
+            Refusal::FocusChanged => "focusChanged": Refusal::FocusChanged,
+            Refusal::InputBlocked => "inputBlocked": Refusal::InputBlocked,
+        });
+    }
+
+    /// The window also sends it back.
+    #[test]
+    fn the_choice_of_shortcut_is_the_same_in_both_directions() {
+        let fixture = include_str!("../../wire/paste-with.json");
+        assert_variants!(fixture, PasteWith, {
+            PasteWith::Automatic => "automatic": PasteWith::Automatic,
+            PasteWith::CtrlV => "ctrlV": PasteWith::CtrlV,
+            PasteWith::CtrlShiftV => "ctrlShiftV": PasteWith::CtrlShiftV,
+        });
+        let received: HashMap<String, PasteWith> = serde_json::from_str(fixture).unwrap();
+        for (entry, paste_with) in received {
+            assert_eq!(serde_json::to_value(paste_with).unwrap(), entry);
+        }
     }
 
     #[test]

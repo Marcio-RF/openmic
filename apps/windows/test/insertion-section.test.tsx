@@ -1,23 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import { InsertionSection } from "../src/diagnostics/insertion/InsertionSection.tsx";
-import type {
-  Attempt,
-  FieldContent,
-  Insertion,
-} from "../src/diagnostics/snapshot.ts";
 import { type Language, LanguageContext } from "../src/language.tsx";
-
-const inserted: Attempt = {
-  target: { app: "chrome.exe", windowClass: "Chrome", elevated: false },
-  field: {
-    controlType: "Edit",
-    className: "",
-    content: { kind: "editable", text: "Olá! Deu certo?" },
-  },
-  shortcut: "ctrlV",
-  outcome: { kind: "inserted" },
-};
+import type { Attempt, FieldContent, Insertion } from "../src/native.ts";
+import { attempts, contents, doubts, insertions, refusals } from "./wire.ts";
 
 function renderHtml(
   insertion: Insertion | null,
@@ -46,7 +32,7 @@ function render(insertion: Insertion | null, language: Language = "en") {
 
 function renderAttempt(attempt: Partial<Attempt>, language?: Language) {
   return render(
-    { status: "done", at: 0, attempt: { ...inserted, ...attempt } },
+    { status: "done", at: 0, attempt: { ...attempts.inserted, ...attempt } },
     language,
   );
 }
@@ -69,7 +55,7 @@ describe("the last insertion on the diagnostics screen", () => {
   test("an unconfirmed insertion does not claim that the text went in", () => {
     const text = renderAttempt({
       ...withContent({ kind: "editable", text: null }),
-      outcome: { kind: "unconfirmed", because: { reason: "unreadable" } },
+      outcome: { kind: "unconfirmed", because: doubts.unreadable },
     });
     expect(text).toContain("Sent, but not confirmed");
     expect(text).toContain("the app does not let the field be read");
@@ -78,9 +64,9 @@ describe("the last insertion on the diagnostics screen", () => {
 
   test("a password field is shown as such, without a text", () => {
     const text = renderAttempt({
-      ...withContent({ kind: "password" }),
+      ...withContent(contents.password),
       shortcut: null,
-      outcome: { kind: "refused", because: { reason: "password" } },
+      outcome: { kind: "refused", because: refusals.password },
     });
     expect(text).toContain("Not inserted: it is a password field");
     expect(text).toContain("Password field Yes");
@@ -93,7 +79,7 @@ describe("the last insertion on the diagnostics screen", () => {
       target: { app: null, windowClass: "Shell", elevated: true },
       field: null,
       shortcut: null,
-      outcome: { kind: "refused", because: { reason: "elevated" } },
+      outcome: { kind: "refused", because: refusals.elevated },
     });
     expect(text).toContain("Elevated window Yes");
     expect(text).toContain("Password field Not checked");
@@ -111,7 +97,7 @@ describe("the last insertion on the diagnostics screen", () => {
       field: null,
       outcome: {
         kind: "refused",
-        because: { reason: "clipboardFailed", message: "no memory" },
+        because: refusals.clipboardFailed,
       },
     });
     expect(text).toContain("no memory");
@@ -119,8 +105,8 @@ describe("the last insertion on the diagnostics screen", () => {
 
   test("an old result is not shown while another attempt runs", () => {
     expect(render(null)).toContain("No attempt yet");
-    expect(render({ status: "waiting" })).toContain("Go to the target app");
-    expect(render({ status: "running" })).toContain("Inserting");
+    expect(render(insertions.waiting)).toContain("Go to the target app");
+    expect(render(insertions.running)).toContain("Inserting");
   });
 
   test("the switch of the insertion by gesture shows whether it is on", () => {

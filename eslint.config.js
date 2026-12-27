@@ -17,6 +17,24 @@ export default defineConfig(
     extends: [reactHooks.configs.flat.recommended],
   },
   {
+    // What crosses to Rust has its names and types in one place.
+    files: ["apps/windows/**/*.{ts,tsx}"],
+    ignores: ["apps/windows/src/native.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        ...[
+          "@tauri-apps/api",
+          "@tauri-apps/api/core",
+          "@tauri-apps/api/event",
+        ].map((name) => ({
+          name,
+          message: "Only src/native.ts talks to Rust.",
+        })),
+      ],
+    },
+  },
+  {
     // The TypeScript `lib` already hides Node and browser globals from the
     // core. `Intl` is part of that lib, but QuickJS does not ship it.
     files: ["packages/core/src/**/*.ts"],

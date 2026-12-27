@@ -1,6 +1,6 @@
 import { useStrings } from "../../language";
+import type { Attempt, Insertion, Outcome, PasteWith } from "../../native";
 import { clockTime } from "../clock-time";
-import type { Attempt, Insertion, Outcome, PasteWith } from "../snapshot";
 import { insertionStrings } from "./strings";
 
 type Texts = (typeof insertionStrings)["en"];

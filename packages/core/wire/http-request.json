@@ -1,0 +1,15 @@
+{
+  "get": {
+    "method": "GET",
+    "url": "https://api.groq.com/openai/v1/models",
+    "timeoutMs": 10000
+  },
+  "getWithHeaders": {
+    "method": "GET",
+    "url": "https://api.groq.com/openai/v1/models",
+    "timeoutMs": 10000,
+    "headers": {
+      "accept": "application/json"
+    }
+  }
+}

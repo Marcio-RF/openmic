@@ -1,0 +1,46 @@
+{
+  "atStart": {
+    "holdThresholdMs": 300,
+    "hook": {
+      "status": "starting"
+    },
+    "slowestCallbackMicros": 0,
+    "dictating": false,
+    "gestures": [],
+    "insertOnGesture": false,
+    "pasteWith": "automatic",
+    "insertion": null
+  },
+  "inUse": {
+    "holdThresholdMs": 300,
+    "hook": {
+      "status": "listening"
+    },
+    "slowestCallbackMicros": 42,
+    "dictating": true,
+    "gestures": [
+      {
+        "id": 2,
+        "at": 1850,
+        "gesture": {
+          "kind": "handsFree",
+          "heldMs": 142,
+          "releasedFirst": "win"
+        }
+      },
+      {
+        "id": 1,
+        "at": 1000,
+        "gesture": {
+          "kind": "started",
+          "pressedLast": "win"
+        }
+      }
+    ],
+    "insertOnGesture": true,
+    "pasteWith": "ctrlShiftV",
+    "insertion": {
+      "status": "waiting"
+    }
+  }
+}

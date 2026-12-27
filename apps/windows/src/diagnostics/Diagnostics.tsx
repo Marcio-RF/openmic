@@ -1,10 +1,16 @@
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
 import { useStrings } from "../language";
+import {
+  clearDiagnostics,
+  diagnostics,
+  insertInFiveSeconds,
+  onDiagnostics,
+  setInsertOnGesture,
+  setPasteWith,
+  type Snapshot,
+} from "../native";
 import { GesturesSection } from "./GesturesSection";
 import { InsertionSection } from "./insertion/InsertionSection";
-import type { DiagnosticsSnapshot } from "./snapshot";
 import { diagnosticsStrings } from "./strings";
 import "./diagnostics.css";
 
@@ -19,18 +25,14 @@ export function Diagnostics() {
           <InsertionSection
             insertion={snapshot.insertion}
             insertOnGesture={snapshot.insertOnGesture}
-            onInsertOnGesture={(on) =>
-              void invoke("set_insert_on_gesture", { on })
-            }
+            onInsertOnGesture={(on) => void setInsertOnGesture(on)}
             pasteWith={snapshot.pasteWith}
-            onPasteWith={(pasteWith) =>
-              void invoke("set_paste_with", { pasteWith })
-            }
-            onInsertLater={() => void invoke("insert_in_five_seconds")}
+            onPasteWith={(pasteWith) => void setPasteWith(pasteWith)}
+            onInsertLater={() => void insertInFiveSeconds()}
           />
           <GesturesSection
             snapshot={snapshot}
-            onClear={() => void invoke("clear_diagnostics")}
+            onClear={() => void clearDiagnostics()}
           />
         </>
       )}
@@ -38,20 +40,16 @@ export function Diagnostics() {
   );
 }
 
-function useSnapshot(): DiagnosticsSnapshot | undefined {
-  const [snapshot, setSnapshot] = useState<DiagnosticsSnapshot>();
+function useSnapshot(): Snapshot | undefined {
+  const [snapshot, setSnapshot] = useState<Snapshot>();
   useEffect(() => {
     let active = true;
-    const update = (next: DiagnosticsSnapshot) => {
+    const update = (next: Snapshot) => {
       if (active) setSnapshot(next);
     };
-    const unlisten = listen<DiagnosticsSnapshot>("diagnostics", (event) => {
-      update(event.payload);
-    });
+    const unlisten = onDiagnostics(update);
     // Only after the listener is in place, so that no change is missed.
-    void unlisten
-      .then(() => invoke<DiagnosticsSnapshot>("diagnostics"))
-      .then(update);
+    void unlisten.then(() => diagnostics()).then(update);
     return () => {
       active = false;
       void unlisten.then((stop) => {
