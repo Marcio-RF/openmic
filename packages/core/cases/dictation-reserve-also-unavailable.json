@@ -6,17 +6,11 @@
   "http": [
     {
       "type": "response",
-      "status": 429,
+      "status": 503,
       "headers": {
-        "retry-after": "120"
+        "content-type": "application/json"
       },
-      "body": {
-        "error": {
-          "message": "Rate limit reached",
-          "type": "invalid_request_error",
-          "code": "rate_limit_exceeded"
-        }
-      }
+      "body": "Service Unavailable"
     },
     {
       "type": "response",

@@ -131,9 +131,17 @@ async function transcribe(
     Transcription,
     Transcription?,
   ];
-  return first.type === "rate-limited" && last.type === "rate-limited"
-    ? soonest(first, last)
-    : last;
+  if (first.type !== "rate-limited") return last;
+  switch (last.type) {
+    case "rate-limited":
+      return soonest(first, last);
+    // The limit tells the user when to try again, and these do not.
+    case "unavailable":
+    case "no-connection":
+      return first;
+    default:
+      return last;
+  }
 }
 
 type RateLimited = Extract<DictationError, { type: "rate-limited" }>;

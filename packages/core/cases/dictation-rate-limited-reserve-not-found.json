@@ -1,0 +1,114 @@
+{
+  "description": "At the limit of the default model, the error is the limit even if Groq no longer has the reserve, which is marked",
+  "documents": {},
+  "clock": "2026-01-02T03:04:05.000Z",
+  "systemLanguage": "pt-BR",
+  "http": [
+    {
+      "type": "response",
+      "status": 429,
+      "headers": {
+        "retry-after": "120"
+      },
+      "body": {
+        "error": {
+          "message": "Rate limit reached",
+          "type": "invalid_request_error",
+          "code": "rate_limit_exceeded"
+        }
+      }
+    },
+    {
+      "type": "response",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": {
+          "message": "The model `whisper-large-v3` does not exist or you do not have access to it.",
+          "type": "invalid_request_error",
+          "code": "model_not_found"
+        }
+      }
+    }
+  ],
+  "call": {
+    "operation": "processDictation",
+    "input": {
+      "audioRef": "recording-7",
+      "durationMs": 4200
+    }
+  },
+  "expect": {
+    "result": {
+      "value": {
+        "type": "rate-limited",
+        "retryAfterSeconds": 120
+      }
+    },
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/audio/transcriptions",
+        "timeoutMs": 15000,
+        "body": {
+          "type": "multipart",
+          "parts": [
+            {
+              "name": "model",
+              "value": "whisper-large-v3-turbo"
+            },
+            {
+              "name": "temperature",
+              "value": "0"
+            },
+            {
+              "name": "language",
+              "value": "pt"
+            },
+            {
+              "name": "file",
+              "fileRef": "recording-7"
+            }
+          ]
+        }
+      },
+      {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/audio/transcriptions",
+        "timeoutMs": 15000,
+        "body": {
+          "type": "multipart",
+          "parts": [
+            {
+              "name": "model",
+              "value": "whisper-large-v3"
+            },
+            {
+              "name": "temperature",
+              "value": "0"
+            },
+            {
+              "name": "language",
+              "value": "pt"
+            },
+            {
+              "name": "file",
+              "fileRef": "recording-7"
+            }
+          ]
+        }
+      }
+    ],
+    "documents": {
+      "model-status": {
+        "version": 1,
+        "data": {
+          "offline": ["whisper-large-v3"],
+          "cleanupLimit": null
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,105 @@
+{
+  "description": "At the limit of the default model, a key that Groq refuses on the reserve is the error, because waiting would not help",
+  "documents": {},
+  "clock": "2026-01-02T03:04:05.000Z",
+  "systemLanguage": "pt-BR",
+  "http": [
+    {
+      "type": "response",
+      "status": 429,
+      "headers": {
+        "retry-after": "120"
+      },
+      "body": {
+        "error": {
+          "message": "Rate limit reached",
+          "type": "invalid_request_error",
+          "code": "rate_limit_exceeded"
+        }
+      }
+    },
+    {
+      "type": "response",
+      "status": 401,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": {
+          "message": "Invalid API Key",
+          "type": "invalid_request_error",
+          "code": "invalid_api_key"
+        }
+      }
+    }
+  ],
+  "call": {
+    "operation": "processDictation",
+    "input": {
+      "audioRef": "recording-7",
+      "durationMs": 4200
+    }
+  },
+  "expect": {
+    "result": {
+      "value": {
+        "type": "key-refused"
+      }
+    },
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/audio/transcriptions",
+        "timeoutMs": 15000,
+        "body": {
+          "type": "multipart",
+          "parts": [
+            {
+              "name": "model",
+              "value": "whisper-large-v3-turbo"
+            },
+            {
+              "name": "temperature",
+              "value": "0"
+            },
+            {
+              "name": "language",
+              "value": "pt"
+            },
+            {
+              "name": "file",
+              "fileRef": "recording-7"
+            }
+          ]
+        }
+      },
+      {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/audio/transcriptions",
+        "timeoutMs": 15000,
+        "body": {
+          "type": "multipart",
+          "parts": [
+            {
+              "name": "model",
+              "value": "whisper-large-v3"
+            },
+            {
+              "name": "temperature",
+              "value": "0"
+            },
+            {
+              "name": "language",
+              "value": "pt"
+            },
+            {
+              "name": "file",
+              "fileRef": "recording-7"
+            }
+          ]
+        }
+      }
+    ],
+    "documents": {}
+  }
+}
