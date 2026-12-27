@@ -1,6 +1,8 @@
+import type { DictationResult } from "@openmic/core";
 import type {
   Attempt,
   CancelledBy,
+  DictationAnswer,
   DictationEvent,
   Doubt,
   FieldContent,
@@ -18,6 +20,7 @@ import type {
 } from "../src/native.ts";
 import attempt from "../wire/attempt.json";
 import cancelledBy from "../wire/cancelled-by.json";
+import dictationAnswer from "../wire/dictation-answer.json";
 import dictationEvent from "../wire/dictation-event.json";
 import doubt from "../wire/doubt.json";
 import fieldContent from "../wire/field-content.json";
@@ -71,6 +74,12 @@ export const dictationEvents = variants<
   DictationEvent["kind"],
   DictationEvent
 >()(dictationEvent);
+
+/** The results of the core are in its own `wire/`. */
+export const answersWithoutResult = variants<
+  Exclude<DictationAnswer["type"], DictationResult["type"]>,
+  DictationAnswer
+>()(dictationAnswer);
 
 export const keyErrors = variants<KeyError>()(keyError);
 

@@ -1,6 +1,7 @@
 //! The HTTP port of the core. It is the only place that sends the Groq key, and
-//! only in requests to the fixed address of Groq. Besides this, `groq_key.rs`
-//! reads the key to show its last 4 characters and to confirm a save.
+//! only in requests to the fixed address of Groq. Besides this, only
+//! `groq_key.rs` reads the key: to show its last 4 characters, to confirm a save
+//! and to tell whether there is one.
 
 use std::{
     collections::{BTreeMap, HashMap},

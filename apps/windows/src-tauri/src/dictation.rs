@@ -21,7 +21,7 @@ use crate::{
     microphone::DefaultMicrophone,
     recorder::{self, Audios, Recorder},
     screens::{self, SETTINGS},
-    session::{Answer, DictatedText, Effect, Id, Session},
+    session::{Answer, DictatedText, Effect, Failure, Id, Session},
 };
 
 /// Carries a `ToCore`. `onDictation` in `src/native.ts` listens to it.
@@ -76,7 +76,7 @@ pub fn is_recording(app: &AppHandle) -> bool {
 /// It does not take long: the next gesture waits for it.
 pub fn on_gesture(app: &AppHandle, gesture: Gesture) {
     let window = desktop::foreground();
-    let has_key = || matches!(app.state::<Arc<Vault>>().read(), Ok(Some(_)));
+    let has_key = || app.state::<Arc<Vault>>().has_key().unwrap_or(false);
     advance(app, |session| session.on_gesture(gesture, window, has_key));
 }
 
@@ -119,19 +119,21 @@ fn carry_out(app: &AppHandle, dictation: &State<'_, Dictation>, effect: Effect) 
     match effect {
         Effect::OpenKeySettings => {
             screens::show(app, SETTINGS);
-            tell_settings(app, KEY_NEEDED, ());
+            tell_main_webview(app, KEY_NEEDED, ());
         }
         Effect::StartRecording(id) => dictation.recorder.start(id),
         Effect::StopRecording(id) => dictation.recorder.stop(id),
         Effect::DiscardRecording(id) => dictation.recorder.discard(id),
-        Effect::TellCoreStarted(id) => tell_settings(app, TO_CORE, ToCore::Started { id }),
+        Effect::TellCoreStarted(id) => tell_main_webview(app, TO_CORE, ToCore::Started { id }),
         Effect::AskCore { id, duration } => {
             let recording = recording_ref(id, duration);
-            tell_settings(app, TO_CORE, ToCore::Stopped { id, recording });
+            tell_main_webview(app, TO_CORE, ToCore::Stopped { id, recording });
             let app = app.clone();
             thread::spawn(move || {
                 thread::sleep(ANSWER_LIMIT);
-                advance(&app, |session| session.on_answer(id, Answer::Silence));
+                advance(&app, |session| {
+                    session.on_answer(id, Failure::Silence.into())
+                });
             });
         }
         Effect::DeleteAudio(id) => app.state::<Arc<Audios>>().delete(id),
@@ -158,7 +160,8 @@ fn recording_ref(id: Id, duration: Duration) -> RecordingRef {
     }
 }
 
-fn tell_settings(app: &AppHandle, event: &str, payload: impl Serialize + Clone) {
+/// The settings window is the main webview, where the core runs.
+fn tell_main_webview(app: &AppHandle, event: &str, payload: impl Serialize + Clone) {
     if let Err(error) = app.emit_to(SETTINGS, event, payload) {
         eprintln!("Could not reach the main webview: {error}");
     }

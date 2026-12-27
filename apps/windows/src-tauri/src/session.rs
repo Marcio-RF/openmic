@@ -38,8 +38,8 @@ pub enum Effect {
     },
     /// The text goes in, but the user has to know this about it.
     Warn(Warning),
-    /// The Ditado ended without a text, for this reason.
-    Report(Answer),
+    /// The Ditado ended without a text, for this reason. It goes to the log.
+    Report(Failure),
 }
 
 /// What the user said. Not even `Debug` shows it, so that no log has it.
@@ -61,8 +61,7 @@ pub enum Warning {
     CleanupUnavailable,
 }
 
-/// `DictationResult` in `packages/core/src/dictation.ts`, and what happens when
-/// there is none.
+/// `DictationAnswer` in `src/native.ts`.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(
     tag = "type",
@@ -74,6 +73,19 @@ pub enum Answer {
         text: DictatedText,
         warnings: Vec<Warning>,
     },
+    #[serde(untagged)]
+    Failure(Failure),
+}
+
+/// Why there is no text: `DictationError` in `packages/core/src/dictation.ts`,
+/// and what happens when the core gives no result. It never has what was said.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "kebab-case",
+    rename_all_fields = "camelCase"
+)]
+pub enum Failure {
     NoConnection,
     RateLimited {
         retry_after_seconds: Option<u64>,
@@ -88,6 +100,12 @@ pub enum Answer {
     /// The webview did not answer. It never says so itself.
     #[serde(skip)]
     Silence,
+}
+
+impl From<Failure> for Answer {
+    fn from(failure: Failure) -> Self {
+        Self::Failure(failure)
+    }
 }
 
 #[derive(Default)]
@@ -180,7 +198,7 @@ impl Session {
                 effects.extend(warnings.into_iter().map(Effect::Warn));
                 effects.push(Effect::Insert { id, window, text });
             }
-            failure => effects.push(Effect::Report(failure)),
+            Answer::Failure(failure) => effects.push(Effect::Report(failure)),
         }
         effects
     }
@@ -358,16 +376,16 @@ mod tests {
     #[test]
     fn a_failure_is_reported_and_leaves_room_for_another_ditado() {
         for failure in [
-            Answer::NoConnection,
-            Answer::RateLimited {
+            Failure::NoConnection,
+            Failure::RateLimited {
                 retry_after_seconds: Some(120),
             },
-            Answer::KeyRefused,
-            Answer::Silence,
+            Failure::KeyRefused,
+            Failure::Silence,
         ] {
             let mut session = processing();
             assert_eq!(
-                session.on_answer(1, failure.clone()),
+                session.on_answer(1, failure.into()),
                 [Effect::DeleteAudio(1), Effect::Report(failure)]
             );
             assert_eq!(session.gesture(STARTED), [Effect::StartRecording(2)]);
@@ -419,7 +437,7 @@ mod tests {
     #[test]
     fn what_comes_late_does_not_reach_the_next_ditado() {
         let mut session = processing();
-        session.on_answer(1, Answer::Silence);
+        session.on_answer(1, Failure::Silence.into());
         session.gesture(STARTED);
 
         assert_eq!(session.on_answer(1, text("Tarde.")), []);
@@ -430,18 +448,24 @@ mod tests {
     }
 
     #[test]
-    fn the_results_of_the_core_are_understood() {
+    fn the_answers_of_the_webview_are_understood() {
         let results = include_str!("../../../../packages/core/wire/dictation-result.json");
-        let results: BTreeMap<String, Answer> = serde_json::from_str(results).unwrap();
+        let mut results: BTreeMap<String, Answer> = serde_json::from_str(results).unwrap();
+        let without_result = include_str!("../../wire/dictation-answer.json");
+        let without_result: BTreeMap<String, Answer> =
+            serde_json::from_str(without_result).unwrap();
+        results.extend(without_result);
         let expected = [
-            ("key-missing", Answer::KeyMissing),
-            ("key-refused", Answer::KeyRefused),
-            ("no-connection", Answer::NoConnection),
+            ("failed", Failure::Failed.into()),
+            ("key-missing", Failure::KeyMissing.into()),
+            ("key-refused", Failure::KeyRefused.into()),
+            ("no-connection", Failure::NoConnection.into()),
             (
                 "rate-limited",
-                Answer::RateLimited {
+                Failure::RateLimited {
                     retry_after_seconds: Some(120),
-                },
+                }
+                .into(),
             ),
             (
                 "text",
@@ -450,7 +474,7 @@ mod tests {
                     warnings: vec![Warning::InsertedWithoutCleanup],
                 },
             ),
-            ("unavailable", Answer::Unavailable { status: 503 }),
+            ("unavailable", Failure::Unavailable { status: 503 }.into()),
         ];
         assert_eq!(
             results,

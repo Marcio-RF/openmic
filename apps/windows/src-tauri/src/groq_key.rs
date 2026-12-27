@@ -101,6 +101,11 @@ impl Vault {
         }
     }
 
+    /// Whether there is a key, for who has no use for the key itself.
+    pub fn has_key(&self) -> Result<bool, KeyError> {
+        Ok(self.read()?.is_some())
+    }
+
     fn save(&self, key: &GroqKey) -> Result<(), KeyError> {
         write_until_read(
             || self.0.set_password(&key.0).map_err(vault_error),
@@ -230,6 +235,7 @@ pub mod tests {
     fn a_saved_key_stays_in_the_vault_and_shows_its_last_4_characters() {
         let vault = TestVault::new("saved");
         assert_eq!(saved(&vault.0), Ok(None));
+        assert_eq!(vault.0.has_key(), Ok(false));
 
         let shown = save(&vault.0, &format!("  {FAKE_KEY}\n")).unwrap();
         assert_same(
@@ -238,6 +244,7 @@ pub mod tests {
         );
         assert_eq!(saved(&vault.0), Ok(Some(shown)));
         assert_eq!(vault.0.read(), Ok(GroqKey::parse(FAKE_KEY)));
+        assert_eq!(vault.0.has_key(), Ok(true));
     }
 
     #[test]

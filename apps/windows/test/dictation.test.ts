@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import dictationResults from "../../../packages/core/wire/dictation-result.json";
 import { answerDictations } from "../src/dictation.ts";
 import type { DictationAnswer, DictationEvent } from "../src/native.ts";
-import { dictationEvents } from "./wire.ts";
+import { answersWithoutResult, dictationEvents } from "./wire.ts";
 
 /** Sends the event to the webview, and gives what goes back to Rust. */
 async function answersTo(
@@ -52,5 +52,5 @@ test("a core that fails is still an answer, without what it says", async () => {
   const answers = await answersTo(dictationEvents.stopped, () =>
     Promise.reject(new Error("bad text: what the user said")),
   );
-  expect(answers).toEqual([[7, { type: "failed" }]]);
+  expect(answers).toEqual([[7, answersWithoutResult.failed]]);
 });
