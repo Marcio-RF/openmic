@@ -30,6 +30,7 @@ No texto abaixo, `#NNN` é o número da spec.
 - Com mais de um PR, um só aberto de cada vez: o passo seguinte começa depois do merge do anterior, a partir do origin/main atualizado.
 - Use /implement quando sobrar um só ticket pronto ou um ticket precisar de execução isolada.
 - Tickets que mexem nos mesmos arquivos rodam um depois do outro. Se o paralelo valer a pena mesmo assim, diga no prompt como conciliar, com os arquivos em causa pelo nome.
+- Para cada ticket, confira se cada porta que ele usa tem adaptador em cada plataforma. Se faltar, diga qual ticket o cria.
 - Ponha cedo as tarefas do Marcio que demoram ou desbloqueiam outras, e diga o que ele pode fazer enquanto os agentes trabalham.
 - O que só se verifica num aparelho (atalho, microfone, Acessibilidade, inserção em outros apps, instalação) é um passo do Marcio, com o que testar e o resultado esperado. Diga se é antes do push ou depois do merge.
 - Se ele tiver de aprovar telas, textos ou prompts da Limpeza, mostre-os antes do push, com os arquivos ou o comando para conferir localmente. Só o que não se vê sem o PR fica para a revisão do PR.
@@ -60,6 +61,12 @@ Escreva os prompts falando como o Marcio, na primeira pessoa ("a minha decisão"
 - Branch de integração a partir do origin/main atualizado.
 - A ordem exata, com o que roda em paralelo, cada ticket no seu worktree e branch.
 - Implementadores em Opus, no máximo 3 em paralelo. O prompt diz o que um worktree novo precisa antes de começar (dependências a instalar, arquivos locais a copiar).
+- O prompt de cada implementador diz:
+  - A linha de coautoria é a do lembrete de atribuição da própria sessão.
+  - O primeiro build Rust começa em segundo plano logo após `pnpm install`. Depois, `check:rust` é o único comando Rust, exceto para ver um teste falhar.
+  - O app só abre pelo `dev-check`.
+  - Escrever arquivos numa chamada e rodar as verificações lentas em outra. Commit encadeado: `<verificações> && git commit`.
+  - Os itens das retros anteriores que tocam o ticket.
 
 ### CONTEXTO
 
@@ -71,6 +78,7 @@ Escreva os prompts falando como o Marcio, na primeira pessoa ("a minha decisão"
 
 - Os arquivos em que os tickets paralelos se cruzam e como conciliar.
 - Nunca resolver um conflito escolhendo um lado inteiro.
+- Merge com `git merge -m`, já com a atribuição. Depois, turbo com `--continue` e os testes, mesmo sem conflito no git.
 - Uma conferência concreta, depois de integrar, de que nada dos dois branches se perdeu.
 - Só apagar um worktree com os commits já no branch de integração e, se for de um ticket, com a retro feita.
 
@@ -79,6 +87,7 @@ Escreva os prompts falando como o Marcio, na primeira pessoa ("a minha decisão"
 - Nenhum push nem PR até o fim, nem draft, mesmo que a skill o sugira, subagentes incluídos. Commits e merges entre branches são só locais.
 - Com o PR aberto, nenhum push sem o Marcio pedir. Juntar as correções e fazer um só push quando ele disser que não há mais nada a mudar.
 - Durante o trabalho, só os testes dos pacotes tocados. A suíte completa (`pnpm check`, ou o comando que o repositório tiver) roda uma vez, no fim, depois das correções do code review, da retro e de atualizar com o origin/main.
+- O relatório de cada implementador diz, para cada teste, se a asserção foi vista falhando. Para as outras, quebrar a regra uma vez e dizer o que falhou. Lotes servem para casos em tabela.
 - Se um ticket mexe em `models.v1.json` ou nos prompts da Limpeza: rodar também o comando da Limpeza, com a chave Groq do Marcio, e colar o resumo no PR. Se o comando ainda não existir, dizer isso no PR.
 - Se o CI existir e falhar: ler os logs de todos os jobs que falharam, corrigir tudo localmente e fazer um só push. Se a falha não tiver relação com o código, reexecutar só os jobs que falharam, uma vez.
 

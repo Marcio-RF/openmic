@@ -60,9 +60,11 @@ insertion, without the text. When a dictation gives no text, or a text that
 could not be cleaned, the terminal of `pnpm dev` says so.
 
 `pnpm --filter @openmic/windows dev-check [absolute folder]` starts the dev app,
-prints the text of each window and stops the app. With a folder, it saves there
-the text and a screenshot of each window: compare two runs with
-`git diff --no-index`.
+prints the text of each window, checks that each one can call only its own
+commands, with calls that change nothing, and stops the app. With a folder, it
+saves there the text and a screenshot of each window: compare two runs with
+`git diff --no-index`. A new command that changes nothing can join `CALLS` in
+`apps/windows/scripts/dev-check.ts`.
 
 The Groq key goes to Windows Credential Manager. The dev variant has its own
 entry there, `groq-api-key.io.github.marciorf.openmic.dev`.
@@ -143,10 +145,12 @@ for a person to judge. Run it before any change to a model or a prompt of
 its code but never runs it.
 
 Set `GROQ_API_KEY` in your environment and keep the audios outside the
-repository, with the names in `tools/limpeza-check/cases/audio.json`. The cases
-without an audio are skipped with a warning:
+repository, with the names in `tools/limpeza-check/cases/audio.json`. `--list`
+shows which audio each case found, without calling Groq. The cases without an
+audio are skipped with a warning:
 
 ```sh
+node tools/limpeza-check/src/main.ts D:/my-audios --list
 node tools/limpeza-check/src/main.ts D:/my-audios
 node tools/limpeza-check/src/main.ts D:/my-audios --models D:/new-models.json
 node tools/limpeza-check/src/main.ts --case texto-autocorrecao-horario

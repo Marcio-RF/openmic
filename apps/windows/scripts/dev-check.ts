@@ -1,4 +1,5 @@
-// Starts the dev app, prints the text of each window, and stops what it started:
+// Starts the dev app, prints the text of each window, checks which commands each
+// window can call, and stops what it started:
 //   pnpm --filter @openmic/windows dev-check [absolute folder]
 //
 // With a folder, it also saves there the text and a screenshot of each window.
@@ -12,6 +13,26 @@ import { isAbsolute, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const WINDOWS = ["diagnostics", "settings"];
+/** Calls that change nothing. The other windows must be refused. */
+const CALLS = [
+  {
+    command: "interface_language",
+    windows: ["diagnostics", "settings"],
+    isExpected: (answer: unknown) => answer === "pt-BR" || answer === "en",
+  },
+  {
+    command: "read_document",
+    args: { name: "never-written-by-dev-check" },
+    windows: ["settings"],
+    isExpected: (answer: unknown) => answer === null,
+  },
+  {
+    command: "diagnostics",
+    windows: ["diagnostics"],
+    isExpected: (answer: unknown) =>
+      Array.isArray((answer as { gestures?: unknown } | null)?.gestures),
+  },
+];
 const DEBUGGING_PORT = 9333;
 const LIMIT_MS = 15 * 60_000;
 // As in `src/settings/groq-key/strings.ts`.
@@ -54,6 +75,39 @@ async function ask(url: string, method: string, params: object) {
   });
 }
 
+/** The value of an expression in the page. Waits for a promise. */
+async function evaluate(url: string, expression: string): Promise<unknown> {
+  const answer = await ask(url, "Runtime.evaluate", {
+    expression,
+    returnByValue: true,
+    awaitPromise: true,
+  });
+  return (answer as { result: { value?: unknown } }).result.value;
+}
+
+async function checkCalls(label: string, url: string) {
+  for (const { command, args = {}, windows, isExpected } of CALLS) {
+    const { answer, error } = (await evaluate(
+      url,
+      `window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)}, ${JSON.stringify(args)})
+        .then((answer) => ({ answer }), (error) => ({ error: String(error) }))`,
+    )) as { answer?: unknown; error?: string };
+    const isAllowed = windows.includes(label);
+    const isRight = isAllowed
+      ? error === undefined && isExpected(answer)
+      : error?.includes("not allowed");
+    if (!isRight) {
+      // Without the answer, which could be of the user.
+      throw new Error(
+        `${command} in ${label} should be ${isAllowed ? "answered" : "refused"}: ${error ?? "unexpected answer"}`,
+      );
+    }
+    console.log(
+      `[dev-check] ${command} in ${label}: ${isAllowed ? "answered" : "refused"}, as expected`,
+    );
+  }
+}
+
 async function readWindows() {
   const list = `http://127.0.0.1:${String(DEBUGGING_PORT)}/json/list`;
   const targets = (await (await fetch(list)).json()) as {
@@ -65,11 +119,10 @@ async function readWindows() {
     text: document.querySelector("main")?.innerText,
   })`;
   const pages = targets.map(async ({ webSocketDebuggerUrl: url }) => {
-    const params = { expression, returnByValue: true };
-    const answer = await ask(url, "Runtime.evaluate", params);
-    const { value } = (
-      answer as { result: { value: { label?: string; text?: string } } }
-    ).result;
+    const value = (await evaluate(url, expression)) as {
+      label?: string;
+      text?: string;
+    };
     return { ...value, text: value.text?.replace(SAVED_KEY, "$1 ****."), url };
   });
   return (await Promise.all(pages)).filter(({ text }) => text);
@@ -89,6 +142,7 @@ async function check() {
     ) {
       for (const { label = "", text = "", url } of pages) {
         console.log(`\n=== ${label} ===\n${text}`);
+        await checkCalls(label, url);
         if (!folder) continue;
         const image = await ask(url, "Page.captureScreenshot", {
           format: "png",

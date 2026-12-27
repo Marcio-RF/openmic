@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { findAudio, readAudio } from "../src/audios.ts";
+import { findAudio, listAudios, readAudio } from "../src/audios.ts";
 
 let folder: string;
 beforeEach(async () => {
@@ -96,4 +96,31 @@ test("the name that Groq gets has the extension of what the file is", async () =
     ),
   );
   expect(names).toEqual(["curto.ogg", "longo.wav"]);
+});
+
+test("the list has the audio of each case, how long it is and what has no case", async () => {
+  await writeFile(join(folder, "curto.wav"), wav(2));
+  await writeFile(join(folder, "estranho.wav"), "not an audio");
+  // Two extensions: its name is not that of the case.
+  await writeFile(join(folder, "dicionario.m4a.ogg"), opus());
+
+  const list = await listAudios(
+    folder,
+    ["curto", "estranho", "dicionario"],
+    ["curto", "estranho", "dicionario", "ingles"],
+  );
+
+  expect(list).toEqual([
+    "curto: curto.wav, 2.0 s",
+    "estranho: estranho.wav, of unknown length",
+    "dicionario: no audio",
+    "warning: dicionario.m4a.ogg matches no case",
+  ]);
+});
+
+test("the audio of a case that was not chosen is not a file without a case", async () => {
+  await writeFile(join(folder, "curto.wav"), wav(2));
+  expect(await listAudios(folder, ["longo"], ["curto", "longo"])).toEqual([
+    "longo: no audio",
+  ]);
 });

@@ -1,4 +1,5 @@
-//! Changes the sample rate of a sound, as it arrives.
+//! Changes the sample rate of a sound, as it arrives. It is needed because cpal
+//! does not convert the sample rate of WASAPI input.
 
 use std::f64::consts::PI;
 

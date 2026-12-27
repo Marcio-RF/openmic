@@ -1,5 +1,5 @@
 import { readdir, readFile } from "node:fs/promises";
-import { extname, join, parse } from "node:path";
+import { basename, extname, join, parse } from "node:path";
 import { parseFile } from "music-metadata";
 import type { AudioFile } from "./groq.ts";
 import { isOgg, oggOpusDurationMs } from "./ogg.ts";
@@ -25,6 +25,38 @@ export async function findAudio(
 
   const ref = join(folder, file);
   return { ref, durationMs: await durationOf(ref) };
+}
+
+/**
+ * A line for each of the chosen cases, with its audio, and one for each file of
+ * the folder that is the audio of no case at all.
+ */
+export async function listAudios(
+  folder: string,
+  chosen: readonly string[],
+  all: readonly string[],
+): Promise<string[]> {
+  const lines: string[] = [];
+  const unmatched = new Set(await readdir(folder));
+  for (const id of all) {
+    const audio = await findAudio(folder, id);
+    if (audio !== null) unmatched.delete(basename(audio.ref));
+    if (chosen.includes(id)) lines.push(`${id}: ${describe(audio)}`);
+  }
+  return [
+    ...lines,
+    ...[...unmatched].map((file) => `warning: ${file} matches no case`),
+  ];
+}
+
+function describe(audio: Audio | null): string {
+  if (audio === null) return "no audio";
+  const { ref, durationMs } = audio;
+  const length =
+    durationMs === null
+      ? "of unknown length"
+      : `${(durationMs / 1000).toFixed(1)} s`;
+  return `${basename(ref)}, ${length}`;
 }
 
 /** Null when the file does not say: Groq may still take it. */

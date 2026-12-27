@@ -45,6 +45,12 @@ const PARAMETER_TYPES: Record<keyof ModelParameters, string> = {
   include_reasoning: "boolean",
 };
 
+type ParameterName = keyof ModelParameters;
+
+/** The other parameters mean nothing to a transcription model. */
+const OF_TRANSCRIPTION: ParameterName[] = ["temperature"];
+const OF_CLEANUP = Object.keys(PARAMETER_TYPES) as ParameterName[];
+
 /** The message says where in the file the problem is. */
 export class InvalidModelsError extends Error {
   override readonly name = "InvalidModelsError";
@@ -71,11 +77,16 @@ function choices<Choice>(
   };
 }
 
+/** Of the transcription. */
 function modelChoice(value: unknown, path: string): ModelChoice {
   const fields = fieldsOf(value, path, ["model", "parameters"]);
   return {
     model: text(fields.model, `${path}.model`),
-    parameters: parameters(fields.parameters, `${path}.parameters`),
+    parameters: parameters(
+      fields.parameters,
+      `${path}.parameters`,
+      OF_TRANSCRIPTION,
+    ),
   };
 }
 
@@ -87,18 +98,23 @@ function promptedModelChoice(
   return {
     model: text(fields.model, `${path}.model`),
     prompt: text(fields.prompt, `${path}.prompt`),
-    parameters: parameters(fields.parameters, `${path}.parameters`),
+    parameters: parameters(fields.parameters, `${path}.parameters`, OF_CLEANUP),
   };
 }
 
-function parameters(value: unknown, path: string): ModelParameters {
+function parameters(
+  value: unknown,
+  path: string,
+  allowed: ParameterName[],
+): ModelParameters {
   const fields = objectAt(value, path);
   for (const [name, parameter] of Object.entries(fields)) {
     const at = `${path}.${name}`;
-    if (!Object.hasOwn(PARAMETER_TYPES, name)) {
+    const known = allowed.find((each) => each === name);
+    if (known === undefined) {
       throw new InvalidModelsError(`${at} is not an allowed parameter`);
     }
-    const type = PARAMETER_TYPES[name as keyof ModelParameters];
+    const type = PARAMETER_TYPES[known];
     if (typeof parameter !== type) {
       throw new InvalidModelsError(`${at} is not a ${type}`);
     }

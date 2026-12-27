@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { redact } from "@openmic/groq-risk/redact";
 import { refuseSameRepository } from "@openmic/groq-risk/repository";
 import { parseCommandLine, usage, type CommandLine } from "./args.ts";
-import { findAudio, readAudio } from "./audios.ts";
+import { findAudio, listAudios, readAudio } from "./audios.ts";
 import { loadCases, type Case } from "./cases.ts";
 import { formatSummary } from "./summary.ts";
 
@@ -42,7 +42,14 @@ async function main(): Promise<void> {
   } else {
     await refuseSameRepository(audios, import.meta.dirname);
   }
-  const cases = chosenCases(await loadCases(), commandLine.cases);
+  const all = await loadCases();
+  const cases = chosenCases(all, commandLine.cases);
+  if (commandLine.list) {
+    if (audios === null) throw new Error("Give the folder of audios to list");
+    const lines = await listAudios(audios, audioIds(cases), audioIds(all));
+    lines.forEach(log);
+    return;
+  }
   const modelsFile = commandLine.models ?? join(repository, "models.v1.json");
   const json: unknown = JSON.parse(await readFile(modelsFile, "utf8"));
 
@@ -62,6 +69,12 @@ async function main(): Promise<void> {
     readAudio,
   });
   console.log(formatSummary(report, basename(modelsFile)));
+}
+
+function audioIds(cases: Case[]): string[] {
+  return cases
+    .filter(({ source }) => source.type === "audio")
+    .map(({ id }) => id);
 }
 
 function chosenCases(all: Case[], ids: string[]): Case[] {

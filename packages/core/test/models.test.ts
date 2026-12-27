@@ -60,6 +60,11 @@ test("a file with other models, prompts and allowed parameters is valid", () => 
 
 test.each([
   ["a parameter out of the list", "cleanup.default.parameters.top_p", 1],
+  [
+    "a parameter of the Limpeza in the transcription",
+    "transcription.default.parameters.reasoning_effort",
+    "low",
+  ],
   ["a temperature as text", "cleanup.default.parameters.temperature", "0"],
   ["a number as effort", "cleanup.reserve.parameters.reasoning_effort", 1],
   ["a number as format", "cleanup.default.parameters.reasoning_format", 1],

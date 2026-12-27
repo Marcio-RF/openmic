@@ -6,16 +6,31 @@ test("without arguments runs every case with the models of the repository", () =
     audios: null,
     models: null,
     cases: [],
+    list: false,
   });
 });
 
 test("takes the folder, another models file and the cases to run", () => {
   expect(
     parseCommandLine(
-      ["D:/audios", "--models", "new.json", "--case", "a", "--case", "b"],
+      [
+        "D:/audios",
+        "--models",
+        "new.json",
+        "--case",
+        "a",
+        "--case",
+        "b",
+        "--list",
+      ],
       { LIMPEZA_CHECK_AUDIOS: "D:/others" },
     ),
-  ).toEqual({ audios: "D:/audios", models: "new.json", cases: ["a", "b"] });
+  ).toEqual({
+    audios: "D:/audios",
+    models: "new.json",
+    cases: ["a", "b"],
+    list: true,
+  });
 });
 
 test("takes the folder from the environment when there is no argument", () => {

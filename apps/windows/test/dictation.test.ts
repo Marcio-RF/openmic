@@ -1,7 +1,7 @@
 import type { DictationResult, Recording } from "@openmic/core";
 import { expect, test } from "vitest";
 import dictationResults from "../../../packages/core/wire/dictation-result.json";
-import { answerDictations } from "../src/dictation.ts";
+import { answerDictations, startMainWebview } from "../src/dictation.ts";
 import type { DictationAnswer, DictationEvent } from "../src/native.ts";
 import { answersWithoutResult, dictationEvents } from "./wire.ts";
 
@@ -53,4 +53,23 @@ test("a core that fails is still an answer, without what it says", async () => {
     Promise.reject(new Error("bad text: what the user said")),
   );
   expect(answers).toEqual([[7, answersWithoutResult.failed]]);
+});
+
+test("the main webview asks for the models once it can answer, and does not wait for them", async () => {
+  const steps: string[] = [];
+  await startMainWebview({
+    core: {
+      processDictation: () => Promise.reject(new Error("not expected")),
+      refreshModels: () => {
+        steps.push("models");
+        return new Promise(() => undefined);
+      },
+    },
+    onDictation: () => {
+      steps.push("listening");
+      return Promise.resolve(() => undefined);
+    },
+    finishDictation: () => Promise.resolve(),
+  });
+  expect(steps).toEqual(["listening", "models"]);
 });
