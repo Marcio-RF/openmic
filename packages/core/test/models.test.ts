@@ -27,10 +27,26 @@ function fileWith(path: string, value?: unknown): unknown {
   return file;
 }
 
-test("the file of the repository is valid, and the app has the same one", () => {
-  expect(parseModels(JSON.parse(repositoryFile))).toStrictEqual(
-    EMBEDDED_MODELS,
+// The apps drop the fields that they do not know, but the file must have none.
+test("the file of the repository is valid and has only what the app knows", () => {
+  const file: unknown = JSON.parse(repositoryFile);
+  expect(parseModels(file)).toStrictEqual(file);
+});
+
+test("the app comes with the file of the repository", () => {
+  const embedded = readFileSync(
+    new URL("../src/models.v1.json", import.meta.url),
+    "utf8",
   );
+  expect(JSON.parse(embedded)).toStrictEqual(JSON.parse(repositoryFile));
+});
+
+test.each([
+  ["a prompt for the transcription", "transcription.default.prompt", "Oi"],
+  ["an address field", "cleanup.default.url", "api.example.com"],
+  ["a field out of the format", "baseUrl", "api.example.com"],
+])("%s is dropped", (_, path, value) => {
+  expect(parseModels(fileWith(path, value))).toStrictEqual(EMBEDDED_MODELS);
 });
 
 test("a file with other models, prompts and allowed parameters is valid", () => {
@@ -54,9 +70,6 @@ test.each([
   ["no reserve", "transcription.reserve", undefined],
   ["no Limpeza", "cleanup", undefined],
   ["a Limpeza without a prompt", "cleanup.reserve.prompt", undefined],
-  ["a prompt for the transcription", "transcription.default.prompt", "Oi"],
-  ["an address field", "cleanup.default.url", "api.example.com"],
-  ["a field out of the format", "baseUrl", "api.example.com"],
   ["an address as model", "cleanup.default.model", "https://example.com/m"],
   ["an address in a prompt", "cleanup.default.prompt", "Vá a http://a.test"],
   [

@@ -1,10 +1,11 @@
+import { fixedModels, repositoryModels } from "./current-models";
 import {
   processDictation,
   type DictationResult,
   type Recording,
 } from "./dictation";
 import { validateKey, type KeyState } from "./key";
-import { EMBEDDED_MODELS, type ModelsFile } from "./models";
+import type { ModelsFile } from "./models";
 import type { Ports } from "./ports";
 
 export type {
@@ -28,14 +29,20 @@ export interface Core {
    * rejects with an `HttpError` when the request could not be sent at all.
    */
   processDictation(recording: Recording): Promise<DictationResult>;
+  /**
+   * For each start of the app. Reads `models.v1.json` from the repository, at
+   * most once a day, and uses it from the next Ditado on. Never rejects.
+   */
+  refreshModels(): Promise<void>;
 }
 
-export function createCore(
-  ports: Ports,
-  models: ModelsFile = EMBEDDED_MODELS,
-): Core {
+/** With a models file, the core uses only that one and never reads another. */
+export function createCore(ports: Ports, modelsFile?: ModelsFile): Core {
+  const models = modelsFile ? fixedModels(modelsFile) : repositoryModels(ports);
   return {
     validateKey: () => validateKey(ports),
-    processDictation: (recording) => processDictation(ports, models, recording),
+    processDictation: async (recording) =>
+      processDictation(ports, await models.get(), recording),
+    refreshModels: () => models.refresh(),
   };
 }

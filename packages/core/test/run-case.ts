@@ -75,9 +75,10 @@ export async function runCase(
 
   let result: Observed["result"];
   try {
-    result = {
-      value: throughJson(await operations[call.operation](call.input)),
-    };
+    // An operation that gives nothing back gives null across the boundary.
+    const value = (await operations[call.operation](call.input)) as
+      JsonValue | undefined;
+    result = { value: throughJson(value ?? null) };
   } catch (error) {
     // An error the case does not expect fails with its own message and stack.
     if (!("error" in expected.result)) throw error;

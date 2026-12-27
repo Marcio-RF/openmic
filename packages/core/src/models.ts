@@ -3,7 +3,9 @@ import embedded from "./models.v1.json";
 /**
  * The file `models.v1.json`, which says what each step of a Ditado asks Groq
  * for. The apps that are installed read this format: a change that they would
- * refuse needs a `models.v2.json` (ADR 0004).
+ * refuse needs a `models.v2.json` (ADR 0004). They drop a field that they do
+ * not know, so an optional one can be added. They refuse a parameter that they
+ * do not know, because the model would not work as it was tested.
  */
 export interface ModelsFile {
   transcription: Choices<ModelChoice>;
@@ -103,19 +105,13 @@ function parameters(value: unknown, path: string): ModelParameters {
   return fields;
 }
 
-/** The object, if it has these fields and no other. */
+/** The object, if it has these fields. The callers drop any other. */
 function fieldsOf<Name extends string>(
   value: unknown,
   path: string,
   names: Name[],
 ): Record<Name, unknown> {
   const object = objectAt(value, path);
-  const known: readonly string[] = names;
-  for (const name of Object.keys(object)) {
-    if (!known.includes(name)) {
-      throw new InvalidModelsError(`${path}.${name} is not in the format`);
-    }
-  }
   for (const name of names) {
     if (!Object.hasOwn(object, name)) {
       throw new InvalidModelsError(`${path}.${name} is missing`);
