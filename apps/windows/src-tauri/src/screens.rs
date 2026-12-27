@@ -3,7 +3,11 @@
 
 use tauri::{App, AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
-use crate::{is_development, language::Strings};
+use crate::{
+    is_development,
+    language::Strings,
+    log_file::{self, Label, Line},
+};
 
 /// The main webview, where the core runs while the window is hidden.
 pub const SETTINGS: &str = "settings";
@@ -44,7 +48,7 @@ pub fn show(app: &AppHandle, label: &str) {
         .and_then(|()| window.show())
         .and_then(|()| window.set_focus());
     if let Err(error) = shown {
-        eprintln!("Could not show the {label} window: {error}");
+        log_file::log(&Line::WindowNotShown(Label::of(label), error.into()));
     }
 }
 
@@ -52,7 +56,10 @@ pub fn hide_instead_of_closing(window: &tauri::Window, event: &WindowEvent) {
     if let WindowEvent::CloseRequested { api, .. } = event {
         api.prevent_close();
         if let Err(error) = window.hide() {
-            eprintln!("Could not hide the {} window: {error}", window.label());
+            log_file::log(&Line::WindowNotHidden(
+                Label::of(window.label()),
+                error.into(),
+            ));
         }
     }
 }

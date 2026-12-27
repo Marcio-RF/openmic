@@ -124,7 +124,7 @@ fn within(
         Ok(Err(error)) if error.code().0.cast_unsigned() == UIA_E_TIMEOUT => {
             Err(FieldError::NotResponding)
         }
-        Ok(Err(error)) => Err(FieldError::Failed(error.to_string())),
+        Ok(Err(error)) => Err(FieldError::Failed(error.into())),
         Err(_) => Err(FieldError::NotResponding),
     }
 }

@@ -13,6 +13,7 @@ use crate::{
     gesture::{Gesture, HOLD_THRESHOLD},
     insertion::Attempt,
     keyboard_hook,
+    log_file::{self, Line},
     screens::DIAGNOSTICS,
 };
 
@@ -137,7 +138,7 @@ fn change(app: &AppHandle, change: impl FnOnce(&mut Log)) {
         log.snapshot()
     };
     if let Err(error) = app.emit_to(DIAGNOSTICS, EVENT, snapshot) {
-        eprintln!("Could not update the diagnostics window: {error}");
+        log_file::log(&Line::DiagnosticsNotUpdated(error.into()));
     }
 }
 

@@ -8,6 +8,8 @@ use std::{fmt, time::Duration};
 
 use serde::{Serialize, Serializer};
 
+use crate::cause::Cause;
+
 /// How long to wait for the user to let go of the modifiers.
 const RELEASE_LIMIT: Duration = Duration::from_secs(1);
 /// How long to look for an editable field. Browsers only build their tree of
@@ -96,14 +98,14 @@ impl fmt::Debug for FieldText {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FieldError {
     NotResponding,
-    Failed(String),
+    Failed(Cause),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CopyError {
     /// Another app keeps the clipboard open.
     Busy,
-    Failed(String),
+    Failed(Cause),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -176,11 +178,11 @@ pub enum Refusal {
     /// Ctrl+Win is down again: another gesture is in progress.
     ShortcutHeld,
     NotResponding,
-    FieldFailed(String),
+    FieldFailed(Cause),
     NotEditable,
     Password,
     ClipboardBusy,
-    ClipboardFailed(String),
+    ClipboardFailed(Cause),
     FocusChanged,
     /// Windows did not take the keys.
     InputBlocked,
@@ -220,7 +222,7 @@ fn paste(
     let found = find_field(desktop, window, &mut attempt.field)?;
     desktop.copy(text).map_err(|error| match error {
         CopyError::Busy => Refusal::ClipboardBusy,
-        CopyError::Failed(message) => Refusal::ClipboardFailed(message),
+        CopyError::Failed(cause) => Refusal::ClipboardFailed(cause),
     })?;
 
     // The focus may have moved in the meantime, even inside the same window.
@@ -276,7 +278,7 @@ impl From<ReadError> for Refusal {
         match error {
             ReadError::FocusChanged => Self::FocusChanged,
             ReadError::Field(FieldError::NotResponding) => Self::NotResponding,
-            ReadError::Field(FieldError::Failed(message)) => Self::FieldFailed(message),
+            ReadError::Field(FieldError::Failed(cause)) => Self::FieldFailed(cause),
         }
     }
 }
@@ -444,11 +446,19 @@ fn strokes(shortcut: Shortcut, held: &[Key]) -> Vec<Stroke> {
 
 #[cfg(test)]
 pub mod tests {
+    use windows::core::HRESULT;
+
     use super::*;
     use crate::wire::{assert_same, assert_variants};
 
     const TEXT: &str = "Olá! Tudo certo?";
     const WINDOW: Window = Window(7);
+
+    /// With a code that Windows has no message for, which would be in the
+    /// language of the system.
+    fn cause(code: u32) -> Cause {
+        windows::core::Error::from_hresult(HRESULT(code.cast_signed())).into()
+    }
 
     /// An app with one field, which pastes what is in the clipboard.
     struct FakeDesktop {
@@ -688,7 +698,7 @@ pub mod tests {
             Outcome::Inserted => "inserted": Outcome::Inserted,
             Outcome::Unconfirmed(_) => "unconfirmed": Outcome::Unconfirmed(Doubt::NotSeen),
             Outcome::Refused(_) => "refused": Outcome::Refused(
-                Refusal::FieldFailed("no element".into())
+                Refusal::FieldFailed(cause(0xA000_0001))
             ),
         });
         assert_variants!(include_str!("../../wire/doubt.json"), Doubt, {
@@ -703,11 +713,11 @@ pub mod tests {
             Refusal::ElevationUnknown => "elevationUnknown": Refusal::ElevationUnknown,
             Refusal::ShortcutHeld => "shortcutHeld": Refusal::ShortcutHeld,
             Refusal::NotResponding => "notResponding": Refusal::NotResponding,
-            Refusal::FieldFailed(_) => "fieldFailed": Refusal::FieldFailed("no element".into()),
+            Refusal::FieldFailed(_) => "fieldFailed": Refusal::FieldFailed(cause(0xA000_0001)),
             Refusal::NotEditable => "notEditable": Refusal::NotEditable,
             Refusal::Password => "password": Refusal::Password,
             Refusal::ClipboardBusy => "clipboardBusy": Refusal::ClipboardBusy,
-            Refusal::ClipboardFailed(_) => "clipboardFailed": Refusal::ClipboardFailed("no memory".into()),
+            Refusal::ClipboardFailed(_) => "clipboardFailed": Refusal::ClipboardFailed(cause(0xA000_0002)),
             Refusal::FocusChanged => "focusChanged": Refusal::FocusChanged,
             Refusal::InputBlocked => "inputBlocked": Refusal::InputBlocked,
         });
@@ -797,15 +807,11 @@ pub mod tests {
     #[test]
     fn a_field_that_cannot_be_identified_is_refused() {
         let mut desktop = FakeDesktop {
-            field_error: Some(FieldError::Failed("no element".into())),
+            field_error: Some(FieldError::Failed(cause(0xA000_0001))),
             ..FakeDesktop::default()
         };
         let attempt = insert_into(&mut desktop);
-        assert_untouched(
-            &desktop,
-            &attempt,
-            Refusal::FieldFailed("no element".into()),
-        );
+        assert_untouched(&desktop, &attempt, Refusal::FieldFailed(cause(0xA000_0001)));
     }
 
     #[test]
@@ -892,8 +898,8 @@ pub mod tests {
         for (error, refusal) in [
             (CopyError::Busy, Refusal::ClipboardBusy),
             (
-                CopyError::Failed("full".into()),
-                Refusal::ClipboardFailed("full".into()),
+                CopyError::Failed(cause(0xA000_0002)),
+                Refusal::ClipboardFailed(cause(0xA000_0002)),
             ),
         ] {
             let mut desktop = FakeDesktop {
@@ -941,8 +947,8 @@ pub mod tests {
         for (error, refusal) in [
             (FieldError::NotResponding, Refusal::NotResponding),
             (
-                FieldError::Failed("gone".into()),
-                Refusal::FieldFailed("gone".into()),
+                FieldError::Failed(cause(0xA000_0003)),
+                Refusal::FieldFailed(cause(0xA000_0003)),
             ),
         ] {
             let mut desktop = FakeDesktop {

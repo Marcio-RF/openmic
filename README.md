@@ -57,7 +57,16 @@ use Ctrl+Win: tap it to start and again to finish, or hold it while you speak.
 The text goes in through the clipboard: it replaces what you had there and stays
 in the Windows clipboard history. Diagnostics shows what came of the last
 insertion, without the text. When a dictation gives no text, or a text that
-could not be cleaned, the terminal of `pnpm dev` says so.
+could not be cleaned, the log says so.
+
+What goes wrong is written to the log file, with the date and time, in the
+released app and in the dev variant, which also prints it in the terminal of
+`pnpm dev`. The file is `%LOCALAPPDATA%\<identifier of the app>\logs\openmic.log`:
+`io.github.marciorf.openmic` is the identifier of the released app, and the dev
+variant adds `.dev` to it. When it reaches 1 MB it becomes `openmic.log.1`, in
+place of the previous one, and a new file starts. The log never has dictated
+text, the text of a field or the Groq key: it only takes a `Line`
+(`src-tauri/src/log_file.rs`), which cannot carry them.
 
 `pnpm --filter @openmic/windows dev-check [absolute folder]` starts the dev app,
 prints the text of each window, checks that each one can call only its own

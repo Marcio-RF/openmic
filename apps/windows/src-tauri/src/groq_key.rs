@@ -8,6 +8,11 @@ use reqwest::header::HeaderValue;
 use serde::Serialize;
 use tauri::State;
 
+use crate::{
+    cause::Cause,
+    log_file::{self, Line},
+};
+
 const ENTRY: &str = "groq-api-key";
 
 /// It has no `Display` nor `Serialize`, and its `Debug` hides it, so that it
@@ -130,19 +135,20 @@ fn write_until_read(
             thread::sleep(Duration::from_millis(10));
         }
     }
-    eprintln!("Credential Manager accepted the Groq key and did not keep it");
+    log_file::log(&Line::KeyNotKept);
     Err(KeyError::Vault)
 }
 
 /// Some errors carry the bytes of the entry, so only those of Windows itself
-/// are printed.
+/// are logged.
 fn vault_error(error: Error) -> KeyError {
-    match error {
+    let cause = match error {
         Error::PlatformFailure(reason) | Error::NoStorageAccess(reason) => {
-            eprintln!("Credential Manager failed: {reason}");
+            Some(Cause::of_credential_manager(reason.as_ref()))
         }
-        _ => eprintln!("Credential Manager failed"),
-    }
+        _ => None,
+    };
+    log_file::log(&Line::VaultFailed(cause));
     KeyError::Vault
 }
 
