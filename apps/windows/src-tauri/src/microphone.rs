@@ -1,6 +1,9 @@
 //! The default microphone of Windows.
 
-use std::sync::mpsc::Sender;
+use std::{
+    sync::mpsc::{Sender, channel},
+    thread,
+};
 
 use cpal::{
     Device, Error, ErrorKind, FromSample, SampleFormat, SizedSample, Stream, SupportedStreamConfig,
@@ -54,6 +57,14 @@ where
     T: SizedSample,
     f32: FromSample<T>,
 {
+    // The log may wait for the disk, and the thread of the capture would lose
+    // audio meanwhile. This one ends when the capture is gone.
+    let (failed, causes) = channel();
+    thread::spawn(move || {
+        for cause in causes {
+            log_file::log(&Line::MicrophoneFailed(cause));
+        }
+    });
     device.build_input_stream(
         config.into(),
         move |data: &[T], _: &_| {
@@ -61,7 +72,9 @@ where
             let _ = samples.send(data.iter().map(|sample| sample.to_sample()).collect());
         },
         // What was heard until then is still used.
-        |error| log_file::log(&Line::MicrophoneFailed(error.into())),
+        move |error| {
+            let _ = failed.send(Cause::from(error));
+        },
         None,
     )
 }
