@@ -7,8 +7,6 @@
     "slowestCallbackMicros": 0,
     "dictating": false,
     "gestures": [],
-    "insertOnGesture": false,
-    "pasteWith": "automatic",
     "insertion": null
   },
   "inUse": {
@@ -37,10 +35,8 @@
         }
       }
     ],
-    "insertOnGesture": true,
-    "pasteWith": "ctrlShiftV",
     "insertion": {
-      "status": "waiting"
+      "status": "running"
     }
   }
 }

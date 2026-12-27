@@ -114,8 +114,10 @@ struct Shortcut {
 }
 
 impl Recognizer {
-    pub fn dictating(&self) -> bool {
-        self.dictating
+    /// For a Ditado that did not start after all, or that ended without a
+    /// gesture. Otherwise the next tap would finish it instead of starting one.
+    pub fn end_dictation(&mut self) {
+        self.dictating = false;
     }
 
     /// While this is true, call `on_held_keys` from time to time.
@@ -388,6 +390,22 @@ mod tests {
     }
 
     #[test]
+    fn after_a_ditado_that_ended_without_a_gesture_a_tap_starts_another() {
+        let mut keyboard = Keyboard::default();
+        keyboard.hold_shortcut();
+        // As when there is no key: the shortcut is still down.
+        keyboard.recognizer.end_dictation();
+        keyboard.release_shortcut();
+        keyboard.press(Key::LeftCtrl);
+        assert_eq!(keyboard.press(Key::LeftWin), started(Modifier::Win));
+
+        keyboard.release_shortcut();
+        keyboard.recognizer.end_dictation();
+        keyboard.press(Key::LeftCtrl);
+        assert_eq!(keyboard.press(Key::LeftWin), started(Modifier::Win));
+    }
+
+    #[test]
     fn holding_to_talk_finishes_on_release() {
         let mut keyboard = Keyboard::default();
 
@@ -438,7 +456,7 @@ mod tests {
         assert_eq!(keyboard.release(Key::Other), []);
         assert_eq!(keyboard.release_shortcut(), []);
 
-        assert!(!keyboard.recognizer.dictating());
+        assert!(!keyboard.recognizer.dictating);
         keyboard.press(Key::LeftCtrl);
         assert_eq!(keyboard.press(Key::LeftWin), started(Modifier::Win));
     }
@@ -468,7 +486,7 @@ mod tests {
         assert_eq!(keyboard.release(Key::Other), []);
         assert_eq!(keyboard.press(Key::LeftCtrl), []);
         assert_eq!(keyboard.press(Key::Other), []);
-        assert!(keyboard.recognizer.dictating());
+        assert!(keyboard.recognizer.dictating);
     }
 
     #[test]
@@ -478,7 +496,7 @@ mod tests {
         keyboard.press(Key::Other);
         keyboard.hold_shortcut();
         assert_eq!(keyboard.release(Key::Other), []);
-        assert!(keyboard.recognizer.dictating());
+        assert!(keyboard.recognizer.dictating);
     }
 
     #[test]
@@ -490,7 +508,7 @@ mod tests {
         assert_eq!(keyboard.press(Key::LeftWin), []);
         assert_eq!(keyboard.press(Key::Other), []);
         assert_eq!(keyboard.release_shortcut(), []);
-        assert!(!keyboard.recognizer.dictating());
+        assert!(!keyboard.recognizer.dictating);
     }
 
     #[test]
@@ -532,7 +550,7 @@ mod tests {
         keyboard.release_shortcut();
 
         assert_eq!(keyboard.press(Key::Esc), cancelled(CancelledBy::Esc, None));
-        assert!(!keyboard.recognizer.dictating());
+        assert!(!keyboard.recognizer.dictating);
         // Still the same press, repeating.
         assert_eq!(keyboard.press(Key::Esc), []);
     }
@@ -602,7 +620,7 @@ mod tests {
             keyboard.recognizer.on_held_keys(keyboard.held),
             cancelled(CancelledBy::LostRelease, None)
         );
-        assert!(!keyboard.recognizer.dictating());
+        assert!(!keyboard.recognizer.dictating);
         assert!(!keyboard.recognizer.shortcut_held());
         assert_eq!(keyboard.recognizer.on_held_keys(keyboard.held), []);
     }

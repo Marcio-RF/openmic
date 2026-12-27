@@ -12,7 +12,7 @@ pub enum Language {
 
 impl Language {
     pub fn of_system() -> Self {
-        Self::from_tag(&sys_locale::get_locale().unwrap_or_default())
+        Self::from_tag(&system_language())
     }
 
     /// Any Portuguese gets pt-BR, and everything else gets English.
@@ -51,6 +51,12 @@ impl Language {
 #[tauri::command]
 pub fn interface_language() -> Language {
     Language::of_system()
+}
+
+/// The language tag of the system, such as `pt-BR`. Empty if Windows has none.
+#[tauri::command]
+pub fn system_language() -> String {
+    sys_locale::get_locale().unwrap_or_default()
 }
 
 #[cfg(test)]

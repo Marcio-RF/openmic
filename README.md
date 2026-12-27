@@ -50,10 +50,12 @@ the settings of the one that is open.
 A left click on the tray icon opens the settings. The tray menu of the dev
 variant also has Diagnostics, which lists the recognized Ctrl+Win gestures.
 
-Diagnostics also has a switch, off at every start, that makes a finished gesture
-insert a test text into the field in focus, and shows what came of it. This
-replaces what you had in the clipboard, and the text goes into the Windows
-clipboard history.
+To dictate, save your Groq key in the settings, put the cursor in a field and
+use Ctrl+Win: tap it to start and again to finish, or hold it while you speak.
+The text goes in through the clipboard: it replaces what you had there and stays
+in the Windows clipboard history. Diagnostics shows what came of the last
+insertion, without the text. When a dictation gives no text, the terminal of
+`pnpm dev` says why.
 
 `pnpm --filter @openmic/windows dev-check [absolute folder]` starts the dev app,
 prints the text of each window and stops the app. With a folder, it saves there
@@ -75,11 +77,11 @@ entry there, `groq-api-key.io.github.marciorf.openmic.dev`.
 ### The core
 
 The core runs in a webview on Windows and in QuickJS on Android, so it uses no
-Node or browser API. HTTP, storage and the clock are ports that each platform
-provides (`packages/core/src/ports.ts`).
+Node or browser API. HTTP, storage, the clock and the language of the system are
+ports that each platform provides (`packages/core/src/ports.ts`).
 
 Its tests are JSON files in `packages/core/cases`. Each one gives the stored
-documents, the clock, the scheduled HTTP responses and a call, and states the
+documents, the clock, the system language, the scheduled HTTP responses and a call, and states the
 expected result, HTTP requests and written documents. To add a test, add a file:
 the format is `CoreCase` in `packages/core/test/run-case.ts`. Every case runs
 against both the source and the QuickJS bundle.

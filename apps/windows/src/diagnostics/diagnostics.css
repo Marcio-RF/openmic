@@ -115,18 +115,3 @@
   min-width: 0;
   margin: 0;
 }
-
-.diagnostics .insertion pre {
-  max-height: 8rem;
-  margin: 0;
-  overflow: auto;
-  font: inherit;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.diagnostics .insertion-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-}

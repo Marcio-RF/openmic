@@ -7,7 +7,12 @@
  * rejects with the error that Rust gave, as its type here says. The tests of
  * both sides read the same examples of each type, in `wire/`.
  */
-import type { HttpRequest, HttpResult } from "@openmic/core";
+import type {
+  DictationResult,
+  HttpRequest,
+  HttpResult,
+  Recording,
+} from "@openmic/core";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Language } from "./language";
@@ -40,6 +45,32 @@ export const saveGroqKey = (key: string) =>
 export const sendHttp = (request: HttpRequest) =>
   invoke<HttpResult>("send_http", { request });
 
+/** The language tag of the system, such as `pt-BR`. */
+export const systemLanguage = () => invoke<string>("system_language");
+
+/** What the core hears about a Ditado. One that is cancelled never stops. */
+export type DictationEvent =
+  | { kind: "started"; id: number }
+  | { kind: "stopped"; id: number; recording: Recording };
+
+/** Each `stopped` waits for a `finishDictation`. Resolves with how to stop. */
+export const onDictation = (onEvent: (event: DictationEvent) => void) =>
+  listen<DictationEvent>("dictation", (event) => {
+    onEvent(event.payload);
+  });
+
+/** `failed` is for when the core gave no result. It does not say why. */
+export type DictationAnswer = DictationResult | { type: "failed" };
+
+export const finishDictation = (
+  id: number,
+  answer: DictationAnswer,
+): Promise<void> => invoke("finish_dictation", { id, answer });
+
+/** The user tried to dictate without a key. Resolves with how to stop. */
+export const onGroqKeyNeeded = (onNeeded: () => void) =>
+  listen("groq-key-needed", onNeeded);
+
 // Diagnostics window
 
 export interface Snapshot {
@@ -49,10 +80,7 @@ export interface Snapshot {
   dictating: boolean;
   /** Newest first. */
   gestures: GestureEntry[];
-  /** Whether a finished gesture inserts the test text. Off at each start. */
-  insertOnGesture: boolean;
-  pasteWith: PasteWith;
-  /** The last attempt to insert the test text. Null before the first one. */
+  /** The last attempt to insert a text. Null before the first one. */
   insertion: Insertion | null;
 }
 
@@ -93,13 +121,8 @@ export type Gesture =
 
 export type Shortcut = "ctrlV" | "ctrlShiftV";
 
-/** Automatic is Ctrl+Shift+V in Windows Terminal, and Ctrl+V elsewhere. */
-export type PasteWith = "automatic" | Shortcut;
-
 export type Insertion =
-  | { status: "waiting" }
-  | { status: "running" }
-  | { status: "done"; at: number; attempt: Attempt };
+  { status: "running" } | { status: "done"; at: number; attempt: Attempt };
 
 export interface Attempt {
   /** Null when there was no window to insert into. */
@@ -123,8 +146,8 @@ export interface Attempt {
 export type FieldContent =
   | { kind: "password" }
   | { kind: "notEditable" }
-  /** The text is null when the app does not let it be read. */
-  | { kind: "editable"; text: string | null };
+  /** Whether the app lets its text be read. What it says stays in Rust. */
+  | { kind: "editable"; readable: boolean };
 
 export type Outcome =
   | { kind: "inserted" }
@@ -157,12 +180,3 @@ export const onDiagnostics = (onChange: (snapshot: Snapshot) => void) =>
 
 export const clearDiagnostics = (): Promise<void> =>
   invoke("clear_diagnostics");
-
-export const setInsertOnGesture = (on: boolean): Promise<void> =>
-  invoke("set_insert_on_gesture", { on });
-
-export const setPasteWith = (pasteWith: PasteWith): Promise<void> =>
-  invoke("set_paste_with", { pasteWith });
-
-export const insertInFiveSeconds = (): Promise<void> =>
-  invoke("insert_in_five_seconds");

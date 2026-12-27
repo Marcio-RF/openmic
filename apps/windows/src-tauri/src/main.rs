@@ -6,16 +6,20 @@ mod access;
 mod clipboard;
 mod desktop;
 mod diagnostics;
+mod dictation;
 mod focused_field;
 mod gesture;
 mod groq_key;
 mod hotkey;
 mod http;
 mod insertion;
-mod insertion_trial;
 mod keyboard_hook;
 mod language;
+mod microphone;
+mod recorder;
+mod resampler;
 mod screens;
+mod session;
 mod single_instance;
 mod tray;
 mod web_content;
@@ -30,6 +34,7 @@ use diagnostics::{Diagnostics, HookStatus};
 use groq_key::Vault;
 use http::HttpAdapter;
 use language::Language;
+use recorder::Audios;
 use single_instance::SingleInstance;
 
 fn main() {
@@ -54,12 +59,11 @@ fn run(instance: SingleInstance) {
             groq_key::saved_groq_key,
             groq_key::save_groq_key,
             http::send_http,
+            language::system_language,
+            dictation::finish_dictation,
             // Diagnostics window
             diagnostics::diagnostics,
             diagnostics::clear_diagnostics,
-            diagnostics::set_insert_on_gesture,
-            diagnostics::set_paste_with,
-            insertion_trial::insert_in_five_seconds,
         ])
         .plugin(tauri_plugin_opener::init())
         .on_window_event(screens::hide_instead_of_closing)
@@ -69,14 +73,18 @@ fn run(instance: SingleInstance) {
 }
 
 fn set_up(app: &App, instance: SingleInstance) -> Result<(), Box<dyn std::error::Error>> {
-    // The production app must never insert the test text.
     if is_development(app.handle()) {
         app.manage(Diagnostics::default());
-        insertion_trial::set_up(app.handle());
     }
     let vault = Arc::new(Vault::open(&app.config().identifier)?);
     app.manage(vault.clone());
-    app.manage(HttpAdapter::new(move || vault.read(), |_| None)?);
+    let audios = Arc::new(Audios::default());
+    app.manage(audios.clone());
+    app.manage(HttpAdapter::new(
+        move || vault.read(),
+        move |reference| audios.read(reference),
+    )?);
+    dictation::set_up(app.handle());
 
     let strings = Language::of_system().strings();
     screens::create(app, &strings)?;
@@ -105,10 +113,14 @@ fn listen_to_hotkey(app: &AppHandle) {
             diagnostics::record_hook_status(&app, status);
         }
     };
+    let is_recording = {
+        let app = app.clone();
+        move || dictation::is_recording(&app)
+    };
     let app = app.clone();
-    hotkey::spawn(on_installed, move |gesture, dictating| {
-        insertion_trial::on_gesture(&app, gesture);
-        diagnostics::record_gesture(&app, gesture, dictating);
+    hotkey::spawn(on_installed, is_recording, move |gesture| {
+        dictation::on_gesture(&app, gesture);
+        diagnostics::record_gesture(&app, gesture, dictation::is_recording(&app));
     });
 }
 
@@ -126,7 +138,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_the_dev_variant_has_the_diagnostics_and_the_test_insertion() {
+    fn only_the_dev_variant_has_the_diagnostics() {
         for (config, expected) in [
             (include_str!("../tauri.conf.json"), false),
             (include_str!("../tauri.dev.conf.json"), true),

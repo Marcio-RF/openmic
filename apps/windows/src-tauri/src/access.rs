@@ -7,16 +7,15 @@ use tauri::{Context, Wry, ipc::Origin};
 
 use crate::screens::{DIAGNOSTICS, SETTINGS};
 
-const ACCESS: [(&str, &[&str]); 9] = [
+const ACCESS: [(&str, &[&str]); 8] = [
     ("interface_language", &[SETTINGS, DIAGNOSTICS]),
     ("saved_groq_key", &[SETTINGS]),
     ("save_groq_key", &[SETTINGS]),
     ("send_http", &[SETTINGS]),
+    ("system_language", &[SETTINGS]),
+    ("finish_dictation", &[SETTINGS]),
     ("diagnostics", &[DIAGNOSTICS]),
     ("clear_diagnostics", &[DIAGNOSTICS]),
-    ("set_insert_on_gesture", &[DIAGNOSTICS]),
-    ("set_paste_with", &[DIAGNOSTICS]),
-    ("insert_in_five_seconds", &[DIAGNOSTICS]),
 ];
 
 /// The commands that `src/native.ts` calls.

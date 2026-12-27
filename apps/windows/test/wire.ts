@@ -1,6 +1,7 @@
 import type {
   Attempt,
   CancelledBy,
+  DictationEvent,
   Doubt,
   FieldContent,
   FinishedBy,
@@ -10,7 +11,6 @@ import type {
   KeyError,
   Modifier,
   Outcome,
-  PasteWith,
   Refusal,
   SavedKey,
   Shortcut,
@@ -18,6 +18,7 @@ import type {
 } from "../src/native.ts";
 import attempt from "../wire/attempt.json";
 import cancelledBy from "../wire/cancelled-by.json";
+import dictationEvent from "../wire/dictation-event.json";
 import doubt from "../wire/doubt.json";
 import fieldContent from "../wire/field-content.json";
 import finishedBy from "../wire/finished-by.json";
@@ -27,7 +28,6 @@ import insertion from "../wire/insertion.json";
 import keyError from "../wire/key-error.json";
 import modifier from "../wire/modifier.json";
 import outcome from "../wire/outcome.json";
-import pasteWith from "../wire/paste-with.json";
 import refusal from "../wire/refusal.json";
 import savedKey from "../wire/saved-key.json";
 import shortcut from "../wire/shortcut.json";
@@ -54,7 +54,6 @@ export const hookStatuses = variants<HookStatus["status"], HookStatus>()(
 );
 
 export const shortcuts = variants<Shortcut>()(shortcut);
-export const pasteOptions = variants<PasteWith>()(pasteWith);
 export const contents = variants<FieldContent["kind"], FieldContent>()(
   fieldContent,
 );
@@ -67,6 +66,11 @@ type Because<Kind extends Outcome["kind"]> = Extract<
   Outcome,
   { kind: Kind; because: unknown }
 >["because"];
+
+export const dictationEvents = variants<
+  DictationEvent["kind"],
+  DictationEvent
+>()(dictationEvent);
 
 export const keyErrors = variants<KeyError>()(keyError);
 

@@ -9,12 +9,11 @@ const COMMANDS: &[&str] = &[
     "saved_groq_key",
     "save_groq_key",
     "send_http",
+    "system_language",
+    "finish_dictation",
     // Diagnostics window
     "diagnostics",
     "clear_diagnostics",
-    "set_insert_on_gesture",
-    "set_paste_with",
-    "insert_in_five_seconds",
 ];
 
 fn main() {

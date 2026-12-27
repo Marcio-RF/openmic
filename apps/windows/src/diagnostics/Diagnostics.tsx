@@ -3,10 +3,7 @@ import { useStrings } from "../language";
 import {
   clearDiagnostics,
   diagnostics,
-  insertInFiveSeconds,
   onDiagnostics,
-  setInsertOnGesture,
-  setPasteWith,
   type Snapshot,
 } from "../native";
 import { GesturesSection } from "./GesturesSection";
@@ -22,14 +19,7 @@ export function Diagnostics() {
       <h1>{t.title}</h1>
       {snapshot && (
         <>
-          <InsertionSection
-            insertion={snapshot.insertion}
-            insertOnGesture={snapshot.insertOnGesture}
-            onInsertOnGesture={(on) => void setInsertOnGesture(on)}
-            pasteWith={snapshot.pasteWith}
-            onPasteWith={(pasteWith) => void setPasteWith(pasteWith)}
-            onInsertLater={() => void insertInFiveSeconds()}
-          />
+          <InsertionSection insertion={snapshot.insertion} />
           <GesturesSection
             snapshot={snapshot}
             onClear={() => void clearDiagnostics()}

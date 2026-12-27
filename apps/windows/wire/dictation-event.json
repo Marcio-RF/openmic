@@ -1,0 +1,14 @@
+{
+  "started": {
+    "kind": "started",
+    "id": 7
+  },
+  "stopped": {
+    "kind": "stopped",
+    "id": 7,
+    "recording": {
+      "audioRef": "recording-7",
+      "durationMs": 4200
+    }
+  }
+}

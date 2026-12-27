@@ -1,22 +1,16 @@
 import { useStrings } from "../../language";
-import type { Attempt, Insertion, Outcome, PasteWith } from "../../native";
+import type { Attempt, Insertion, Outcome } from "../../native";
 import { clockTime } from "../clock-time";
 import { insertionStrings } from "./strings";
 
 type Texts = (typeof insertionStrings)["en"];
 
-const pasteOptions: PasteWith[] = ["automatic", "ctrlV", "ctrlShiftV"];
-
-export function InsertionSection(props: {
+export function InsertionSection({
+  insertion,
+}: {
   insertion: Insertion | null;
-  insertOnGesture: boolean;
-  onInsertOnGesture: (on: boolean) => void;
-  pasteWith: PasteWith;
-  onPasteWith: (pasteWith: PasteWith) => void;
-  onInsertLater: () => void;
 }) {
   const t = useStrings(insertionStrings);
-  const { insertion } = props;
   return (
     <section className="insertion">
       <h2>{t.title}</h2>
@@ -26,36 +20,6 @@ export function InsertionSection(props: {
         <p>{insertion ? t[insertion.status] : t.none}</p>
       )}
       <p className="muted">{t.help}</p>
-      <div className="insertion-controls">
-        <label>
-          <input
-            type="checkbox"
-            checked={props.insertOnGesture}
-            onChange={(event) => {
-              props.onInsertOnGesture(event.target.checked);
-            }}
-          />{" "}
-          {t.insertOnGesture}
-        </label>
-        <label>
-          {t.pasteWith}{" "}
-          <select
-            value={props.pasteWith}
-            onChange={(event) => {
-              props.onPasteWith(event.target.value as PasteWith);
-            }}
-          >
-            {pasteOptions.map((option) => (
-              <option key={option} value={option}>
-                {t.pasteOptions[option]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="button" onClick={props.onInsertLater}>
-          {t.insertLater}
-        </button>
-      </div>
     </section>
   );
 }
@@ -89,23 +53,15 @@ function AttemptResult(props: { at: number; attempt: Attempt }) {
         </dd>
         <dt>{t.shortcut}</dt>
         <dd>{shortcut ? t.shortcuts[shortcut] : t.noShortcut}</dd>
-        <dt>{t.text}</dt>
-        <dd>
-          <FieldText field={field} />
-        </dd>
+        {field?.content.kind === "editable" && (
+          <>
+            <dt>{t.readable}</dt>
+            <dd>{yesOrNo(field.content.readable, t)}</dd>
+          </>
+        )}
       </dl>
     </>
   );
-}
-
-function FieldText({ field }: Pick<Attempt, "field">) {
-  const t = useStrings(insertionStrings);
-  if (!field) return t.notChecked;
-  const { content } = field;
-  if (content.kind === "password") return t.passwordText;
-  if (content.kind === "notEditable") return t.noField;
-  if (content.text === null) return t.unreadable;
-  return content.text === "" ? t.empty : <pre>{content.text}</pre>;
 }
 
 function describe(outcome: Outcome, t: Texts): string {

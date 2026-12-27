@@ -16,7 +16,6 @@ import {
   keyErrors,
   modifiers,
   outcomes,
-  pasteOptions,
   refusals,
   savedKeys,
   shortcuts,
@@ -31,14 +30,7 @@ function diagnostics(changes: Partial<Snapshot>) {
   const snapshot = { ...snapshots.atStart, ...changes };
   return (
     <>
-      <InsertionSection
-        insertion={snapshot.insertion}
-        insertOnGesture={snapshot.insertOnGesture}
-        onInsertOnGesture={nothing}
-        pasteWith={snapshot.pasteWith}
-        onPasteWith={nothing}
-        onInsertLater={nothing}
-      />
+      <InsertionSection insertion={snapshot.insertion} />
       <GesturesSection snapshot={snapshot} onClear={nothing} />
     </>
   );
@@ -98,9 +90,6 @@ const entries = [
   ...each("gesture", gestures, withGesture),
   ...each("hook-status", hookStatuses, (hook) => diagnostics({ hook })),
   ...each("shortcut", shortcuts, (shortcut) => withAttempt({ shortcut })),
-  ...each("paste-with", pasteOptions, (pasteWith) =>
-    diagnostics({ pasteWith }),
-  ),
   ...each("field-content", contents, (content) =>
     withAttempt({ field: { controlType: "Edit", className: "", content } }),
   ),

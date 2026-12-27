@@ -7,6 +7,6 @@
   },
   "editable": {
     "kind": "editable",
-    "text": "Olá! Deu certo?"
+    "readable": true
   }
 }

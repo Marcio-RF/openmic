@@ -1,9 +1,11 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { type ComponentType, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { core } from "./core";
 import { Diagnostics } from "./diagnostics/Diagnostics";
+import { answerDictations } from "./dictation";
 import { LanguageContext } from "./language";
-import { interfaceLanguage } from "./native";
+import { finishDictation, interfaceLanguage, onDictation } from "./native";
 import { Settings } from "./settings/Settings";
 import "./style.css";
 
@@ -17,6 +19,11 @@ const { label } = getCurrentWindow();
 const Screen = screens[label];
 const root = document.getElementById("root");
 if (!Screen || !root) throw new Error(`No screen for the window "${label}"`);
+
+// The main webview, where the core works even while the window is hidden.
+if (label === "settings") {
+  await answerDictations({ ...core, onDictation, finishDictation });
+}
 
 const language = await interfaceLanguage();
 document.documentElement.lang = language;
