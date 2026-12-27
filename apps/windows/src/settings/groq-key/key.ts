@@ -104,7 +104,7 @@ export function createGroqKey({ vault, validateKey }: GroqKeyPorts): GroqKey {
     try {
       key = await saving;
     } catch (error) {
-      if ((error as KeyError) === "malformed") {
+      if (error === ("malformed" satisfies KeyError)) {
         change({ saveError: "malformed" });
       } else {
         // Its message is not passed on: it could quote the key. The vault may

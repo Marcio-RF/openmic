@@ -12,9 +12,11 @@ import httpResult from "../wire/http-result.json";
 
 // The files in `wire/` have what crosses between the core and its HTTP adapter.
 // The Rust tests of the Windows app read them too. The annotations below only
-// compile if no variant is missing; the tests find those that are unknown.
-const results: Record<HttpResult["type"], unknown> = httpResult;
-const errors: Record<HttpError, string> = httpError;
+// compile if the entries are exactly the variants.
+type Exactly<Variant extends string, File> = Record<Variant, unknown> &
+  Record<Exclude<keyof File, Variant>, never>;
+const results: Exactly<HttpResult["type"], typeof httpResult> = httpResult;
+const errors: Exactly<HttpError, typeof httpError> = httpError;
 
 /** What the core makes of an answer of the adapter. */
 function validateKey(send: (request: HttpRequest) => Promise<HttpResult>) {
@@ -22,13 +24,21 @@ function validateKey(send: (request: HttpRequest) => Promise<HttpResult>) {
 }
 
 describe("what crosses to the HTTP adapter", () => {
-  test("the core sends the request that the adapters are tested with", async () => {
+  test("the adapters are tested with requests of the core", async () => {
     const sent: HttpRequest[] = [];
     await validateKey((request) => {
       sent.push(request);
       return Promise.resolve({ type: "timeout" });
     });
-    expect(sent).toEqual([httpRequest.get]);
+    expect(sent).toHaveLength(1);
+    // The core sends no headers yet. This one is only held to the type.
+    const getWithHeaders: HttpRequest = {
+      method: "GET",
+      url: "https://api.groq.com/openai/v1/models",
+      timeoutMs: 10_000,
+      headers: { accept: "application/json" },
+    };
+    expect({ get: sent[0], getWithHeaders }).toEqual(httpRequest);
   });
 
   test.each(Object.entries(results))(

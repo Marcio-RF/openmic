@@ -1,6 +1,7 @@
 /**
- * All that crosses between Rust and the webview. Nothing else calls `invoke` or
- * `listen`, and the callers see no name of a command, argument or event.
+ * All the commands and events of the app that cross between Rust and the
+ * webview. Nothing else calls `invoke` or `listen`, and the callers see no name
+ * of a command, argument or event.
  *
  * The functions are in the order of the list in `main.rs`. A command that fails
  * rejects with the error that Rust gave, as its type here says. The tests of

@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { GesturesSection } from "../src/diagnostics/GesturesSection.tsx";
 import { InsertionSection } from "../src/diagnostics/insertion/InsertionSection.tsx";
 import { type Language, LanguageContext } from "../src/language.tsx";
@@ -60,13 +60,16 @@ const withOutcome = (outcome: Outcome) => withAttempt({ outcome });
 
 /** The settings after the vault answered a save. */
 async function settings(answer: () => Promise<{ last4: string }>) {
+  const save = vi.fn(answer);
   const groqKey = createGroqKey({
-    vault: { read: () => Promise.resolve(null), save: answer },
+    vault: { read: () => Promise.resolve(null), save },
     validateKey: () => Promise.resolve({ type: "valid" }),
   });
   // The vault has been read by then.
   await new Promise((resolve) => setTimeout(resolve));
   await groqKey.saveFrom({ value: "" });
+  // `saveFrom` does nothing while the vault is being read.
+  expect(save).toHaveBeenCalledOnce();
   return <GroqKeySection groqKey={groqKey} />;
 }
 
