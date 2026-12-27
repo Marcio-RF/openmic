@@ -1,6 +1,6 @@
 import { dispensableDocument, type DocumentDefinition } from "./documents";
 import { isJsonObject, type JsonValue } from "./json";
-import type { ModelsFile } from "./models";
+import type { ModelsFile, Step } from "./models";
 import type { Ports } from "./ports";
 
 // A type and not an interface, which would not be a `JsonValue`.
@@ -43,7 +43,7 @@ export class ModelStatus {
   readonly #ports: Pick<Ports, "storage" | "clock">;
   readonly #data: StatusData;
   #changed = false;
-  #stepWithoutModels = false;
+  readonly #stepsWithoutModels = new Set<Step>();
 
   private constructor(
     ports: Pick<Ports, "storage" | "clock">,
@@ -86,15 +86,17 @@ export class ModelStatus {
     this.#changed = true;
   }
 
-  /** Both models of a step are marked, and the last answer was that again. */
-  get hasStepWithoutModels(): boolean {
-    return this.#stepWithoutModels;
+  /** Both models are marked, and the last answer was that again. */
+  get stepsWithoutModels(): ReadonlySet<Step> {
+    return this.#stepsWithoutModels;
   }
 
-  /** The reserve of a step was not found. */
-  reserveNotFound(preferred: string): void {
+  /** For when the reserve of the step was not found. */
+  noteReserveNotFound(step: Step, preferred: string): void {
     // One at its limit comes back.
-    if (this.#data.offline.includes(preferred)) this.#stepWithoutModels = true;
+    if (this.#data.offline.includes(preferred)) {
+      this.#stepsWithoutModels.add(step);
+    }
   }
 
   limitCleanup(model: string, seconds: number): void {

@@ -68,7 +68,7 @@ export async function processDictation(
   } finally {
     await status.save();
     // In the background: a newer file only helps the next Ditado.
-    if (status.hasStepWithoutModels) void currentModels.refresh(HOUR_MS);
+    if (status.stepsWithoutModels.size > 0) void currentModels.refresh(HOUR_MS);
   }
 }
 
@@ -98,9 +98,8 @@ async function dictate(
   if (text !== null) return { ...raw, text, cleaned: true, warnings: [] };
 
   const warnings: DictationWarning[] = ["inserted-without-cleanup"];
-  // There was a transcription, so the step is the Limpeza.
   if (
-    status.hasStepWithoutModels &&
+    status.stepsWithoutModels.has("cleanup") &&
     (await takeCleanupNotice({ storage, clock }))
   ) {
     warnings.push("cleanup-unavailable");
@@ -122,8 +121,11 @@ async function transcribe(
   status: ModelStatus,
   speech: Speech,
 ): Promise<Transcription> {
-  const results = await askWithReserve(choices, status, (choice) =>
-    sendSpeech(http, choice, speech),
+  const results = await askWithReserve(
+    "transcription",
+    choices,
+    status,
+    (choice) => sendSpeech(http, choice, speech),
   );
   const [first, last = first] = results.map(transcriptionOf) as [
     Transcription,

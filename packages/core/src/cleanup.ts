@@ -39,7 +39,7 @@ export async function cleanUp(
     return result;
   };
   try {
-    const results = await askWithReserve(choices, status, send);
+    const results = await askWithReserve("cleanup", choices, status, send);
     return cleanedText(results[1] ?? results[0]);
   } catch {
     // The request could not be sent. The user still gets the raw text.

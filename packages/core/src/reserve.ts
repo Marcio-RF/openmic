@@ -1,6 +1,6 @@
 import { isModelNotFound } from "./groq";
 import type { ModelStatus } from "./model-status";
-import type { Choices, ModelChoice } from "./models";
+import type { Choices, ModelChoice, Step } from "./models";
 import type { HttpResult } from "./ports";
 
 /**
@@ -8,6 +8,7 @@ import type { HttpResult } from "./ports";
  * once. Gives the results in the order of the requests: the last one counts.
  */
 export async function askWithReserve<Choice extends ModelChoice>(
+  step: Step,
   { default: preferred, reserve }: Choices<Choice>,
   status: ModelStatus,
   send: (choice: Choice) => Promise<HttpResult>,
@@ -19,7 +20,9 @@ export async function askWithReserve<Choice extends ModelChoice>(
   };
   const askReserve = async () => {
     const result = await ask(reserve);
-    if (isModelNotFound(result)) status.reserveNotFound(preferred.model);
+    if (isModelNotFound(result)) {
+      status.noteReserveNotFound(step, preferred.model);
+    }
     return result;
   };
   // The reserve is asked even if it is marked: there is nothing else to ask.

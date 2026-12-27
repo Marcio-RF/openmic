@@ -13,6 +13,8 @@ export interface ModelsFile {
   cleanup: Choices<PromptedModelChoice>;
 }
 
+export type Step = keyof ModelsFile;
+
 export interface Choices<Choice> {
   default: Choice;
   reserve: Choice;
