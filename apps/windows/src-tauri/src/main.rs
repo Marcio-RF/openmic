@@ -21,6 +21,7 @@ mod resampler;
 mod screens;
 mod session;
 mod single_instance;
+mod storage;
 mod tray;
 mod web_content;
 #[cfg(test)]
@@ -36,6 +37,7 @@ use http::HttpAdapter;
 use language::Language;
 use recorder::Audios;
 use single_instance::SingleInstance;
+use storage::Documents;
 
 fn main() {
     match SingleInstance::acquire() {
@@ -60,6 +62,8 @@ fn run(instance: SingleInstance) {
             groq_key::save_groq_key,
             http::send_http,
             language::system_language,
+            storage::read_document,
+            storage::write_document,
             dictation::finish_dictation,
             // Diagnostics window
             diagnostics::diagnostics,
@@ -84,6 +88,9 @@ fn set_up(app: &App, instance: SingleInstance) -> Result<(), Box<dyn std::error:
         move || vault.read(),
         move |reference| audios.read(reference),
     )?);
+    // Not the roaming folder, which goes to the other PCs of a company user.
+    let data = app.path().app_local_data_dir()?;
+    app.manage(Documents::new(data.join("documents")));
     dictation::set_up(app.handle());
 
     let strings = Language::of_system().strings();

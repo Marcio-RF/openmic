@@ -63,6 +63,7 @@ export type HttpError =
   /** The platform failed to read the saved key. */
   | "vault";
 
+/** Rejects when the platform could not read or write the document. */
 export interface StoragePort {
   /** Resolves with `null` when there is no document with that name. */
   read(name: string): Promise<JsonValue>;

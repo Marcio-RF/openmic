@@ -11,6 +11,7 @@ import type {
   DictationResult,
   HttpRequest,
   HttpResult,
+  JsonValue,
   Recording,
 } from "@openmic/core";
 import { invoke } from "@tauri-apps/api/core";
@@ -47,6 +48,15 @@ export const sendHttp = (request: HttpRequest) =>
 
 /** The language tag of the system, such as `pt-BR`. */
 export const systemLanguage = () => invoke<string>("system_language");
+
+/** Null when there is no document with that name. */
+export const readDocument = (name: string) =>
+  invoke<JsonValue>("read_document", { name });
+
+export const writeDocument = (
+  name: string,
+  document: JsonValue,
+): Promise<void> => invoke("write_document", { name, document });
 
 /** What the core hears about a Ditado. One that is cancelled never stops. */
 export type DictationEvent =

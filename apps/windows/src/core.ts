@@ -1,5 +1,10 @@
 import { createCore } from "@openmic/core";
-import { sendHttp, systemLanguage } from "./native";
+import {
+  readDocument,
+  sendHttp,
+  systemLanguage,
+  writeDocument,
+} from "./native";
 
 /**
  * The core, with the Windows adapters. It belongs in the settings window, the
@@ -8,6 +13,9 @@ import { sendHttp, systemLanguage } from "./native";
 export const core = createCore({
   // `http.rs`
   http: { send: sendHttp },
+  // `storage.rs`
+  storage: { read: readDocument, write: writeDocument },
+  clock: { now: () => Date.now() },
   // `language.rs`
   system: { language: systemLanguage },
 });

@@ -94,6 +94,12 @@ comes with a copy of it, `packages/core/src/models.v1.json`: change both, or the
 tests of the core fail. The core adds the language of the dictation to the end of
 the prompt, and puts the text between `<ditado>` and `</ditado>`.
 
+When Groq cannot serve a default model, the core asks the reserve in the same
+dictation (`packages/core/src/reserve.ts`). The document `model-status` keeps
+which models are offline and until when the cleanup one is at its limit. On
+Windows, each document is a JSON file in
+`%LOCALAPPDATA%\<identifier of the app>\documents`.
+
 ### The Groq risk check
 
 `tools/groq-risk` answers, with your own Groq key, how language detection and

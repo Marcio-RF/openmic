@@ -7,12 +7,14 @@ use tauri::{Context, Wry, ipc::Origin};
 
 use crate::screens::{DIAGNOSTICS, SETTINGS};
 
-const ACCESS: [(&str, &[&str]); 8] = [
+const ACCESS: [(&str, &[&str]); 10] = [
     ("interface_language", &[SETTINGS, DIAGNOSTICS]),
     ("saved_groq_key", &[SETTINGS]),
     ("save_groq_key", &[SETTINGS]),
     ("send_http", &[SETTINGS]),
     ("system_language", &[SETTINGS]),
+    ("read_document", &[SETTINGS]),
+    ("write_document", &[SETTINGS]),
     ("finish_dictation", &[SETTINGS]),
     ("diagnostics", &[DIAGNOSTICS]),
     ("clear_diagnostics", &[DIAGNOSTICS]),

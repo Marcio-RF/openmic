@@ -10,6 +10,8 @@ const COMMANDS: &[&str] = &[
     "save_groq_key",
     "send_http",
     "system_language",
+    "read_document",
+    "write_document",
     "finish_dictation",
     // Diagnostics window
     "diagnostics",
