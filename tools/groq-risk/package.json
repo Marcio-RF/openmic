@@ -4,6 +4,10 @@
   "private": true,
   "license": "MIT",
   "type": "module",
+  "exports": {
+    "./redact": "./src/redact.ts",
+    "./repository": "./src/repository.ts"
+  },
   "scripts": {
     "lint": "eslint .",
     "typecheck": "tsc -p .",
