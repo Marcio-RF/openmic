@@ -4,7 +4,7 @@ import {
   type Recording,
 } from "./dictation";
 import { validateKey, type KeyState } from "./key";
-import { EMBEDDED_MODELS } from "./models";
+import { EMBEDDED_MODELS, type ModelsFile } from "./models";
 import type { Ports } from "./ports";
 
 export type {
@@ -16,6 +16,8 @@ export type {
 } from "./dictation";
 export type { JsonValue } from "./json";
 export type { KeyState } from "./key";
+export { parseModels } from "./models";
+export type { ModelsFile } from "./models";
 export type * from "./ports";
 
 export interface Core {
@@ -28,10 +30,12 @@ export interface Core {
   processDictation(recording: Recording): Promise<DictationResult>;
 }
 
-export function createCore(ports: Ports): Core {
+export function createCore(
+  ports: Ports,
+  models: ModelsFile = EMBEDDED_MODELS,
+): Core {
   return {
     validateKey: () => validateKey(ports),
-    processDictation: (recording) =>
-      processDictation(ports, EMBEDDED_MODELS, recording),
+    processDictation: (recording) => processDictation(ports, models, recording),
   };
 }

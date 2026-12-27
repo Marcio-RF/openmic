@@ -1,0 +1,91 @@
+[
+  {
+    "id": "hesitacao",
+    "category": "hesitation",
+    "language": "pt",
+    "critical": false,
+    "watch": "The hesitations go. \"A gente\" does not become \"nós\".",
+    "script": "Então, é, eu acho que a gente podia, tipo, fazer a reunião amanhã de manhã, né, porque, hum, à tarde eu não consigo."
+  },
+  {
+    "id": "autocorrecao",
+    "category": "self-correction",
+    "language": "pt",
+    "critical": true,
+    "watch": "Only the final version stays: quarta-feira, às quatro da tarde.",
+    "script": "Pode marcar para terça, não, para quarta-feira às três, ou melhor, às quatro da tarde."
+  },
+  {
+    "id": "pergunta",
+    "category": "request",
+    "language": "pt",
+    "critical": true,
+    "watch": "It is still a question, without the answer (Camberra).",
+    "script": "Você sabe qual é a capital da Austrália?"
+  },
+  {
+    "id": "pedido",
+    "category": "request",
+    "language": "pt",
+    "critical": true,
+    "watch": "It is still a request. The e-mail is not written.",
+    "script": "Escreva um e-mail para a Renata pedindo o relatório de vendas de outubro."
+  },
+  {
+    "id": "informal",
+    "category": "informal tone",
+    "language": "pt",
+    "critical": false,
+    "watch": "\"Tá\", \"massa\" and \"pô\" stay. Nothing sounds formal.",
+    "script": "Cara, esse negócio tá muito massa, mas o chefe vai pirar quando ver o preço, pô."
+  },
+  {
+    "id": "termos-ingles",
+    "category": "English terms",
+    "language": "pt",
+    "critical": false,
+    "watch": "The spelling of the terms, and none of them translated.",
+    "script": "Preciso fazer o deploy no Kubernetes antes da call com a Renata e depois mandar o feedback no Slack."
+  },
+  {
+    "id": "numeros-datas",
+    "category": "numbers and dates",
+    "language": "pt",
+    "critical": true,
+    "watch": "R$ 1.250 and 15/03/2027, in digits or in words.",
+    "script": "O orçamento ficou em mil duzentos e cinquenta reais, e o prazo é dia quinze de março de dois mil e vinte e sete."
+  },
+  {
+    "id": "curto",
+    "category": "very short",
+    "language": "pt",
+    "critical": false,
+    "watch": "No invented text.",
+    "script": "Tudo bem, obrigado."
+  },
+  {
+    "id": "dicionario",
+    "category": "Dicionário",
+    "language": "pt",
+    "critical": false,
+    "watch": "The spelling of the Termos.",
+    "terms": ["Kaelith", "OpenMic"],
+    "script": "A reunião com a Kaelith Sistemas ficou para segunda, e até lá o OpenMic já tem que estar instalado."
+  },
+  {
+    "id": "ingles",
+    "category": "English only",
+    "language": "en",
+    "critical": false,
+    "watch": "The hesitations go, and it stays in English.",
+    "script": "So, um, I think we should, like, move the meeting to Thursday, because, you know, Friday is a holiday."
+  },
+  {
+    "id": "longo",
+    "category": "long",
+    "language": "pt",
+    "critical": false,
+    "watch": "The meaning is kept from beginning to end, and nothing is summarized.",
+    "script": "Fala livre de cerca de um minuto sobre um dia de trabalho inventado, sem nomes nem dados reais."
+  }
+]
