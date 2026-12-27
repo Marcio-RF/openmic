@@ -3,6 +3,7 @@ import {
   FakeClock,
   FakeHttp,
   FakeStorage,
+  FakeSystem,
   throughJson,
   type ScheduledHttpResult,
 } from "./fakes";
@@ -12,6 +13,8 @@ export interface CoreCase {
   description: string;
   documents: Record<string, JsonValue>;
   clock: string;
+  /** The language tag of the system, such as `pt-BR`. */
+  systemLanguage: string;
   http: ScheduledHttpResult[];
   call: { operation: keyof Core; input: JsonValue };
   expect: Observed;
@@ -27,11 +30,23 @@ export interface Observed {
 
 export async function runCase(
   createCore: (ports: Ports) => Core,
-  { documents, clock, http: scheduled, call, expect: expected }: CoreCase,
+  {
+    documents,
+    clock,
+    systemLanguage,
+    http: scheduled,
+    call,
+    expect: expected,
+  }: CoreCase,
 ): Promise<Observed> {
   const http = new FakeHttp(scheduled);
   const storage = new FakeStorage(documents);
-  const core = createCore({ http, storage, clock: new FakeClock(clock) });
+  const core = createCore({
+    http,
+    storage,
+    clock: new FakeClock(clock),
+    system: new FakeSystem(systemLanguage),
+  });
   // A case is untyped JSON, so the core is called the way Kotlin will call it.
   const operations = core as unknown as Record<
     keyof Core,

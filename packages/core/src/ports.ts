@@ -8,6 +8,7 @@ export interface Ports {
   http: HttpPort;
   storage: StoragePort;
   clock: ClockPort;
+  system: SystemPort;
 }
 
 export interface HttpPort {
@@ -71,4 +72,9 @@ export interface StoragePort {
 export interface ClockPort {
   /** Milliseconds since the Unix epoch. */
   now(): number;
+}
+
+export interface SystemPort {
+  /** The language tag of the system, such as `pt-BR`. */
+  language(): Promise<string>;
 }

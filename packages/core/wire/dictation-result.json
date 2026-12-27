@@ -1,0 +1,23 @@
+{
+  "text": {
+    "type": "text",
+    "text": "Olá! Tudo certo?"
+  },
+  "no-connection": {
+    "type": "no-connection"
+  },
+  "rate-limited": {
+    "type": "rate-limited",
+    "retryAfterSeconds": 120
+  },
+  "key-refused": {
+    "type": "key-refused"
+  },
+  "key-missing": {
+    "type": "key-missing"
+  },
+  "unavailable": {
+    "type": "unavailable",
+    "status": 503
+  }
+}

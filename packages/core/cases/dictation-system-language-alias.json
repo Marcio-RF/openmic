@@ -1,0 +1,62 @@
+{
+  "description": "A system language that Whisper knows by another code is sent with that code",
+  "documents": {},
+  "clock": "2026-01-02T03:04:05.000Z",
+  "systemLanguage": "nb-NO",
+  "http": [
+    {
+      "type": "response",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "text": " Hei."
+      }
+    }
+  ],
+  "call": {
+    "operation": "processDictation",
+    "input": {
+      "audioRef": "recording-7",
+      "durationMs": 4200
+    }
+  },
+  "expect": {
+    "result": {
+      "value": {
+        "type": "text",
+        "text": "Hei."
+      }
+    },
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/audio/transcriptions",
+        "timeoutMs": 15000,
+        "body": {
+          "type": "multipart",
+          "parts": [
+            {
+              "name": "model",
+              "value": "whisper-large-v3-turbo"
+            },
+            {
+              "name": "temperature",
+              "value": "0"
+            },
+            {
+              "name": "language",
+              "value": "no"
+            },
+            {
+              "name": "file",
+              "fileRef": "recording-7"
+            }
+          ]
+        }
+      }
+    ],
+    "documents": {}
+  }
+}

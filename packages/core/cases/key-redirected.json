@@ -2,6 +2,7 @@
   "description": "A redirect, which the adapter does not follow with the key, does not make the key valid",
   "documents": {},
   "clock": "2026-01-02T03:04:05.000Z",
+  "systemLanguage": "pt-BR",
   "http": [
     {
       "type": "response",

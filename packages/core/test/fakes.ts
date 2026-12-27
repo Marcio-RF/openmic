@@ -5,6 +5,7 @@ import type {
   HttpResult,
   JsonValue,
   StoragePort,
+  SystemPort,
 } from "../src/index";
 
 /** Copies through JSON, as the Kotlin/QuickJS boundary does. */
@@ -78,5 +79,17 @@ export class FakeClock implements ClockPort {
 
   now(): number {
     return this.#now;
+  }
+}
+
+export class FakeSystem implements SystemPort {
+  readonly #language: string;
+
+  constructor(language: string) {
+    this.#language = language;
+  }
+
+  language(): Promise<string> {
+    return Promise.resolve(this.#language);
   }
 }
