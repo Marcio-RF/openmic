@@ -43,6 +43,7 @@ enum Method {
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 enum Body {
+    Json { value: serde_json::Value },
     Multipart { parts: Vec<BodyPart> },
 }
 
@@ -157,9 +158,15 @@ impl HttpAdapter {
             .request(method, url)
             .timeout(Duration::from_millis(request.timeout_ms))
             .headers(caller_headers(&request.headers)?);
-        if let Some(Body::Multipart { parts }) = request.body {
-            prepared = prepared.multipart(self.form(parts, to_groq)?);
+        // What the user said only goes to Groq, whatever the webview asks for.
+        if request.body.is_some() && !to_groq {
+            return Err(HttpError::InvalidRequest);
         }
+        prepared = match request.body {
+            Some(Body::Json { value }) => prepared.json(&value),
+            Some(Body::Multipart { parts }) => prepared.multipart(self.form(parts)?),
+            None => prepared,
+        };
         let mut prepared = prepared.build().map_err(|_| HttpError::InvalidRequest)?;
         if !to_groq {
             return Ok(Some((prepared, None)));
@@ -173,16 +180,12 @@ impl HttpAdapter {
         Ok(Some((prepared, Some(key))))
     }
 
-    /// The voice of the user only goes to Groq, whatever the webview asks for.
-    fn form(&self, parts: Vec<BodyPart>, to_groq: bool) -> Result<Form, HttpError> {
+    fn form(&self, parts: Vec<BodyPart>) -> Result<Form, HttpError> {
         parts.into_iter().try_fold(Form::new(), |form, part| {
             Ok(match part {
                 BodyPart::Text { name, value } => form.text(name, value),
                 BodyPart::File { name, file_ref } => {
-                    let audio = to_groq
-                        .then(|| (self.read_audio)(&file_ref))
-                        .flatten()
-                        .ok_or(HttpError::InvalidRequest)?;
+                    let audio = (self.read_audio)(&file_ref).ok_or(HttpError::InvalidRequest)?;
                     // Groq tells the format by the extension.
                     let part = Part::bytes(audio)
                         .file_name("audio.wav")

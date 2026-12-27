@@ -146,6 +146,7 @@ fn carry_out(app: &AppHandle, dictation: &State<'_, Dictation>, effect: Effect) 
                 });
             });
         }
+        Effect::Warn(warning) => eprintln!("About the text of the Ditado: {warning:?}"),
         Effect::Report(failure) => eprintln!("The Ditado gave no text: {failure:?}"),
     }
 }

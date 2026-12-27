@@ -36,6 +36,8 @@ pub enum Effect {
         window: Option<Window>,
         text: DictatedText,
     },
+    /// The text goes in, but the user has to know this about it.
+    Warn(Warning),
     /// The Ditado ended without a text, for this reason.
     Report(Answer),
 }
@@ -51,6 +53,13 @@ impl fmt::Debug for DictatedText {
     }
 }
 
+/// `DictationWarning` in `packages/core/src/dictation.ts`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Warning {
+    InsertedWithoutCleanup,
+}
+
 /// `DictationResult` in `packages/core/src/dictation.ts`, and what happens when
 /// there is none.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -62,6 +71,7 @@ impl fmt::Debug for DictatedText {
 pub enum Answer {
     Text {
         text: DictatedText,
+        warnings: Vec<Warning>,
     },
     NoConnection,
     RateLimited {
@@ -163,9 +173,10 @@ impl Session {
         self.phase = Phase::Idle;
         let mut effects = vec![Effect::DeleteAudio(id)];
         match answer {
-            Answer::Text { text } if text.0.is_empty() => {}
-            Answer::Text { text } => {
+            Answer::Text { text, .. } if text.0.is_empty() => {}
+            Answer::Text { text, warnings } => {
                 self.phase = Phase::Inserting;
+                effects.extend(warnings.into_iter().map(Effect::Warn));
                 effects.push(Effect::Insert { id, window, text });
             }
             failure => effects.push(Effect::Report(failure)),
@@ -221,6 +232,7 @@ mod tests {
     fn text(text: &str) -> Answer {
         Answer::Text {
             text: DictatedText(text.into()),
+            warnings: vec![],
         }
     }
 
@@ -362,6 +374,27 @@ mod tests {
     }
 
     #[test]
+    fn a_text_without_the_limpeza_is_inserted_with_a_warning() {
+        let mut session = processing();
+        let answer = Answer::Text {
+            text: DictatedText("é olá".into()),
+            warnings: vec![Warning::InsertedWithoutCleanup],
+        };
+        assert_eq!(
+            session.on_answer(1, answer),
+            [
+                Effect::DeleteAudio(1),
+                Effect::Warn(Warning::InsertedWithoutCleanup),
+                Effect::Insert {
+                    id: 1,
+                    window: WINDOW,
+                    text: DictatedText("é olá".into())
+                }
+            ]
+        );
+    }
+
+    #[test]
     fn an_empty_text_is_not_inserted() {
         let mut session = processing();
         assert_eq!(session.on_answer(1, text("")), [Effect::DeleteAudio(1)]);
@@ -409,7 +442,13 @@ mod tests {
                     retry_after_seconds: Some(120),
                 },
             ),
-            ("text", text("Olá! Tudo certo?")),
+            (
+                "text",
+                Answer::Text {
+                    text: DictatedText("Olá! Tudo certo?".into()),
+                    warnings: vec![Warning::InsertedWithoutCleanup],
+                },
+            ),
             ("unavailable", Answer::Unavailable { status: 503 }),
         ];
         assert_eq!(

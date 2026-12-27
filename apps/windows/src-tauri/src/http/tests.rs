@@ -63,6 +63,21 @@ fn transcription(url: &str, file: &str) -> HttpRequest {
     serde_json::from_value(request).unwrap()
 }
 
+/// A body like that of the Limpeza.
+fn cleanup_body(text: &str) -> serde_json::Value {
+    json!({ "temperature": 0, "messages": [{ "role": "user", "content": text }] })
+}
+
+fn cleanup(url: &str, text: &str) -> HttpRequest {
+    serde_json::from_value(json!({
+        "method": "POST",
+        "url": url,
+        "timeoutMs": 5000,
+        "body": { "type": "json", "value": cleanup_body(text) },
+    }))
+    .unwrap()
+}
+
 fn adapter_with_key(groq: &str) -> HttpAdapter {
     adapter(groq, || Ok(GroqKey::parse(FAKE_KEY)))
 }
@@ -180,6 +195,7 @@ fn the_requests_of_the_core_are_understood() {
 
         let expected = match entry.as_str() {
             "transcription" => ("POST", "/openai/v1/audio/transcriptions", 15),
+            "cleanup" => ("POST", "/openai/v1/chat/completions", 3),
             _ => ("GET", "/openai/v1/models", 10),
         };
         let seconds = request.timeout().unwrap().as_secs();
@@ -190,7 +206,7 @@ fn the_requests_of_the_core_are_understood() {
         );
         assert_eq!(
             request.body().is_some(),
-            entry == "transcription",
+            ["transcription", "cleanup"].contains(&entry.as_str()),
             "{entry}"
         );
         let accept = request.headers().get("accept");
@@ -238,14 +254,34 @@ fn the_audio_goes_to_groq_with_the_fields_of_the_core() {
 }
 
 #[test]
-fn an_audio_goes_nowhere_but_to_groq() {
+fn a_text_goes_to_groq_as_the_json_of_the_core() {
+    let server = FakeServer::start(|_| answer("ok"));
+    let groq = server.origin(FAKE_GROQ);
+
+    block_on(adapter_with_key(&groq).send(cleanup(&groq, "Olá, \"você\"\n"))).unwrap();
+
+    let request = &server.requests()[0];
+    assert_eq!(request.line, "POST / HTTP/1.1");
+    assert_eq!(request.all("authorization"), [bearer()]);
+    assert_eq!(request.all("content-type"), ["application/json"]);
+    let body: serde_json::Value = serde_json::from_slice(&request.body).unwrap();
+    assert_eq!(body, cleanup_body("Olá, \"você\"\n"));
+}
+
+#[test]
+fn what_the_user_said_goes_nowhere_but_to_groq() {
     let server = FakeServer::start(|_| answer("ok"));
     let adapter = adapter_with_key(&server.origin(FAKE_GROQ));
+    let elsewhere = server.origin("other.test");
 
-    let elsewhere = transcription(&server.origin("other.test"), "recording-7");
-    let result = block_on(adapter.send(elsewhere));
+    for request in [
+        transcription(&elsewhere, "recording-7"),
+        cleanup(&elsewhere, "Olá"),
+    ] {
+        let result = block_on(adapter.send(request));
+        assert_eq!(result, Err(HttpError::InvalidRequest));
+    }
 
-    assert_eq!(result, Err(HttpError::InvalidRequest));
     assert!(server.requests().is_empty());
 }
 
@@ -470,7 +506,7 @@ fn a_request_with_a_part_that_would_be_lost_is_refused() {
         "method": "GET",
         "url": "https://api.groq.com/",
         "timeoutMs": 5000,
-        "body": { "type": "json", "value": 1 },
+        "body": { "type": "text", "value": "1" },
     });
     assert!(serde_json::from_value::<HttpRequest>(request).is_err());
 }
@@ -515,6 +551,7 @@ fn neither_the_key_nor_a_dictated_text_appears_in_logs() {
         block_on(adapter.send(get(&format!("{groq}{path}")))).unwrap();
     }
     block_on(adapter.send(transcription(&groq, "recording-7"))).unwrap();
+    block_on(adapter.send(cleanup(&groq, "what the user said"))).unwrap();
 
     assert!(server.requests()[0].text.contains(FAKE_KEY));
     let logged = LOG.0.lock().unwrap().clone();
