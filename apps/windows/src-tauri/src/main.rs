@@ -76,7 +76,7 @@ fn set_up(app: &App, instance: SingleInstance) -> Result<(), Box<dyn std::error:
     }
     let vault = Arc::new(Vault::open(&app.config().identifier)?);
     app.manage(vault.clone());
-    app.manage(HttpAdapter::new(move || vault.read())?);
+    app.manage(HttpAdapter::new(move || vault.read(), |_| None)?);
 
     let strings = Language::of_system().strings();
     screens::create(app, &strings)?;

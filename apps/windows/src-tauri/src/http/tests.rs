@@ -36,7 +36,31 @@ fn adapter(
         .fold(Client::builder().no_proxy(), |client, host| {
             client.resolve(host, this_pc)
         });
-    HttpAdapter::build(groq, client, Box::new(read_key)).unwrap()
+    HttpAdapter::build(groq, client, Box::new(read_key), Box::new(read_audio)).unwrap()
+}
+
+/// There is one recording, which is the only thing that a reference can name.
+fn read_audio(reference: &str) -> Option<Vec<u8>> {
+    (reference == "recording-7").then(|| b"RIFF\0\xffaudio".to_vec())
+}
+
+fn shipped() -> HttpAdapter {
+    HttpAdapter::new(|| Ok(GroqKey::parse(FAKE_KEY)), read_audio).unwrap()
+}
+
+/// The request that the core makes, to another address.
+fn transcription(url: &str, file: &str) -> HttpRequest {
+    let case = include_str!("../../../../../packages/core/cases/dictation-transcribed.json");
+    let mut case: serde_json::Value = serde_json::from_str(case).unwrap();
+    let mut request = case["expect"]["requests"][0].take();
+    request["url"] = url.into();
+    let parts = request["body"]["parts"].as_array_mut().unwrap();
+    for part in parts {
+        if part["fileRef"].is_string() {
+            part["fileRef"] = file.into();
+        }
+    }
+    serde_json::from_value(request).unwrap()
 }
 
 fn adapter_with_key(groq: &str) -> HttpAdapter {
@@ -119,7 +143,7 @@ fn the_request_that_the_core_makes_to_check_the_key_gets_the_key() {
     let case = include_str!("../../../../../packages/core/cases/key-valid.json");
     let mut case: serde_json::Value = serde_json::from_str(case).unwrap();
     let request = serde_json::from_value(case["expect"]["requests"][0].take()).unwrap();
-    let adapter = HttpAdapter::new(|| Ok(GroqKey::parse(FAKE_KEY))).unwrap();
+    let adapter = shipped();
 
     let (request, _) = adapter.prepare(request).unwrap().expect("there is a key");
 
@@ -149,23 +173,99 @@ fn results_and_errors_have_the_shape_that_the_core_reads() {
 fn the_requests_of_the_core_are_understood() {
     let requests = include_str!("../../../../../packages/core/wire/http-request.json");
     let requests: BTreeMap<String, HttpRequest> = serde_json::from_str(requests).unwrap();
-    let adapter = HttpAdapter::new(|| Ok(GroqKey::parse(FAKE_KEY))).unwrap();
+    let adapter = shipped();
 
     for (entry, request) in requests {
         let (request, _) = adapter.prepare(request).unwrap().expect("there is a key");
 
-        assert_eq!(request.method(), reqwest::Method::GET, "{entry}");
-        assert_eq!(request.url().path(), "/openai/v1/models", "{entry}");
-        assert_eq!(request.timeout(), Some(&Duration::from_secs(10)), "{entry}");
+        let expected = match entry.as_str() {
+            "transcription" => ("POST", "/openai/v1/audio/transcriptions", 15),
+            _ => ("GET", "/openai/v1/models", 10),
+        };
+        let seconds = request.timeout().unwrap().as_secs();
+        assert_eq!(
+            (request.method().as_str(), request.url().path(), seconds),
+            expected,
+            "{entry}"
+        );
+        assert_eq!(
+            request.body().is_some(),
+            entry == "transcription",
+            "{entry}"
+        );
         let accept = request.headers().get("accept");
         assert_eq!(accept.is_some(), entry == "getWithHeaders", "{entry}");
     }
 }
 
+#[test]
+fn the_audio_goes_to_groq_with_the_fields_of_the_core() {
+    let server = FakeServer::start(|_| answer("ok"));
+    let groq = server.origin(FAKE_GROQ);
+
+    let request = transcription(&groq, "recording-7");
+    block_on(adapter_with_key(&groq).send(request)).unwrap();
+
+    let request = &server.requests()[0];
+    assert_eq!(request.line, "POST / HTTP/1.1");
+    assert_eq!(request.all("authorization"), [bearer()]);
+    let boundary = request.all("content-type")[0]
+        .strip_prefix("multipart/form-data; boundary=")
+        .unwrap();
+    let field = |name: &str, value: &str| {
+        format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n"
+        )
+    };
+    let expected = [
+        field("model", "whisper-large-v3-turbo").as_bytes(),
+        field("temperature", "0").as_bytes(),
+        field("language", "pt").as_bytes(),
+        format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; \
+             filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\n"
+        )
+        .as_bytes(),
+        b"RIFF\0\xffaudio\r\n",
+        format!("--{boundary}--\r\n").as_bytes(),
+    ]
+    .concat();
+    assert_eq!(
+        String::from_utf8_lossy(&request.body),
+        String::from_utf8_lossy(&expected)
+    );
+    assert_eq!(request.body, expected);
+}
+
+#[test]
+fn an_audio_goes_nowhere_but_to_groq() {
+    let server = FakeServer::start(|_| answer("ok"));
+    let adapter = adapter_with_key(&server.origin(FAKE_GROQ));
+
+    let elsewhere = transcription(&server.origin("other.test"), "recording-7");
+    let result = block_on(adapter.send(elsewhere));
+
+    assert_eq!(result, Err(HttpError::InvalidRequest));
+    assert!(server.requests().is_empty());
+}
+
+#[test]
+fn a_reference_that_is_not_a_recording_is_refused() {
+    let server = FakeServer::start(|_| answer("ok"));
+    let groq = server.origin(FAKE_GROQ);
+
+    for file in ["recording-8", "C:/Windows/win.ini", ""] {
+        let result = block_on(adapter_with_key(&groq).send(transcription(&groq, file)));
+        assert_eq!(result, Err(HttpError::InvalidRequest), "{file:?}");
+    }
+
+    assert!(server.requests().is_empty());
+}
+
 /// The rule of the shipped app, with its real address. Nothing is sent.
 #[test]
 fn only_the_exact_address_of_groq_gets_the_key() {
-    let adapter = HttpAdapter::new(|| Ok(GroqKey::parse(FAKE_KEY))).unwrap();
+    let adapter = shipped();
     let authorization = |url: &str| {
         adapter.prepare(get(url)).map(|prepared| {
             let (request, _) = prepared.expect("there is a key");
@@ -394,7 +494,7 @@ static LOG: LogCapture = LogCapture(Mutex::new(String::new()));
 /// Everything that the crates log at the most detailed level, from saving the
 /// key to an answer, a redirect and a failure.
 #[test]
-fn the_key_never_appears_in_logs() {
+fn neither_the_key_nor_a_dictated_text_appears_in_logs() {
     log::set_logger(&LOG).unwrap();
     log::set_max_level(log::LevelFilter::Trace);
     let vault = TestVault::new("logs");
@@ -403,7 +503,7 @@ fn the_key_never_appears_in_logs() {
         "/redirect" => redirect("http://other.test/"),
         // Not HTTP, which makes the request fail.
         "/broken" => "nonsense".into(),
-        _ => answer("ok"),
+        _ => answer(r#"{"text":"what the user said"}"#),
     });
     let groq = server.origin(FAKE_GROQ);
     let adapter = adapter(&groq, {
@@ -414,10 +514,12 @@ fn the_key_never_appears_in_logs() {
     for path in ["/", "/redirect", "/broken"] {
         block_on(adapter.send(get(&format!("{groq}{path}")))).unwrap();
     }
+    block_on(adapter.send(transcription(&groq, "recording-7"))).unwrap();
 
     assert!(server.requests()[0].text.contains(FAKE_KEY));
     let logged = LOG.0.lock().unwrap().clone();
     assert!(logged.contains("keyring_core"), "{logged}");
     assert!(logged.contains("reqwest"), "{logged}");
     assert!(!logged.contains(FAKE_KEY), "{logged}");
+    assert!(!logged.contains("what the user said"), "{logged}");
 }
