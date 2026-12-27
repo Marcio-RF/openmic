@@ -236,6 +236,43 @@ fn millis(duration: Duration) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::wire::assert_variants;
+
+    #[test]
+    fn gestures_have_the_shape_that_the_window_reads() {
+        assert_variants!(include_str!("../../wire/gesture.json"), Gesture, {
+            Gesture::Started { .. } => "started": Gesture::Started {
+                pressed_last: Modifier::Win,
+            },
+            Gesture::HandsFree { .. } => "handsFree": Gesture::HandsFree {
+                held_ms: 142,
+                released_first: Modifier::Win,
+            },
+            Gesture::Finished { .. } => "finished": Gesture::Finished {
+                by: FinishedBy::Hold,
+                held_ms: 850,
+                released_first: Modifier::Ctrl,
+            },
+            Gesture::Cancelled { .. } => "cancelled": Gesture::Cancelled {
+                by: CancelledBy::Esc,
+                held_ms: None,
+            },
+            Gesture::EscPassed => "escPassed": Gesture::EscPassed,
+        });
+        assert_variants!(include_str!("../../wire/modifier.json"), Modifier, {
+            Modifier::Ctrl => "ctrl": Modifier::Ctrl,
+            Modifier::Win => "win": Modifier::Win,
+        });
+        assert_variants!(include_str!("../../wire/finished-by.json"), FinishedBy, {
+            FinishedBy::Tap => "tap": FinishedBy::Tap,
+            FinishedBy::Hold => "hold": FinishedBy::Hold,
+        });
+        assert_variants!(include_str!("../../wire/cancelled-by.json"), CancelledBy, {
+            CancelledBy::OtherKey => "otherKey": CancelledBy::OtherKey,
+            CancelledBy::Esc => "esc": CancelledBy::Esc,
+            CancelledBy::LostRelease => "lostRelease": CancelledBy::LostRelease,
+        });
+    }
 
     /// A keyboard under the test's control, with its own clock.
     #[derive(Default)]

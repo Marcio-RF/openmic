@@ -1,0 +1,12 @@
+{
+  "starting": {
+    "status": "starting"
+  },
+  "listening": {
+    "status": "listening"
+  },
+  "failed": {
+    "status": "failed",
+    "message": "access denied"
+  }
+}

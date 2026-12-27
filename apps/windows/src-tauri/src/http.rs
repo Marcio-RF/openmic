@@ -51,7 +51,8 @@ pub enum HttpResult {
     NoKey,
 }
 
-/// The request was not sent. It says nothing about the request itself.
+/// `HttpError` in `packages/core/src/ports.ts`. The request was not sent, which
+/// says nothing about the request itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum HttpError {

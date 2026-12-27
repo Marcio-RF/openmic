@@ -1,0 +1,25 @@
+{
+  "started": {
+    "kind": "started",
+    "pressedLast": "win"
+  },
+  "handsFree": {
+    "kind": "handsFree",
+    "heldMs": 142,
+    "releasedFirst": "win"
+  },
+  "finished": {
+    "kind": "finished",
+    "by": "hold",
+    "heldMs": 850,
+    "releasedFirst": "ctrl"
+  },
+  "cancelled": {
+    "kind": "cancelled",
+    "by": "esc",
+    "heldMs": null
+  },
+  "escPassed": {
+    "kind": "escPassed"
+  }
+}

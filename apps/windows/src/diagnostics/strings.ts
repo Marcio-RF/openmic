@@ -1,5 +1,5 @@
 import { defineStrings } from "../language";
-import type { Modifier } from "./snapshot";
+import type { Modifier } from "../native";
 
 const keyNames: Record<Modifier, string> = { ctrl: "Ctrl", win: "Win" };
 

@@ -6,7 +6,10 @@ use serde_json::json;
 use tauri::async_runtime::block_on;
 
 use super::*;
-use crate::groq_key::tests::{FAKE_KEY, TestVault};
+use crate::{
+    groq_key::tests::{FAKE_KEY, TestVault},
+    wire::assert_variants,
+};
 
 mod fake_server;
 use fake_server::{FakeServer, answer, redirect};
@@ -121,6 +124,42 @@ fn the_request_that_the_core_makes_to_check_the_key_gets_the_key() {
     let (request, _) = adapter.prepare(request).unwrap().expect("there is a key");
 
     assert_eq!(request.headers()[AUTHORIZATION], bearer());
+}
+
+#[test]
+fn results_and_errors_have_the_shape_that_the_core_reads() {
+    assert_variants!(include_str!("../../../../../packages/core/wire/http-result.json"), HttpResult, {
+        HttpResult::Response { .. } => "response": HttpResult::Response {
+            status: 429,
+            headers: BTreeMap::from([("retry-after".into(), "12".into())]),
+            body: "slow".into(),
+        },
+        HttpResult::Timeout => "timeout": HttpResult::Timeout,
+        HttpResult::NetworkError => "network-error": HttpResult::NetworkError,
+        HttpResult::NoKey => "no-key": HttpResult::NoKey,
+    });
+    assert_variants!(include_str!("../../../../../packages/core/wire/http-error.json"), HttpError, {
+        HttpError::InvalidRequest => "invalidRequest": HttpError::InvalidRequest,
+        HttpError::Vault => "vault": HttpError::Vault,
+    });
+}
+
+/// Nothing is sent.
+#[test]
+fn the_requests_of_the_core_are_understood() {
+    let requests = include_str!("../../../../../packages/core/wire/http-request.json");
+    let requests: BTreeMap<String, HttpRequest> = serde_json::from_str(requests).unwrap();
+    let adapter = HttpAdapter::new(|| Ok(GroqKey::parse(FAKE_KEY))).unwrap();
+
+    for (entry, request) in requests {
+        let (request, _) = adapter.prepare(request).unwrap().expect("there is a key");
+
+        assert_eq!(request.method(), reqwest::Method::GET, "{entry}");
+        assert_eq!(request.url().path(), "/openai/v1/models", "{entry}");
+        assert_eq!(request.timeout(), Some(&Duration::from_secs(10)), "{entry}");
+        let accept = request.headers().get("accept");
+        assert_eq!(accept.is_some(), entry == "getWithHeaders", "{entry}");
+    }
 }
 
 /// The rule of the shipped app, with its real address. Nothing is sent.

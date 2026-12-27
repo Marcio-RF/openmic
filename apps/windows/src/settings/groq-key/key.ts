@@ -1,15 +1,10 @@
 import type { KeyState } from "@openmic/core";
+import type { KeyError, SavedKey } from "../../native";
 
-/** All that the interface gets to know about the key. `groq_key.rs` sends it. */
-export interface SavedKey {
-  last4: string;
-}
-
-/** Credential Manager, as `groq_key.rs` offers it. */
+/** Credential Manager, as `groq_key.rs` offers it. Rejects with a `KeyError`. */
 export interface Vault {
   /** Null when there is no key. */
   read(): Promise<SavedKey | null>;
-  /** Rejects with `"malformed"` for what cannot be a key. */
   save(key: string): Promise<SavedKey>;
 }
 
@@ -109,7 +104,7 @@ export function createGroqKey({ vault, validateKey }: GroqKeyPorts): GroqKey {
     try {
       key = await saving;
     } catch (error) {
-      if (error === "malformed") {
+      if ((error as KeyError) === "malformed") {
         change({ saveError: "malformed" });
       } else {
         // Its message is not passed on: it could quote the key. The vault may

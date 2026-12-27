@@ -15,9 +15,8 @@ export interface HttpPort {
    * Resolves with an outcome even when there is no response: a timeout or a
    * network failure is a result, not a rejection.
    *
-   * Rejects when the platform could not send the request at all: it failed to
-   * read the saved key, or the adapter does not support the request. That says
-   * nothing about the key or about the network.
+   * Rejects with an `HttpError` when the platform could not send the request
+   * at all. That says nothing about the key or about the network.
    *
    * The adapter adds the user's key to the requests to Groq, and to no other.
    * It does not follow redirects of those requests, and it drops any
@@ -56,6 +55,12 @@ export type HttpResult =
   | { type: "network-error" }
   /** The request was to Groq and there is no saved key, so it was not sent. */
   | { type: "no-key" };
+
+export type HttpError =
+  /** The adapter does not support the request. */
+  | "invalidRequest"
+  /** The platform failed to read the saved key. */
+  | "vault";
 
 export interface StoragePort {
   /** Resolves with `null` when there is no document with that name. */

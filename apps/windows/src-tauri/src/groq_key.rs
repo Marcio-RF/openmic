@@ -142,7 +142,6 @@ fn vault_error(error: Error) -> KeyError {
 }
 
 /// All that the interface gets to know about the key.
-/// `src/settings/groq-key/key.ts` describes the same shape.
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct SavedKey {
     last4: String,
@@ -182,9 +181,8 @@ pub fn save_groq_key(vault: State<'_, Arc<Vault>>, key: String) -> Result<SavedK
 pub mod tests {
     use std::sync::{Mutex, MutexGuard, PoisonError};
 
-    use serde_json::json;
-
     use super::*;
+    use crate::wire::{assert_same, assert_variants};
 
     /// Made up, and clearly not a key.
     pub const FAKE_KEY: &str = "not-a-real-key-made-up-for-tests-WXYZ";
@@ -234,12 +232,20 @@ pub mod tests {
         assert_eq!(saved(&vault.0), Ok(None));
 
         let shown = save(&vault.0, &format!("  {FAKE_KEY}\n")).unwrap();
-        assert_eq!(
-            serde_json::to_value(&shown).unwrap(),
-            json!({ "last4": "WXYZ" })
+        assert_same(
+            include_str!("../../wire/saved-key.json"),
+            [("saved", serde_json::to_value(&shown).unwrap())],
         );
         assert_eq!(saved(&vault.0), Ok(Some(shown)));
         assert_eq!(vault.0.read(), Ok(GroqKey::parse(FAKE_KEY)));
+    }
+
+    #[test]
+    fn an_error_has_the_shape_that_the_interface_reads() {
+        assert_variants!(include_str!("../../wire/key-error.json"), KeyError, {
+            KeyError::Malformed => "malformed": KeyError::Malformed,
+            KeyError::Vault => "vault": KeyError::Vault,
+        });
     }
 
     #[test]

@@ -1,0 +1,18 @@
+{
+  "inserted": {
+    "kind": "inserted"
+  },
+  "unconfirmed": {
+    "kind": "unconfirmed",
+    "because": {
+      "reason": "notSeen"
+    }
+  },
+  "refused": {
+    "kind": "refused",
+    "because": {
+      "reason": "fieldFailed",
+      "message": "no element"
+    }
+  }
+}
