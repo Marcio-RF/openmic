@@ -138,6 +138,7 @@
           "value": {
             "temperature": 0,
             "model": "new/limpeza",
+            "max_completion_tokens": "{{maxTokensWithReasoning}}",
             "messages": [
               {
                 "role": "system",

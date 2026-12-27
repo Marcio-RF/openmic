@@ -101,6 +101,7 @@
             "temperature": 0,
             "reasoning_effort": "low",
             "include_reasoning": false,
+            "max_completion_tokens": "{{maxTokensWithReasoning}}",
             "messages": [
               {
                 "role": "system",

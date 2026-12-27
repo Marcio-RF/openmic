@@ -1,6 +1,6 @@
 import { GROQ_API, retryAfterSeconds } from "./groq";
 import type { ModelStatus } from "./model-status";
-import type { Choices, PromptedModelChoice } from "./models";
+import type { Choices, ModelParameters, PromptedModelChoice } from "./models";
 import type { HttpRequest, HttpResult, Ports } from "./ports";
 import { askWithReserve } from "./reserve";
 
@@ -62,6 +62,7 @@ function cleanupRequest(
       value: {
         ...parameters,
         model,
+        max_completion_tokens: maxTokens(text, parameters),
         messages: [
           { role: "system", content: prompt + context },
           { role: "user", content: `<ditado>${text}</ditado>` },
@@ -69,6 +70,20 @@ function cleanupRequest(
       },
     },
   };
+}
+
+/**
+ * A limit of the answer that a good Limpeza never reaches, since it does not add
+ * text. Without one, Groq reserves so much for the answer that it refuses the
+ * request in a free account, which has 1000 tokens a minute on some models.
+ */
+function maxTokens(text: string, parameters: ModelParameters): number {
+  const words = text.split(/\s+/).length;
+  // Thai, Chinese and Japanese have no spaces between the words.
+  const withoutSpaces = text.match(/[\u0e00-\uffff]/g)?.length ?? 0;
+  // The reasoning counts too, and a model may reason without being asked to.
+  const reasoning = parameters.reasoning_effort === "none" ? 0 : 512;
+  return (words + withoutSpaces) * 3 + 64 + reasoning;
 }
 
 /** 3 s for up to 30 s of speech, and 1 s more for each 30 s that start. */

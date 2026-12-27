@@ -16,7 +16,10 @@ import {
  * `{{cleanup.default.prompt}}` and `{{cleanup.reserve.prompt}}` stand for those
  * prompts of `models.v1.json`, and `{{embedded.fingerprint}}` for what tells the
  * copy in the app from another, so that a change to the file does not change the
- * cases.
+ * cases. In a request of the Limpeza, `{{maxTokens}}` stands for the limit of
+ * the answer, by the words of its `<ditado>`, and `{{maxTokensWithReasoning}}`
+ * for that of a model that reasons. `dictation-transcribed.json` and
+ * `cleanup-reserve-model-not-found.json` have the real numbers.
  */
 export interface CoreCase {
   description: string;
@@ -31,16 +34,32 @@ export interface CoreCase {
 
 /** Reads a JSON file of the tests, with the values in their places. */
 export function parseWithModels(json: string): unknown {
-  return JSON.parse(json, (_, value: unknown) =>
-    typeof value === "string"
-      ? value
-          .replace(
-            /\{\{cleanup\.(default|reserve)\.prompt\}\}/,
-            (_, role: "default" | "reserve") => models.cleanup[role].prompt,
-          )
-          .replace("{{embedded.fingerprint}}", EMBEDDED_FINGERPRINT)
-      : value,
+  return JSON.parse(json, (key, value: unknown) =>
+    key === "value"
+      ? withMaxTokens(value)
+      : typeof value === "string"
+        ? value
+            .replace(
+              /\{\{cleanup\.(default|reserve)\.prompt\}\}/,
+              (_, role: "default" | "reserve") => models.cleanup[role].prompt,
+            )
+            .replace("{{embedded.fingerprint}}", EMBEDDED_FINGERPRINT)
+        : value,
   );
+}
+
+/** The body of a Limpeza, with the number in its place. */
+function withMaxTokens(value: unknown): unknown {
+  const body = value as {
+    max_completion_tokens?: unknown;
+    messages: [unknown, { content: string }];
+  } | null;
+  const margin = { "{{maxTokens}}": 64, "{{maxTokensWithReasoning}}": 576 }[
+    String(body?.max_completion_tokens)
+  ];
+  if (!body || margin === undefined) return value;
+  const words = body.messages[1].content.split(" ").length;
+  return { ...body, max_completion_tokens: words * 3 + margin };
 }
 
 export interface Observed {

@@ -100,7 +100,8 @@ the last valid one in the document `models-file`, until an update of the app
 brings another copy, and drop a field that they do not know. They ignore a file
 without a field that they need, or with a new parameter: such a change needs a
 `models.v2.json`. The core adds the language of the dictation to the end of the
-prompt, and puts the text between `<ditado>` and `</ditado>`.
+prompt, puts the text between `<ditado>` and `</ditado>`, and limits the tokens
+of the answer by the length of the text (`packages/core/src/cleanup.ts`).
 
 When Groq cannot serve a default model, the core asks the reserve in the same
 dictation (`packages/core/src/reserve.ts`). The document `model-status` keeps
