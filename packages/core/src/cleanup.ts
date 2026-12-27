@@ -1,6 +1,8 @@
-import { GROQ_API } from "./groq";
-import type { PromptedModelChoice } from "./models";
-import type { HttpPort, HttpResult } from "./ports";
+import { GROQ_API, retryAfterSeconds } from "./groq";
+import type { ModelStatus } from "./model-status";
+import type { Choices, PromptedModelChoice } from "./models";
+import type { HttpRequest, HttpResult, Ports } from "./ports";
+import { askWithReserve } from "./reserve";
 
 /** What the Limpeza works on. */
 export interface RawText {
@@ -13,34 +15,60 @@ export interface RawText {
 
 /** The text after the Limpeza, or null if it failed, for whatever reason. */
 export async function cleanUp(
-  http: HttpPort,
-  { model, prompt, parameters }: PromptedModelChoice,
-  { text, language, durationMs }: RawText,
+  { http, clock }: Pick<Ports, "http" | "clock">,
+  choices: Choices<PromptedModelChoice>,
+  status: ModelStatus,
+  rawText: RawText,
 ): Promise<string | null> {
-  const context = language === null ? "" : `\n\nIdioma do ditado: ${language}.`;
+  const startedAt = clock.now();
+  const send = async (choice: PromptedModelChoice): Promise<HttpResult> => {
+    // The limit is of the whole step, so the reserve gets what is left of it.
+    // The clock of the system may go back meanwhile.
+    const elapsedMs = Math.max(0, clock.now() - startedAt);
+    const timeoutMs = timeLimitMs(rawText.durationMs) - elapsedMs;
+    if (timeoutMs <= 0) return { type: "timeout" };
+    const result = await http.send(cleanupRequest(choice, rawText, timeoutMs));
+    if (
+      choice === choices.default &&
+      result.type === "response" &&
+      result.status === 429
+    ) {
+      const seconds = retryAfterSeconds(result.headers);
+      if (seconds !== null) status.limitCleanup(choice.model, seconds);
+    }
+    return result;
+  };
   try {
-    return cleanedText(
-      await http.send({
-        method: "POST",
-        url: `${GROQ_API}/chat/completions`,
-        timeoutMs: timeLimitMs(durationMs),
-        body: {
-          type: "json",
-          value: {
-            ...parameters,
-            model,
-            messages: [
-              { role: "system", content: prompt + context },
-              { role: "user", content: `<ditado>${text}</ditado>` },
-            ],
-          },
-        },
-      }),
-    );
+    const results = await askWithReserve(choices, status, send);
+    return cleanedText(results[1] ?? results[0]);
   } catch {
     // The request could not be sent. The user still gets the raw text.
     return null;
   }
+}
+
+function cleanupRequest(
+  { model, prompt, parameters }: PromptedModelChoice,
+  { text, language }: RawText,
+  timeoutMs: number,
+): HttpRequest {
+  const context = language === null ? "" : `\n\nIdioma do ditado: ${language}.`;
+  return {
+    method: "POST",
+    url: `${GROQ_API}/chat/completions`,
+    timeoutMs,
+    body: {
+      type: "json",
+      value: {
+        ...parameters,
+        model,
+        messages: [
+          { role: "system", content: prompt + context },
+          { role: "user", content: `<ditado>${text}</ditado>` },
+        ],
+      },
+    },
+  };
 }
 
 /** 3 s for up to 30 s of speech, and 1 s more for each 30 s that start. */

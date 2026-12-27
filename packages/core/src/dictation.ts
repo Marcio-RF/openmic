@@ -61,7 +61,7 @@ export async function processDictation(
 }
 
 async function dictate(
-  { http, system }: Ports,
+  { http, clock, system }: Ports,
   models: ModelsFile,
   status: ModelStatus,
   { audioRef, durationMs }: Recording,
@@ -78,7 +78,7 @@ async function dictate(
   const raw = { type: "text", text: rawText, rawText, language } as const;
   if (rawText === "") return { ...raw, cleaned: false, warnings: [] };
 
-  const text = await cleanUp(http, models.cleanup.default, {
+  const text = await cleanUp({ http, clock }, models.cleanup, status, {
     text: rawText,
     language,
     durationMs,
