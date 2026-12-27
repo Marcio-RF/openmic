@@ -30,7 +30,7 @@ const cleaned = (
 ): ModelRun => ({
   model,
   tries: 1,
-  limpeza: { type: "cleaned", text },
+  cleanup: { type: "cleaned", text },
   latencyMs,
 });
 
@@ -140,7 +140,7 @@ test("shows what failed and what was skipped, which are not judged", () => {
       default: {
         model: "first/model",
         tries: 1,
-        limpeza: { type: "failed", reason: "timeout" },
+        cleanup: { type: "failed", reason: "timeout" },
         latencyMs: 3000,
       },
     }),

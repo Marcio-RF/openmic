@@ -59,13 +59,13 @@ test("a text goes through the Limpeza of each model, without a transcription", a
     default: {
       model: DEFAULT,
       tries: 1,
-      limpeza: { type: "cleaned", text: `limpo por ${DEFAULT}` },
+      cleanup: { type: "cleaned", text: `limpo por ${DEFAULT}` },
       latencyMs: 300,
     },
     reserve: {
       model: RESERVE,
       tries: 1,
-      limpeza: { type: "cleaned", text: `limpo por ${RESERVE}` },
+      cleanup: { type: "cleaned", text: `limpo por ${RESERVE}` },
       latencyMs: 300,
     },
   });
@@ -138,7 +138,7 @@ test("an audio of unknown length runs all the same, with a warning", async () =>
   expect(result).toMatchObject({
     type: "ran",
     audio: { durationMs: null },
-    default: { limpeza: { type: "cleaned" } },
+    default: { cleanup: { type: "cleaned" } },
   });
   expect(log.join("\n")).toMatch(/warning.*how long/);
 });
@@ -162,8 +162,8 @@ test("a model that fails is asked once, and no other takes its place", async () 
     RESERVE,
   ]);
   expect(limpeza.result).toMatchObject({
-    default: { model: DEFAULT, limpeza: { reason: "HTTP 503" } },
-    reserve: { model: RESERVE, limpeza: { type: "cleaned" } },
+    default: { model: DEFAULT, cleanup: { reason: "HTTP 503" } },
+    reserve: { model: RESERVE, cleanup: { type: "cleaned" } },
   });
 });
 
@@ -176,7 +176,7 @@ test("a model that is always at its limit gets only the tries of the command", a
     RESERVE,
   ]);
   expect(result).toMatchObject({
-    default: { limpeza: { reason: "HTTP 429" }, tries: 4, latencyMs: null },
+    default: { cleanup: { reason: "HTTP 429" }, tries: 4, latencyMs: null },
   });
 });
 
@@ -197,10 +197,10 @@ test("a failed Limpeza of one model does not take the text of the other", async 
 
   expect(result).toMatchObject({
     default: {
-      limpeza: { type: "failed", reason: "HTTP 429" },
+      cleanup: { type: "failed", reason: "HTTP 429" },
       latencyMs: null,
     },
-    reserve: { limpeza: { text: `limpo por ${RESERVE}` } },
+    reserve: { cleanup: { text: `limpo por ${RESERVE}` } },
   });
 });
 
@@ -221,8 +221,8 @@ test("a model marked as offline in one case is asked again in the next", async (
   ]);
   expect(report.cases.map(({ result }) => result)).toMatchObject(
     Array(2).fill({
-      default: { limpeza: { type: "failed", reason: "HTTP 404" } },
-      reserve: { limpeza: { text: `limpo por ${RESERVE}` } },
+      default: { cleanup: { type: "failed", reason: "HTTP 404" } },
+      reserve: { cleanup: { text: `limpo por ${RESERVE}` } },
     }),
   );
 });
@@ -234,14 +234,14 @@ test("a Limpeza that takes too long has a latency, because the user waited", asy
     [audioCase],
   );
   expect(result).toMatchObject({
-    default: { limpeza: { type: "failed", reason: "timeout" }, latencyMs: 800 },
+    default: { cleanup: { type: "failed", reason: "timeout" }, latencyMs: 800 },
   });
 });
 
 test("an answer without a complete text is a failure too", async () => {
   const { result } = await run(() => Response.json({ choices: [] }));
   expect(result).toMatchObject({
-    default: { limpeza: { type: "failed", reason: "no complete text" } },
+    default: { cleanup: { type: "failed", reason: "no complete text" } },
   });
 });
 

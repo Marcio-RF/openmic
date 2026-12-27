@@ -68,7 +68,7 @@ export interface Transcribed extends Asked {
 }
 
 export interface ModelRun extends Asked {
-  limpeza:
+  cleanup:
     | { type: "cleaned"; text: string }
     /** The app would insert the text without the Limpeza. */
     | { type: "failed"; reason: string };
@@ -127,7 +127,7 @@ async function runCase(
     const http = new OncePerStep(groq, transcription);
     const result = await createCore(
       portsOf(http, language),
-      only(models, choice),
+      withoutReserves(models, choice),
     ).processDictation({
       audioRef: audio?.ref ?? id,
       durationMs:
@@ -193,30 +193,30 @@ function modelRun(
   const { model, tries, outcome, ms } = cleaned;
   const latencyMs = transcriptionMs + ms;
   if (result.type === "text" && result.cleaned) {
-    const limpeza = { type: "cleaned", text: result.text } as const;
-    return { model, tries, limpeza, latencyMs };
+    const cleanup = { type: "cleaned", text: result.text } as const;
+    return { model, tries, cleanup, latencyMs };
   }
   const reason = outcome === "HTTP 200" ? "no complete text" : outcome;
   return {
     model,
     tries,
-    limpeza: { type: "failed", reason },
+    cleanup: { type: "failed", reason },
     latencyMs: outcome === "timeout" ? latencyMs : null,
   };
 }
 
 /** The models file without reserves, and with one of the models of the Limpeza. */
-function only(
+function withoutReserves(
   { transcription, cleanup }: ModelsFile,
   choice: Choice,
 ): ModelsFile {
-  const withoutReserve = <Model>(model: Model) => ({
+  const inBothRoles = <Model>(model: Model) => ({
     default: model,
     reserve: model,
   });
   return {
-    transcription: withoutReserve(transcription.default),
-    cleanup: withoutReserve(cleanup[choice]),
+    transcription: inBothRoles(transcription.default),
+    cleanup: inBothRoles(cleanup[choice]),
   };
 }
 

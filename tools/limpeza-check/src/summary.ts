@@ -150,11 +150,11 @@ function asked({ model, tries }: { model: string; tries: number }): string {
 }
 
 function describe(run: ModelRun): string {
-  const { limpeza, latencyMs } = run;
+  const { cleanup, latencyMs } = run;
   const text =
-    limpeza.type === "cleaned"
-      ? code(limpeza.text)
-      : `**no Limpeza (${limpeza.reason})**, the app would insert the input`;
+    cleanup.type === "cleaned"
+      ? code(cleanup.text)
+      : `**no Limpeza (${cleanup.reason})**, the app would insert the input`;
   return `${asked(run)}, ${showMs(latencyMs)}: ${text}`;
 }
 
