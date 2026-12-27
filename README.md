@@ -73,6 +73,8 @@ entry there, `groq-api-key.io.github.marciorf.openmic.dev`.
 
 You need a JDK from 17 on, in `JAVA_HOME`, and the Android SDK, in
 `ANDROID_HOME`. Android Studio brings both. Gradle comes with the project.
+Without `ANDROID_HOME`, `pnpm check` and `pnpm build` skip the Android app
+with a warning and pass; in CI they fail.
 
 ```sh
 pnpm turbo run build --filter=@openmic/android   # the dev APK

@@ -15,3 +15,13 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
 ## Windows app
 
 After changing the interface in `apps/windows/src`, see it in the real app: `pnpm --filter @openmic/windows dev-check` starts the dev app, prints the text of each window and stops it. The tests render static markup only, so no effect or handler runs in them.
+
+## Android app
+
+Nothing automated runs the services or the screens of `apps/android`: JUnit covers plain Kotlin only. To see a change in them, install the dev APK (`pnpm turbo run build --filter=@openmic/android`, then `adb install -r apps/android/app/build/outputs/apk/debug/app-debug.apk`) and read `adb logcat -s OpenMic`.
+
+On an emulator: `emulator -avd Medium_Phone_API_37.0 -read-only -no-snapshot` (the name is that of the `.ini` file in `~/.android/avd`, not of the `.avd` folder). When a phone is connected too, pass `-s emulator-5554` to every adb command. Never drive the user's phone with adb beyond installing and reading the log.
+
+## Reports
+
+When you report a ticket as done, list the tests that you never saw fail on an assertion: written after the code, or red only because the code was a stub.

@@ -100,18 +100,20 @@ class CoreTest {
     }
 
     @Test
-    fun `after a rejection that nothing handles, the core serves the next calls`() = test {
+    fun `after a rejection that nothing handles, the core serves the next calls with its state`() = test {
         val http = http { awaitCancellation() }
-        val operations = "{ wait: () => http.send($REQUEST), break: () => { Promise.reject(new Error('lost')); " +
-            "return new Promise(() => {}); }, fast: () => 'answer' }"
+        val operations = "(() => { let count = 0; return { wait: () => http.send($REQUEST), " +
+            "break: () => { Promise.reject(new Error('lost')); return new Promise(() => {}); }, " +
+            "next: () => ++count }; })()"
         load(operations, http).use { core ->
+            core.call("next")
             supervisorScope {
                 val waiting = async { core.call("wait") }
                 val error = runCatching { core.call("break") }.exceptionOrNull()
                 assertTrue("$error", error is CoreException && "lost" in error.message!!)
                 assertTrue(runCatching { waiting.await() }.exceptionOrNull() is CoreException)
             }
-            assertEquals(JsonPrimitive("answer"), core.call("fast"))
+            assertEquals(JsonPrimitive(2), core.call("next"))
         }
     }
 
