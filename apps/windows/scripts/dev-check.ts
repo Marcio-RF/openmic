@@ -1,5 +1,8 @@
 // Starts the dev app, prints the text of each window, and stops what it started:
-//   pnpm --filter @openmic/windows dev-check [absolute folder for screenshots]
+//   pnpm --filter @openmic/windows dev-check [absolute folder]
+//
+// With a folder, it also saves there the text and a screenshot of each window.
+// The texts hide the last characters of the Groq key. The screenshots show them.
 //
 // It reads the windows through the debugging port of WebView2. Any program on
 // this PC can control them through it, so it is only open during this check.
@@ -11,6 +14,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 const WINDOWS = ["diagnostics", "settings"];
 const DEBUGGING_PORT = 9333;
 const LIMIT_MS = 15 * 60_000;
+// As in `src/settings/groq-key/strings.ts`.
+const SAVED_KEY = /(final|ending in) \S{4}\./g;
 const appFolder = join(import.meta.dirname, "..");
 const folder = process.argv[2];
 
@@ -65,7 +70,7 @@ async function readWindows() {
     const { value } = (
       answer as { result: { value: { label?: string; text?: string } } }
     ).result;
-    return { ...value, url };
+    return { ...value, text: value.text?.replace(SAVED_KEY, "$1 ****."), url };
   });
   return (await Promise.all(pages)).filter(({ text }) => text);
 }
@@ -89,6 +94,7 @@ async function check() {
           format: "png",
         });
         mkdirSync(folder, { recursive: true });
+        writeFileSync(join(folder, `${label}.txt`), `${text}\n`);
         writeFileSync(
           join(folder, `${label}.png`),
           (image as { data: string }).data,
@@ -120,6 +126,8 @@ const app = spawn("pnpm dev", {
   stdio: ["ignore", "inherit", "inherit"],
   env: {
     ...process.env,
+    // Its progress bars fill a saved output.
+    CARGO_TERM_PROGRESS_WHEN: "never",
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${String(DEBUGGING_PORT)}`,
   },
 });

@@ -55,8 +55,10 @@ insert a test text into the field in focus, and shows what came of it. This
 replaces what you had in the clipboard, and the text goes into the Windows
 clipboard history.
 
-`pnpm --filter @openmic/windows dev-check [absolute folder for screenshots]`
-starts the dev app, prints the text of each window and stops the app.
+`pnpm --filter @openmic/windows dev-check [absolute folder]` starts the dev app,
+prints the text of each window and stops the app. With a folder, it saves there
+the text and a screenshot of each window: compare two runs with
+`git diff --no-index`.
 
 The Groq key goes to Windows Credential Manager. The dev variant has its own
 entry there, `groq-api-key.io.github.marciorf.openmic.dev`.
