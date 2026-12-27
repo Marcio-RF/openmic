@@ -1,5 +1,5 @@
 {
-  "description": "The audio goes to the default model, in the main language, and its text comes back",
+  "description": "The audio goes to the default model in the main language, and the Limpeza cleans its text",
   "documents": {},
   "clock": "2026-01-02T03:04:05.000Z",
   "systemLanguage": "pt-BR",
@@ -11,10 +11,29 @@
         "content-type": "application/json"
       },
       "body": {
-        "text": " Olá, isto é um teste.",
+        "text": " então é eu acho que a gente podia marcar pra terça não pra quarta",
         "x_groq": {
           "id": "req_1"
         }
+      }
+    },
+    {
+      "type": "response",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Então, eu acho que a gente podia marcar pra quarta.\n"
+            },
+            "finish_reason": "stop"
+          }
+        ]
       }
     }
   ],
@@ -29,7 +48,11 @@
     "result": {
       "value": {
         "type": "text",
-        "text": "Olá, isto é um teste."
+        "text": "Então, eu acho que a gente podia marcar pra quarta.",
+        "rawText": "então é eu acho que a gente podia marcar pra terça não pra quarta",
+        "language": "pt",
+        "cleaned": true,
+        "warnings": []
       }
     },
     "requests": [
@@ -57,6 +80,30 @@
               "fileRef": "recording-7"
             }
           ]
+        }
+      },
+      {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "timeoutMs": 3000,
+        "body": {
+          "type": "json",
+          "value": {
+            "model": "qwen/qwen3.8-27b",
+            "temperature": 0,
+            "reasoning_effort": "none",
+            "reasoning_format": "hidden",
+            "messages": [
+              {
+                "role": "system",
+                "content": "{{cleanup.default.prompt}}\n\nIdioma do ditado: pt."
+              },
+              {
+                "role": "user",
+                "content": "<ditado>então é eu acho que a gente podia marcar pra terça não pra quarta</ditado>"
+              }
+            ]
+          }
         }
       }
     ],

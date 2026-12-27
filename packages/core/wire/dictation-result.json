@@ -1,7 +1,11 @@
 {
   "text": {
     "type": "text",
-    "text": "Olá! Tudo certo?"
+    "text": "Olá! Tudo certo?",
+    "rawText": "Olá! Tudo certo?",
+    "language": "pt",
+    "cleaned": false,
+    "warnings": ["inserted-without-cleanup"]
   },
   "no-connection": {
     "type": "no-connection"

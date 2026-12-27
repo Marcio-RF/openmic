@@ -1,5 +1,5 @@
 {
-  "description": "An audio without words gives an empty text",
+  "description": "An audio without words gives an empty text, and there is no Limpeza",
   "documents": {},
   "clock": "2026-01-02T03:04:05.000Z",
   "systemLanguage": "pt-BR",
@@ -26,7 +26,11 @@
     "result": {
       "value": {
         "type": "text",
-        "text": ""
+        "text": "",
+        "rawText": "",
+        "language": "pt",
+        "cleaned": false,
+        "warnings": []
       }
     },
     "requests": [

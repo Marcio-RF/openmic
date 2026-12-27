@@ -4,9 +4,16 @@ import {
   type Recording,
 } from "./dictation";
 import { validateKey, type KeyState } from "./key";
+import { EMBEDDED_MODELS } from "./models";
 import type { Ports } from "./ports";
 
-export type { DictationError, DictationResult, Recording } from "./dictation";
+export type {
+  DictatedText,
+  DictationError,
+  DictationResult,
+  DictationWarning,
+  Recording,
+} from "./dictation";
 export type { JsonValue } from "./json";
 export type { KeyState } from "./key";
 export type * from "./ports";
@@ -27,6 +34,7 @@ export type CorePorts = Pick<Ports, "http" | "system">;
 export function createCore(ports: CorePorts): Core {
   return {
     validateKey: () => validateKey(ports),
-    processDictation: (recording) => processDictation(ports, recording),
+    processDictation: (recording) =>
+      processDictation(ports, EMBEDDED_MODELS, recording),
   };
 }

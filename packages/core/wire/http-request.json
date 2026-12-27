@@ -37,5 +37,29 @@
         }
       ]
     }
+  },
+  "cleanup": {
+    "method": "POST",
+    "url": "https://api.groq.com/openai/v1/chat/completions",
+    "timeoutMs": 3000,
+    "body": {
+      "type": "json",
+      "value": {
+        "model": "qwen/qwen3.8-27b",
+        "temperature": 0,
+        "reasoning_effort": "none",
+        "reasoning_format": "hidden",
+        "messages": [
+          {
+            "role": "system",
+            "content": "{{cleanup.default.prompt}}\n\nIdioma do ditado: pt."
+          },
+          {
+            "role": "user",
+            "content": "<ditado>Olá</ditado>"
+          }
+        ]
+      }
+    }
   }
 }

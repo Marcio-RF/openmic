@@ -1,5 +1,6 @@
 import type {
   ClockPort,
+  HttpError,
   HttpPort,
   HttpRequest,
   HttpResult,
@@ -18,11 +19,15 @@ export type ScheduledHttpResult =
   | Exclude<HttpResult, { type: "response" }>
   | (Omit<Extract<HttpResult, { type: "response" }>, "body"> & {
       body: JsonValue;
-    });
+    })
+  /** The port rejects, because the request could not be sent. */
+  | { type: "not-sent"; error: HttpError };
 
 /** Answers requests with the scheduled results, in order, and records them. */
 export class FakeHttp implements HttpPort {
   readonly requests: HttpRequest[] = [];
+  /** The core may take the rejection for a failure of the platform. */
+  readonly unexpected: string[] = [];
   readonly #scheduled: ScheduledHttpResult[];
 
   constructor(scheduled: ScheduledHttpResult[]) {
@@ -37,9 +42,14 @@ export class FakeHttp implements HttpPort {
     this.requests.push(throughJson(request));
     const next = this.#scheduled.shift();
     if (next === undefined) {
+      this.unexpected.push(request.url);
       return Promise.reject(
         new Error(`No HTTP response scheduled for ${request.url}`),
       );
+    }
+    if (next.type === "not-sent") {
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- The Windows adapter rejects with a string.
+      return Promise.reject(next.error);
     }
     if (next.type !== "response") return Promise.resolve(next);
     const body =

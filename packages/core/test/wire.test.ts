@@ -12,6 +12,7 @@ import dictationResult from "../wire/dictation-result.json";
 import httpError from "../wire/http-error.json";
 import httpRequest from "../wire/http-request.json";
 import httpResult from "../wire/http-result.json";
+import { parseWithPrompts } from "./run-case";
 
 // The files in `wire/` have what crosses between the core and its HTTP adapter.
 // The Rust tests of the Windows app read them too. The annotations below only
@@ -42,11 +43,11 @@ describe("what crosses to the HTTP adapter", () => {
     const sent: HttpRequest[] = [];
     const core = coreWith((request) => {
       sent.push(request);
-      return Promise.resolve({ type: "timeout" });
+      return Promise.resolve(response(200, { body: '{"text":"Olá"}' }));
     });
     await core.validateKey();
     await core.processDictation(recording);
-    expect(sent).toHaveLength(2);
+    expect(sent).toHaveLength(3);
     // The core sends no headers yet. This one is only held to the type.
     const getWithHeaders: HttpRequest = {
       method: "GET",
@@ -58,7 +59,8 @@ describe("what crosses to the HTTP adapter", () => {
       get: sent[0],
       getWithHeaders,
       transcription: sent[1],
-    }).toEqual(httpRequest);
+      cleanup: sent[2],
+    }).toEqual(parseWithPrompts(JSON.stringify(httpRequest)));
   });
 
   test.each(Object.entries(results))(
@@ -92,6 +94,7 @@ describe("what crosses to the HTTP adapter", () => {
 
 /** Answers of Groq, by the variant that the core makes of each one. */
 const answers: Record<DictationResult["type"], HttpResult> = {
+  // It is not an answer of the Limpeza, so the text has the warning.
   text: response(200, { body: '{"text":" Olá! Tudo certo?"}' }),
   "no-connection": { type: "network-error" },
   "rate-limited": response(429, { headers: { "retry-after": "120" } }),

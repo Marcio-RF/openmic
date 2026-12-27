@@ -1,4 +1,5 @@
 import type { Core, HttpRequest, JsonValue, Ports } from "../src/index";
+import models from "../../../models.v1.json";
 import {
   FakeClock,
   FakeHttp,
@@ -8,7 +9,12 @@ import {
   type ScheduledHttpResult,
 } from "./fakes";
 
-/** The format of the files in `cases/`. Every field is required. */
+/**
+ * The format of the files in `cases/`. Every field is required.
+ *
+ * `{{cleanup.default.prompt}}` stands for that prompt of `models.v1.json`, so
+ * that a change to a prompt does not change the cases.
+ */
 export interface CoreCase {
   description: string;
   documents: Record<string, JsonValue>;
@@ -18,6 +24,18 @@ export interface CoreCase {
   http: ScheduledHttpResult[];
   call: { operation: keyof Core; input: JsonValue };
   expect: Observed;
+}
+
+/** Reads a JSON file of the tests, with the prompts in their places. */
+export function parseWithPrompts(json: string): unknown {
+  return JSON.parse(json, (_, value: unknown) =>
+    typeof value === "string"
+      ? value.replace(
+          "{{cleanup.default.prompt}}",
+          () => models.cleanup.default.prompt,
+        )
+      : value,
+  );
 }
 
 export interface Observed {
@@ -66,6 +84,9 @@ export async function runCase(
 
   if (http.unused > 0) {
     throw new Error(`${String(http.unused)} scheduled HTTP responses not used`);
+  }
+  if (http.unexpected.length > 0) {
+    throw new Error(`No HTTP response scheduled for ${http.unexpected.join()}`);
   }
   return { result, requests: http.requests, documents: storage.written };
 }
