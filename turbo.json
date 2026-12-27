@@ -3,7 +3,12 @@
   // Without this, Turborepo writes the cache of every git worktree into the
   // main checkout.
   "cacheDir": ".turbo/cache",
-  "globalDependencies": ["eslint.config.js", "tsconfig.base.json"],
+  // The test of the core compares its copy with `models.v1.json`.
+  "globalDependencies": [
+    "eslint.config.js",
+    "models.v1.json",
+    "tsconfig.base.json"
+  ],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],

@@ -1,0 +1,145 @@
+import embedded from "./models.v1.json";
+
+/**
+ * The file `models.v1.json`, which says what each step of a Ditado asks Groq
+ * for. The apps that are installed read this format: a change that they would
+ * refuse needs a `models.v2.json` (ADR 0004).
+ */
+export interface ModelsFile {
+  transcription: Choices<ModelChoice>;
+  /** The Limpeza. */
+  cleanup: Choices<PromptedModelChoice>;
+}
+
+export interface Choices<Choice> {
+  default: Choice;
+  reserve: Choice;
+}
+
+export interface ModelChoice {
+  model: string;
+  parameters: ModelParameters;
+}
+
+/** Each model has the prompt that was tested with it. */
+export interface PromptedModelChoice extends ModelChoice {
+  prompt: string;
+}
+
+/** The closed list: the file cannot add anything else to a request. */
+export interface ModelParameters {
+  temperature?: number;
+  reasoning_effort?: string;
+  reasoning_format?: string;
+  include_reasoning?: boolean;
+}
+
+const PARAMETER_TYPES: Record<keyof ModelParameters, string> = {
+  temperature: "number",
+  reasoning_effort: "string",
+  reasoning_format: "string",
+  include_reasoning: "boolean",
+};
+
+/** The message says where in the file the problem is. */
+export class InvalidModelsError extends Error {
+  override readonly name = "InvalidModelsError";
+}
+
+/** The only way a models file enters the core. */
+export function parseModels(file: unknown): ModelsFile {
+  const steps = fieldsOf(file, "file", ["transcription", "cleanup"]);
+  return {
+    transcription: choices(steps.transcription, "transcription", modelChoice),
+    cleanup: choices(steps.cleanup, "cleanup", promptedModelChoice),
+  };
+}
+
+function choices<Choice>(
+  value: unknown,
+  path: string,
+  parse: (value: unknown, path: string) => Choice,
+): Choices<Choice> {
+  const fields = fieldsOf(value, path, ["default", "reserve"]);
+  return {
+    default: parse(fields.default, `${path}.default`),
+    reserve: parse(fields.reserve, `${path}.reserve`),
+  };
+}
+
+function modelChoice(value: unknown, path: string): ModelChoice {
+  const fields = fieldsOf(value, path, ["model", "parameters"]);
+  return {
+    model: text(fields.model, `${path}.model`),
+    parameters: parameters(fields.parameters, `${path}.parameters`),
+  };
+}
+
+function promptedModelChoice(
+  value: unknown,
+  path: string,
+): PromptedModelChoice {
+  const fields = fieldsOf(value, path, ["model", "prompt", "parameters"]);
+  return {
+    model: text(fields.model, `${path}.model`),
+    prompt: text(fields.prompt, `${path}.prompt`),
+    parameters: parameters(fields.parameters, `${path}.parameters`),
+  };
+}
+
+function parameters(value: unknown, path: string): ModelParameters {
+  const fields = objectAt(value, path);
+  for (const [name, parameter] of Object.entries(fields)) {
+    const at = `${path}.${name}`;
+    if (!Object.hasOwn(PARAMETER_TYPES, name)) {
+      throw new InvalidModelsError(`${at} is not an allowed parameter`);
+    }
+    const type = PARAMETER_TYPES[name as keyof ModelParameters];
+    if (typeof parameter !== type) {
+      throw new InvalidModelsError(`${at} is not a ${type}`);
+    }
+    if (type === "string") text(parameter, at);
+  }
+  return fields;
+}
+
+/** The object, if it has these fields and no other. */
+function fieldsOf<Name extends string>(
+  value: unknown,
+  path: string,
+  names: Name[],
+): Record<Name, unknown> {
+  const object = objectAt(value, path);
+  const known: readonly string[] = names;
+  for (const name of Object.keys(object)) {
+    if (!known.includes(name)) {
+      throw new InvalidModelsError(`${path}.${name} is not in the format`);
+    }
+  }
+  for (const name of names) {
+    if (!Object.hasOwn(object, name)) {
+      throw new InvalidModelsError(`${path}.${name} is missing`);
+    }
+  }
+  return object;
+}
+
+function objectAt(value: unknown, path: string): Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new InvalidModelsError(`${path} is not an object`);
+  }
+  return value as Record<string, unknown>;
+}
+
+function text(value: unknown, path: string): string {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new InvalidModelsError(`${path} is not a text`);
+  }
+  if (/:\/\/|\bwww\./i.test(value)) {
+    throw new InvalidModelsError(`${path} has an address`);
+  }
+  return value;
+}
+
+/** The copy of the file of the repository that comes with the app. */
+export const EMBEDDED_MODELS = parseModels(embedded);
