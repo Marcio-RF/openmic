@@ -4,6 +4,7 @@
 //! No message here may have what the user said.
 
 use std::{
+    panic::{self, AssertUnwindSafe},
     sync::{Arc, Mutex},
     thread,
     time::Duration,
@@ -52,12 +53,15 @@ struct RecordingRef {
     duration_ms: u64,
 }
 
+const INSERTION_THREAD: &str = "insertion";
+
 struct Dictation {
     session: Mutex<Session>,
     recorder: Recorder,
 }
 
 pub fn set_up(app: &AppHandle) {
+    hide_panic_messages_of_insertion();
     let recorder = Recorder::spawn(DefaultMicrophone, {
         let app = app.clone();
         move |event| on_recorder(&app, event)
@@ -138,18 +142,15 @@ fn carry_out(app: &AppHandle, dictation: &State<'_, Dictation>, effect: Effect) 
         }
         Effect::DeleteAudio(id) => app.state::<Arc<Audios>>().delete(id),
         Effect::Insert { id, window, text } => {
+            let inserting = app.clone();
             let app = app.clone();
-            // It may take seconds.
-            thread::spawn(move || {
-                insert(&app, window, &text);
-                advance(&app, |session| {
-                    session.on_inserted(id);
-                    vec![]
-                });
-            });
+            spawn_insertion(
+                move || insert(&inserting, window, &text),
+                move |end| advance(&app, |session| session.on_inserted(id, end)),
+            );
         }
         Effect::Warn(warning) => eprintln!("About the text of the Ditado: {warning:?}"),
-        Effect::Report(failure) => eprintln!("The Ditado gave no text: {failure:?}"),
+        Effect::Report(failure) => eprintln!("The Ditado failed: {failure:?}"),
     }
 }
 
@@ -167,6 +168,37 @@ fn tell_main_webview(app: &AppHandle, event: &str, payload: impl Serialize + Clo
     }
 }
 
+/// Rust prints the message of a panic, even of one that is caught. In the
+/// insertion it may have the text, so only the place in the code is printed.
+fn hide_panic_messages_of_insertion() {
+    let print = panic::take_hook();
+    panic::set_hook(Box::new(move |panic| {
+        if thread::current().name() != Some(INSERTION_THREAD) {
+            print(panic);
+        } else if let Some(place) = panic.location() {
+            eprintln!("The insertion panicked at {place}");
+        }
+    }));
+}
+
+/// It may take seconds, so it has a thread of its own. `on_end` runs there too,
+/// even if `insert` panics: without it, no other Ditado would start.
+fn spawn_insertion(
+    insert: impl FnOnce() + Send + 'static,
+    on_end: impl FnOnce(Result<(), Failure>) + Send + 'static,
+) {
+    let run = move || {
+        // What it was using goes with it. The message of the panic is not read,
+        // because it may have the text.
+        let end = panic::catch_unwind(AssertUnwindSafe(insert));
+        on_end(end.map_err(|_| Failure::InsertionDied));
+    };
+    thread::Builder::new()
+        .name(INSERTION_THREAD.into())
+        .spawn(run)
+        .expect("Windows gave no thread for the insertion");
+}
+
 fn insert(app: &AppHandle, window: Option<Window>, text: &DictatedText) {
     diagnostics::record_insertion_running(app);
     let attempt = insertion::insert(&mut WindowsDesktop::new(), window, &text.0);
@@ -178,8 +210,126 @@ fn insert(app: &AppHandle, window: Option<Window>, text: &DictatedText) {
 
 #[cfg(test)]
 mod tests {
+    use std::{env, process::Command, sync::mpsc::channel};
+
     use super::*;
-    use crate::wire::assert_variants;
+    use crate::{
+        gesture::{FinishedBy, Modifier},
+        insertion::{CopyError, Desktop, Field, FieldError, Key, Stroke, Target},
+        recorder,
+        wire::assert_variants,
+    };
+
+    const TEXT: &str = "segredo";
+
+    /// Panics with the text in the message, as an operation on a string may.
+    struct DyingDesktop;
+
+    impl Desktop for DyingDesktop {
+        fn target(&mut self, _: Window) -> Option<Target> {
+            panic!("not a char boundary in {TEXT:?}")
+        }
+
+        fn foreground(&mut self) -> Option<Window> {
+            unreachable!()
+        }
+
+        fn focused_field(&mut self) -> Result<Field, FieldError> {
+            unreachable!()
+        }
+
+        fn held_modifiers(&mut self) -> Vec<Key> {
+            unreachable!()
+        }
+
+        fn copy(&mut self, _: &str) -> Result<(), CopyError> {
+            unreachable!()
+        }
+
+        fn send(&mut self, _: &[Stroke]) -> bool {
+            unreachable!()
+        }
+
+        fn now(&mut self) -> Duration {
+            unreachable!()
+        }
+
+        fn wait(&mut self, _: Duration) {
+            unreachable!()
+        }
+    }
+
+    #[test]
+    fn a_panic_in_the_insertion_is_printed_without_the_text() {
+        let test = "a_panic_in_the_insertion_ends_the_ditado_and_leaves_room_for_another";
+        let run = Command::new(env::current_exe().unwrap())
+            .args([&format!("dictation::tests::{test}"), "--exact"])
+            .arg("--nocapture")
+            .output()
+            .unwrap();
+        let printed = String::from_utf8_lossy(&run.stderr);
+        assert!(run.status.success(), "{printed}");
+        assert!(
+            printed.contains("The insertion panicked at src\\dictation.rs:"),
+            "{printed}"
+        );
+        assert!(!printed.contains(TEXT), "{printed}");
+    }
+
+    #[test]
+    fn a_panic_in_the_insertion_ends_the_ditado_and_leaves_room_for_another() {
+        const STARTED: Gesture = Gesture::Started {
+            pressed_last: Modifier::Win,
+        };
+        const FINISHED: Gesture = Gesture::Finished {
+            by: FinishedBy::Hold,
+            held_ms: 850,
+            released_first: Modifier::Win,
+        };
+        hide_panic_messages_of_insertion();
+        let window = Some(Window(7));
+        let audios = Audios::default();
+        let audio = recorder::tests::recorded(1);
+        let duration = audio.duration;
+        audios.keep(1, audio);
+        let mut session = Session::default();
+        session.on_gesture(STARTED, window, || true);
+        session.on_gesture(FINISHED, window, || true);
+        session.on_recorded(1, duration);
+        let answer = Answer::Text {
+            text: DictatedText(TEXT.into()),
+            warnings: vec![],
+        };
+
+        let (sender, ends) = channel();
+        for effect in session.on_answer(1, answer) {
+            match effect {
+                Effect::DeleteAudio(id) => audios.delete(id),
+                Effect::Insert { window, text, .. } => {
+                    let sender = sender.clone();
+                    spawn_insertion(
+                        move || {
+                            insertion::insert(&mut DyingDesktop, window, &text.0);
+                        },
+                        move |end| sender.send(end).unwrap(),
+                    );
+                }
+                other => panic!("unexpected: {other:?}"),
+            }
+        }
+        let end = ends.recv_timeout(Duration::from_secs(5));
+
+        assert_eq!(end, Ok(Err(Failure::InsertionDied)));
+        assert_eq!(
+            session.on_inserted(1, end.unwrap()),
+            [Effect::Report(Failure::InsertionDied)]
+        );
+        assert!(audios.read(&recorder::reference(1)).is_none());
+        assert_eq!(
+            session.on_gesture(STARTED, window, || true),
+            [Effect::StartRecording(2)]
+        );
+    }
 
     #[test]
     fn the_core_is_told_in_the_shape_that_the_webview_reads() {

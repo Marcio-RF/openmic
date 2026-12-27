@@ -217,7 +217,7 @@ pub fn reference(id: Id) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use hound::WavReader;
 
     use super::*;
@@ -257,7 +257,7 @@ mod tests {
         [0.5, 0.0].repeat(24_000)
     }
 
-    fn recorded(id: Id) -> Audio {
+    pub fn recorded(id: Id) -> Audio {
         let (recorder, events) = recorder(Ok(half_a_second()));
         recorder.start(id);
         assert!(matches!(next(&events), Event::Started(started) if started == id));
