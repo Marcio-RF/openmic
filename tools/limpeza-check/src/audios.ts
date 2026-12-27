@@ -1,6 +1,8 @@
-import { readdir } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { extname, join, parse } from "node:path";
 import { parseFile } from "music-metadata";
+import type { AudioFile } from "./groq.ts";
+import { isOgg, oggOpusDurationMs } from "./ogg.ts";
 import type { Audio } from "./run.ts";
 
 const EXTENSIONS = new Set([".flac", ".m4a", ".mp3", ".ogg", ".wav"]);
@@ -22,8 +24,27 @@ export async function findAudio(
   if (file === undefined) return null;
 
   const ref = join(folder, file);
-  const { duration } = (await parseFile(ref, { duration: true })).format;
-  // The core needs it for the time limit, and the summary for the 30 s.
-  if (!duration) throw new Error("The file does not say how long it is");
-  return { ref, durationMs: Math.round(duration * 1000) };
+  return { ref, durationMs: await durationOf(ref) };
+}
+
+/** Null when the file does not say: Groq may still take it. */
+async function durationOf(path: string): Promise<number | null> {
+  const opusMs = oggOpusDurationMs(await readFile(path));
+  if (opusMs !== null) return opusMs;
+  const metadata = await parseFile(path, { duration: true }).catch(() => null);
+  const seconds = metadata?.format.duration;
+  return seconds ? Math.round(seconds * 1000) : null;
+}
+
+/**
+ * The file as Groq gets it. Some apps save Ogg with the name `.m4a`, so the
+ * extension follows the content.
+ */
+export async function readAudio(path: string): Promise<AudioFile> {
+  const bytes = await readFile(path);
+  const { name, ext } = parse(path);
+  return {
+    fileName: `${name}${isOgg(bytes) ? ".ogg" : ext}`,
+    bytes: new Uint8Array(bytes),
+  };
 }

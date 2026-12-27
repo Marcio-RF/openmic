@@ -23,7 +23,13 @@ const textCase: Case = {
   source: { type: "text", text: "é isso" },
 };
 
-const cleaned = (text: string, latencyMs: number): ModelRun => ({
+const cleaned = (
+  text: string,
+  latencyMs: number,
+  model = "first/model",
+): ModelRun => ({
+  model,
+  tries: 1,
   limpeza: { type: "cleaned", text },
   latencyMs,
 });
@@ -32,18 +38,22 @@ function ran(change: Partial<CaseResult & { type: "ran" }> = {}): CaseResult {
   return {
     type: "ran",
     input: "é isso",
-    audioMs: null,
+    audio: null,
     default: cleaned("Isso.", 400),
-    reserve: cleaned("É isso.", 600),
+    reserve: cleaned("É isso.", 600, "second/model"),
     ...change,
   };
 }
 
-const spoken = (audioMs: number, first: number | null, second = 900) =>
+const spoken = (
+  durationMs: number | null,
+  first: number | null,
+  second = 900,
+) =>
   ran({
-    audioMs,
+    audio: { durationMs, model: "whisper", tries: 1 },
     default: { ...cleaned("Isso.", 0), latencyMs: first },
-    reserve: cleaned("Isso.", second),
+    reserve: cleaned("Isso.", second, "second/model"),
   });
 
 const summary = (cases: (CaseReport | CaseResult)[], file = "models.v1.json") =>
@@ -128,6 +138,8 @@ test("shows what failed and what was skipped, which are not judged", () => {
     },
     ran({
       default: {
+        model: "first/model",
+        tries: 1,
         limpeza: { type: "failed", reason: "timeout" },
         latencyMs: 3000,
       },
@@ -156,4 +168,34 @@ test("says which Termos the core did not receive", () => {
     { case: { ...textCase, terms: ["Kaelith"] }, result: ran() },
   ]);
   expect(text).toMatch(/Termos: `Kaelith`/);
+});
+
+test("each text has the name of the model that gave it", () => {
+  const text = summary([
+    ran({
+      audio: { durationMs: 5_000, model: "other-whisper", tries: 1 },
+      default: cleaned("Isso.", 400, "other/model"),
+    }),
+  ]);
+  expect(text).toContain("- Input, by `other-whisper`: `é isso`");
+  expect(text).toContain("- [ ] `other/model`, 400 ms: `Isso.`");
+});
+
+test("says when a text needed more than one try", () => {
+  const text = summary([
+    ran({
+      audio: { durationMs: 5_000, model: "whisper", tries: 2 },
+      default: { ...cleaned("Isso.", 400), tries: 3 },
+    }),
+  ]);
+  expect(text).toContain("- Input, by `whisper` (try 2, after a 429): ");
+  expect(text).toContain("`first/model` (try 3, after a 429), 400 ms: ");
+});
+
+test("an audio of unknown length is judged but left out of the latency", () => {
+  const text = summary([spoken(null, 9_000), spoken(5_000, 100)]);
+
+  expect(text).toContain("| `first/model` | 1 | 100 ms | 100 ms | met |");
+  expect(text).toContain("audio of unknown length");
+  expect(text).toMatch(/Left out of the latency.*unknown length:.*`um-caso`/);
 });

@@ -32,10 +32,14 @@ export interface GroqOptions {
 /** What came of one request of the core. */
 export interface Exchange {
   step: "transcription" | "cleanup";
+  /** The model that was asked. */
+  model: string;
   /** Goes into the public summary, so it never quotes Groq's message. */
   outcome: string;
   /** The time of the last try, without the waits for the rate limit. */
   ms: number;
+  /** More than one when Groq answered 429 before. */
+  tries: number;
 }
 
 /** The HTTP port of the core, which waits for the rate limits of Groq. */
@@ -70,11 +74,17 @@ export class GroqHttp implements HttpPort {
     const step = isTranscription(request) ? "transcription" : "cleanup";
     const model = modelOf(request.body);
     const exhausted = this.#exhausted.get(model);
-    const { result, ms } =
+    const { result, ms, tries } =
       exhausted === undefined
         ? await this.#sendWithinLimits(request, step, model)
-        : { result: exhausted, ms: 0 };
-    this.exchanges.push({ step, outcome: outcomeOf(result), ms });
+        : { result: exhausted, ms: 0, tries: 0 };
+    this.exchanges.push({
+      step,
+      model,
+      outcome: outcomeOf(result),
+      ms,
+      tries,
+    });
     return result;
   }
 
@@ -82,11 +92,11 @@ export class GroqHttp implements HttpPort {
     request: HttpRequest,
     step: Exchange["step"],
     model: string,
-  ): Promise<{ result: HttpResult; ms: number }> {
+  ): Promise<{ result: HttpResult; ms: number; tries: number }> {
     const { sleep, log } = this.#options;
     for (let tries = 1; ; tries++) {
       if (step === "transcription") await this.#paceTranscription();
-      const sent = await this.#sendOnce(request);
+      const sent = { ...(await this.#sendOnce(request)), tries };
       const { result } = sent;
       if (result.type !== "response") return sent;
       if (result.status === 401) this.#keyRefused = true;

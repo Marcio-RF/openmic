@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { findAudio } from "../src/audios.ts";
+import { findAudio, readAudio } from "../src/audios.ts";
 
 let folder: string;
 beforeEach(async () => {
@@ -46,7 +46,54 @@ test("there is no audio without the file, the folder or a format of Groq", async
   expect(await findAudio(null, "curto")).toBeNull();
 });
 
-test("refuses a file that is not really an audio", async () => {
+/** One page of an Ogg stream. A position of -1 means that no packet ends in it. */
+function oggPage(position: number, data: Buffer): Buffer {
+  const header = Buffer.alloc(28);
+  header.write("OggS", 0, "ascii");
+  header.writeBigInt64LE(BigInt(position), 6);
+  header.writeUInt8(1, 26);
+  header.writeUInt8(data.length, 27);
+  return Buffer.concat([header, data]);
+}
+
+/** Opus of 2 s that starts 80 ms in, as a phone records it. */
+function opus(...lastPages: Buffer[]): Buffer {
+  const head = Buffer.alloc(19);
+  head.write("OpusHead", 0, "ascii");
+  head.writeUInt8(1, 8);
+  head.writeUInt8(1, 9);
+  head.writeUInt16LE(3_840, 10);
+  head.writeUInt32LE(48_000, 12);
+  return Buffer.concat([
+    oggPage(0, head),
+    oggPage(0, Buffer.from("OpusTags\0\0\0\0\0\0\0\0", "latin1")),
+    oggPage(99_840, Buffer.alloc(10)),
+    ...lastPages,
+  ]);
+}
+
+test("an Ogg that ends with an empty page still says how long it is", async () => {
+  const last = oggPage(-1, Buffer.alloc(0));
+  await writeFile(join(folder, "curto.m4a"), opus(last));
+  expect((await findAudio(folder, "curto"))?.durationMs).toBe(2000);
+});
+
+test("an audio without a readable duration is found all the same", async () => {
   await writeFile(join(folder, "curto.wav"), "not an audio");
-  await expect(findAudio(folder, "curto")).rejects.toThrow();
+  expect(await findAudio(folder, "curto")).toEqual({
+    ref: join(folder, "curto.wav"),
+    durationMs: null,
+  });
+});
+
+test("the name that Groq gets has the extension of what the file is", async () => {
+  await writeFile(join(folder, "curto.m4a"), opus());
+  await writeFile(join(folder, "longo.wav"), wav(1));
+
+  const names = await Promise.all(
+    ["curto.m4a", "longo.wav"].map(
+      async (file) => (await readAudio(join(folder, file))).fileName,
+    ),
+  );
+  expect(names).toEqual(["curto.ogg", "longo.wav"]);
 });
