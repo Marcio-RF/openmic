@@ -7,10 +7,16 @@ import kotlinx.coroutines.delay
 enum class InsertionPath { AT_CURSOR, REPLACE_TEXT, PASTE }
 
 /** The text of a field, and its selection as Android gives it: -1 when the field does not tell, and in any order. */
-data class FieldText(val text: String, val selectionStart: Int = -1, val selectionEnd: Int = -1)
+data class FieldText(val text: String, val selectionStart: Int = -1, val selectionEnd: Int = -1) {
+    /** Without the text, which must not end up in a log. */
+    override fun toString() = "FieldText(selectionStart=$selectionStart, selectionEnd=$selectionEnd)"
+}
 
 /** The field in focus. Each way to write returns false when the field, or this version of Android, refuses it. */
 interface EditableField {
+    /** Whether it is secret now. A field can become secret at any moment, as when the user moves inside a web page. */
+    fun secret(): Boolean
+
     /** Null when the field does not let its text be read. */
     fun read(): FieldText?
 
@@ -42,35 +48,48 @@ data class Insertion(
         /** The field accepted it, but reading it does not show whether the text went in. */
         UNCONFIRMED,
     }
+
+    /** Without the text, which must not end up in a log. */
+    override fun toString() = "Insertion(tries=$tries, textRead=${text != null})"
 }
 
 /**
  * Tries each [InsertionPath] until the text is in the field. Android does not
  * say whether a text went in, so reading the field decides it. When reading
  * does not decide, it stops: a missing text is better than a repeated one.
+ *
+ * Null when the field is or becomes secret. Then it stops at once, and
+ * nothing of what was read is left.
  */
-suspend fun insert(text: String, field: EditableField): Insertion {
+suspend fun insert(text: String, field: EditableField): Insertion? {
+    if (field.secret()) return null
     val before = field.read()
     val replacement = before?.with(text)
     val tries = mutableListOf<Insertion.Try>()
     for (path in InsertionPath.entries) {
+        if (field.secret()) return null
         val accepted = when (path) {
             InsertionPath.AT_CURSOR -> field.insertAtCursor(text)
             // Without the text that is there, replacing it would erase it.
             InsertionPath.REPLACE_TEXT -> replacement != null && field.replaceText(replacement.text, replacement.selectionEnd)
             InsertionPath.PASTE -> field.paste(text)
         }
-        val result = if (accepted) confirm(text, before?.text, replacement?.text, field) else Insertion.Result.REFUSED
+        val result = when {
+            accepted -> confirm(text, before?.text, replacement?.text, field) ?: return null
+            else -> Insertion.Result.REFUSED
+        }
         tries += Insertion.Try(path, result)
         if (result == Insertion.Result.WORKED || result == Insertion.Result.UNCONFIRMED) break
     }
+    if (field.secret()) return null
     return Insertion(tries, field.read()?.text)
 }
 
-/** Reads the field until the text shows up in it, because an app can take a moment to apply a change. */
-private suspend fun confirm(text: String, before: String?, expected: String?, field: EditableField): Insertion.Result {
+/** Reads the field until the text shows up in it, because an app can take a moment to apply a change. Null when the field became secret. */
+private suspend fun confirm(text: String, before: String?, expected: String?, field: EditableField): Insertion.Result? {
     var after: String? = null
     repeat(READS) {
+        if (field.secret()) return null
         after = field.read()?.text
         after?.let { if (it == expected || it.count(text) > before.orEmpty().count(text)) return Insertion.Result.WORKED }
         delay(READ_INTERVAL)

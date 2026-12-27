@@ -15,8 +15,15 @@ class NodeField(
     private val node: AccessibilityNodeInfo,
     private val clipboard: ClipboardManager,
     private val inFocus: () -> Boolean,
+    private val editorInputType: () -> Int?,
     private val connection: () -> InputMethod.AccessibilityInputConnection?,
 ) : EditableField {
+    override fun secret(): Boolean {
+        // When it fails, the node keeps what it knew.
+        node.refresh()
+        return node.toFocusedField(editorInputType()).secret
+    }
+
     override fun read(): FieldText? {
         if (!node.refresh()) return null
         return fieldText(

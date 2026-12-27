@@ -12,6 +12,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class InsertionTest {
@@ -98,7 +99,7 @@ class InsertionTest {
 
         assertEquals(
             listOf(Try(AT_CURSOR, REFUSED), Try(REPLACE_TEXT, REFUSED), Try(PASTE, UNCONFIRMED)),
-            insert("Até já.", field).tries,
+            insert("Até já.", field)?.tries,
         )
         assertEquals("Rascunho. Até já.", field.text)
     }
@@ -110,7 +111,7 @@ class InsertionTest {
             override fun insertAtCursor(text: String) = type(text.replace(' ', '\u00a0') + "\n")
         }
 
-        assertEquals(listOf(Try(AT_CURSOR, WORKED)), insert(" Até já.", field).tries)
+        assertEquals(listOf(Try(AT_CURSOR, WORKED)), insert(" Até já.", field)?.tries)
     }
 
     @Test
@@ -134,7 +135,7 @@ class InsertionTest {
                 override fun insertAtCursor(text: String) = false
             }
 
-            assertEquals("Oi, até já.", insert("até já.", field).text)
+            assertEquals("Oi, até já.", insert("até já.", field)?.text)
         }
     }
 
@@ -147,13 +148,71 @@ class InsertionTest {
                 override fun insertAtCursor(text: String) = false
             }
 
-            assertEquals("Oi. Até já.", insert(". Até já.", field).text)
+            assertEquals("Oi. Até já.", insert(". Até já.", field)?.text)
         }
+    }
+
+    @Test
+    fun `a field that is secret is not read, and nothing is written in it`() = runTest {
+        val field = SecretField(becomesSecretAfter = 0)
+
+        assertNull(insert("Até já.", field))
+        assertEquals(emptyList<String>(), field.used)
+    }
+
+    @Test
+    fun `when the field becomes secret after it is read, nothing is written in it`() = runTest {
+        val field = SecretField(becomesSecretAfter = 1)
+
+        assertNull(insert("Até já.", field))
+        assertEquals(listOf("read"), field.used)
+    }
+
+    @Test
+    fun `when the field becomes secret between two ways, the next one is not tried`() = runTest {
+        val field = SecretField(becomesSecretAfter = 2)
+
+        assertNull(insert("Até já.", field))
+        assertEquals(listOf("read", "insertAtCursor"), field.used)
+    }
+
+    @Test
+    fun `when the field becomes secret while the app waits for the text, it is not read again`() = runTest {
+        // Read, replaced at the second way, and read twice while it waits.
+        val field = SecretField(becomesSecretAfter = 5)
+
+        assertNull(insert("Até já.", field))
+        assertEquals(listOf("read", "insertAtCursor", "replaceText", "read", "read"), field.used)
+    }
+
+    @Test
+    fun `when the field becomes secret after the text went in, it is not read for the result`() = runTest {
+        val field = object : FakeField("Oi") {
+            var reads = 0
+
+            override fun secret() = reads == 2
+
+            override fun read() = super.read().also { reads++ }
+        }
+
+        assertNull(insert(" Até já.", field))
+        assertEquals(2, field.reads)
+    }
+
+    @Test
+    fun `printing what was read from a field does not show its text`() {
+        assertEquals("FieldText(selectionStart=2, selectionEnd=3)", FieldText("Oi, tudo bem", 2, 3).toString())
+        assertEquals(
+            "Insertion(tries=[Try(path=AT_CURSOR, result=WORKED)], textRead=true)",
+            Insertion(listOf(Try(AT_CURSOR, WORKED)), "Oi, tudo bem").toString(),
+        )
     }
 }
 
 /** A field that behaves as a real one, except in what a test changes. */
 private open class FakeField(var text: String, var cursor: Int = text.length) : EditableField {
+    override fun secret(): Boolean = false
+
     override fun read(): FieldText? = FieldText(text, cursor, cursor)
 
     override fun insertAtCursor(text: String): Boolean = type(text)
@@ -171,4 +230,19 @@ private open class FakeField(var text: String, var cursor: Int = text.length) : 
         cursor += typed.length
         return true
     }
+}
+
+/** Refuses the way at the cursor, ignores the others, and becomes secret after it was used some times. */
+private class SecretField(private val becomesSecretAfter: Int) : FakeField("Oi") {
+    val used = mutableListOf<String>()
+
+    override fun secret() = used.size >= becomesSecretAfter
+
+    override fun read() = super.read().also { used += "read" }
+
+    override fun insertAtCursor(text: String) = false.also { used += "insertAtCursor" }
+
+    override fun replaceText(text: String, cursor: Int) = true.also { used += "replaceText" }
+
+    override fun paste(text: String) = true.also { used += "paste" }
 }

@@ -14,7 +14,7 @@ import io.github.marciorf.openmic.R
  * The window of the FAB. An accessibility overlay needs no permission to
  * draw over other apps, and it never takes the focus from the field.
  */
-class FabOverlay(private val service: AccessibilityService, onClick: () -> Unit) {
+class FabWindow(private val service: AccessibilityService, onClick: () -> Unit) {
     val size = service.resources.getDimensionPixelSize(R.dimen.fab_size)
     val margin = service.resources.getDimensionPixelSize(R.dimen.fab_margin)
 

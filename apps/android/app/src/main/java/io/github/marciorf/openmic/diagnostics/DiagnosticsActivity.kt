@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.provider.Settings
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import io.github.marciorf.openmic.CoreService
 import io.github.marciorf.openmic.FieldService
 import io.github.marciorf.openmic.R
+import io.github.marciorf.openmic.field.Fab
 import io.github.marciorf.openmic.field.Insertion
 import io.github.marciorf.openmic.field.InsertionPath
 import java.text.DateFormat
@@ -50,6 +52,7 @@ import java.util.Date
 /** Starts the service, and shows what its core answers and what the FAB did last. */
 class DiagnosticsActivity : ComponentActivity() {
     private var service by mutableStateOf<CoreService?>(null)
+    private var startRefused by mutableStateOf(false)
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
@@ -75,8 +78,12 @@ class DiagnosticsActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize()) {
                     val diagnostics = service?.diagnostics?.collectAsState()
                     DiagnosticsScreen {
-                        FieldSection(FieldService.enabled.collectAsState().value, FieldService.lastAttempt.collectAsState().value)
-                        CoreSection(diagnostics?.value, onCheck = { service?.checkPorts() })
+                        FieldSection(
+                            FieldService.enabled.collectAsState().value,
+                            FieldService.fab.collectAsState().value,
+                            FieldService.lastAttempt.collectAsState().value,
+                        )
+                        CoreSection(diagnostics?.value, startRefused, onCheck = { service?.checkPorts() })
                     }
                 }
             }
@@ -85,7 +92,15 @@ class DiagnosticsActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        CoreService.start(this)
+        startRefused = try {
+            CoreService.start(this)
+            false
+        } catch (error: IllegalStateException) {
+            // From Android 12 on, ForegroundServiceStartNotAllowedException:
+            // the app is not in the foreground, as with the screen locked.
+            Log.w("OpenMic", "Android refused to start the service", error)
+            true
+        }
         // The service was started, so it goes on when the screen lets it go.
         bindService(Intent(this, CoreService::class.java), connection, 0)
     }
@@ -108,13 +123,19 @@ private fun DiagnosticsScreen(sections: @Composable () -> Unit) {
     }
 }
 
-/** The FAB: whether it can show up, and what happened the last time it was touched. */
+/** The FAB: whether it shows now, and what happened the last time it was touched. */
 @Composable
-private fun FieldSection(enabled: Boolean, attempt: InsertionAttempt?) {
+private fun FieldSection(enabled: Boolean, fab: Fab, attempt: InsertionAttempt?) {
     val context = LocalContext.current
     Text(stringResource(R.string.diagnostics_field_service), style = MaterialTheme.typography.titleMedium)
     Text(
         stringResource(if (enabled) R.string.diagnostics_field_service_on else R.string.diagnostics_field_service_off),
+    )
+    Text(
+        when (fab) {
+            is Fab.Shown -> stringResource(R.string.diagnostics_fab_visible)
+            is Fab.Hidden -> stringResource(R.string.diagnostics_fab_hidden, stringResource(fab.reason.label))
+        },
     )
     Button({ context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) {
         Text(stringResource(R.string.diagnostics_open_accessibility))
@@ -154,6 +175,14 @@ private fun FieldContent(@StringRes label: Int, text: String?) {
     )
 }
 
+private val Fab.Reason.label
+    get() = when (this) {
+        Fab.Reason.SERVICE_OFF -> R.string.diagnostics_fab_service_off
+        Fab.Reason.KEYBOARD_CLOSED -> R.string.diagnostics_fab_keyboard_closed
+        Fab.Reason.NO_FIELD -> R.string.diagnostics_fab_no_field
+        Fab.Reason.SECRET_FIELD -> R.string.diagnostics_fab_secret_field
+    }
+
 private val InsertionPath.label
     get() = when (this) {
         InsertionPath.AT_CURSOR -> R.string.diagnostics_path_at_cursor
@@ -170,10 +199,10 @@ private val Insertion.Result.label
     }
 
 @Composable
-private fun CoreSection(diagnostics: Diagnostics?, onCheck: () -> Unit) {
+private fun CoreSection(diagnostics: Diagnostics?, startRefused: Boolean, onCheck: () -> Unit) {
     Text(stringResource(R.string.diagnostics_service), style = MaterialTheme.typography.titleMedium)
     if (diagnostics == null) {
-        Text(stringResource(R.string.diagnostics_service_connecting))
+        Text(stringResource(if (startRefused) R.string.diagnostics_service_refused else R.string.diagnostics_service_connecting))
         return
     }
     Text(stringResource(R.string.diagnostics_service_since, time(diagnostics.serviceStartedAt)))
