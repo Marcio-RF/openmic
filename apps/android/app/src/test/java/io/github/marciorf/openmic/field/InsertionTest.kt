@@ -1,0 +1,174 @@
+package io.github.marciorf.openmic.field
+
+import io.github.marciorf.openmic.field.Insertion.Result.NO_EFFECT
+import io.github.marciorf.openmic.field.Insertion.Result.REFUSED
+import io.github.marciorf.openmic.field.Insertion.Result.UNCONFIRMED
+import io.github.marciorf.openmic.field.Insertion.Result.WORKED
+import io.github.marciorf.openmic.field.Insertion.Try
+import io.github.marciorf.openmic.field.InsertionPath.AT_CURSOR
+import io.github.marciorf.openmic.field.InsertionPath.PASTE
+import io.github.marciorf.openmic.field.InsertionPath.REPLACE_TEXT
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class InsertionTest {
+    @Test
+    fun `the text goes in at the cursor, and nothing else is tried`() = runTest {
+        val field = FakeField("Oi, tudo bem", cursor = 3)
+
+        assertEquals(
+            Insertion(listOf(Try(AT_CURSOR, WORKED)), "Oi, até já. tudo bem"),
+            insert(" até já.", field),
+        )
+    }
+
+    @Test
+    fun `when the cursor way is refused, the text of the field is replaced, with the new text at the cursor`() = runTest {
+        val field = object : FakeField("Oi, tudo bem", cursor = 3) {
+            override fun insertAtCursor(text: String) = false
+        }
+
+        assertEquals(
+            Insertion(listOf(Try(AT_CURSOR, REFUSED), Try(REPLACE_TEXT, WORKED)), "Oi, até já. tudo bem"),
+            insert(" até já.", field),
+        )
+        assertEquals("the cursor is after the new text", 11, field.cursor)
+    }
+
+    @Test
+    fun `a way that is accepted and changes nothing does not count, and pasting comes last`() = runTest {
+        val field = object : FakeField("Oi") {
+            override fun insertAtCursor(text: String) = true
+
+            override fun replaceText(text: String, cursor: Int) = true
+        }
+
+        assertEquals(
+            Insertion(listOf(Try(AT_CURSOR, NO_EFFECT), Try(REPLACE_TEXT, NO_EFFECT), Try(PASTE, WORKED)), "Oi. Até já."),
+            insert(". Até já.", field),
+        )
+    }
+
+    @Test
+    fun `a field that takes a moment to change does not get the text twice`() = runTest {
+        val field = object : FakeField("Oi") {
+            override fun insertAtCursor(text: String) = later { type(text) }
+
+            fun later(change: () -> Unit) = true.also {
+                this@runTest.launch {
+                    delay(400)
+                    change()
+                }
+            }
+        }
+
+        assertEquals(Insertion(listOf(Try(AT_CURSOR, WORKED)), "Oi. Até já."), insert(". Até já.", field))
+    }
+
+    @Test
+    fun `when the field cannot be read afterwards, no other way is tried, so that the text does not go in twice`() =
+        runTest {
+            val field = object : FakeField("") {
+                override fun read() = null
+            }
+
+            assertEquals(Insertion(listOf(Try(AT_CURSOR, UNCONFIRMED)), null), insert("Até já.", field))
+            assertEquals("Até já.", field.text)
+        }
+
+    @Test
+    fun `when the field changed into something else, no other way is tried`() = runTest {
+        val field = object : FakeField("Oi") {
+            override fun insertAtCursor(text: String) = type("•••")
+        }
+
+        assertEquals(Insertion(listOf(Try(AT_CURSOR, UNCONFIRMED)), "Oi•••"), insert(" Até já.", field))
+    }
+
+    @Test
+    fun `the text of a field that cannot be read is never replaced, so that it is not lost`() = runTest {
+        val field = object : FakeField("Rascunho. ") {
+            override fun read() = null
+
+            override fun insertAtCursor(text: String) = false
+        }
+
+        assertEquals(
+            listOf(Try(AT_CURSOR, REFUSED), Try(REPLACE_TEXT, REFUSED), Try(PASTE, UNCONFIRMED)),
+            insert("Até já.", field).tries,
+        )
+        assertEquals("Rascunho. Até já.", field.text)
+    }
+
+    @Test
+    fun `the text counts when the app adjusts what is around it`() = runTest {
+        val field = object : FakeField("Oi") {
+            // As a web page does: a space at the end becomes a no-break one, and a line break comes after it.
+            override fun insertAtCursor(text: String) = type(text.replace(' ', '\u00a0') + "\n")
+        }
+
+        assertEquals(listOf(Try(AT_CURSOR, WORKED)), insert(" Até já.", field).tries)
+    }
+
+    @Test
+    fun `a text that was already in the field does not count as the new one`() = runTest {
+        val field = object : FakeField("Até já.") {
+            override fun insertAtCursor(text: String) = true
+        }
+
+        assertEquals(
+            Insertion(listOf(Try(AT_CURSOR, NO_EFFECT), Try(REPLACE_TEXT, WORKED)), "Até já.Até já."),
+            insert("Até já.", field),
+        )
+    }
+
+    @Test
+    fun `the selected text gives its place to the new one, whichever end the selection starts from`() = runTest {
+        for ((start, end) in listOf(4 to 8, 8 to 4)) {
+            val field = object : FakeField("Oi, você") {
+                override fun read() = FieldText(text, start, end)
+
+                override fun insertAtCursor(text: String) = false
+            }
+
+            assertEquals("Oi, até já.", insert("até já.", field).text)
+        }
+    }
+
+    @Test
+    fun `when the field does not tell where the cursor is, the text goes to the end`() = runTest {
+        for (cursor in listOf(-1, 90)) {
+            val field = object : FakeField("Oi") {
+                override fun read() = FieldText(text, cursor, cursor)
+
+                override fun insertAtCursor(text: String) = false
+            }
+
+            assertEquals("Oi. Até já.", insert(". Até já.", field).text)
+        }
+    }
+}
+
+/** A field that behaves as a real one, except in what a test changes. */
+private open class FakeField(var text: String, var cursor: Int = text.length) : EditableField {
+    override fun read(): FieldText? = FieldText(text, cursor, cursor)
+
+    override fun insertAtCursor(text: String): Boolean = type(text)
+
+    override fun replaceText(text: String, cursor: Int): Boolean {
+        this.text = text
+        this.cursor = cursor
+        return true
+    }
+
+    override fun paste(text: String): Boolean = type(text)
+
+    protected fun type(typed: String): Boolean {
+        text = text.take(cursor) + typed + text.drop(cursor)
+        cursor += typed.length
+        return true
+    }
+}

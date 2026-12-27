@@ -1,0 +1,98 @@
+package io.github.marciorf.openmic.field
+
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.delay
+
+/** The ways to put a text in a field, in the order they are tried. */
+enum class InsertionPath { AT_CURSOR, REPLACE_TEXT, PASTE }
+
+/** The text of a field, and its selection as Android gives it: -1 when the field does not tell, and in any order. */
+data class FieldText(val text: String, val selectionStart: Int = -1, val selectionEnd: Int = -1)
+
+/** The field in focus. Each way to write returns false when the field, or this version of Android, refuses it. */
+interface EditableField {
+    /** Null when the field does not let its text be read. */
+    fun read(): FieldText?
+
+    fun insertAtCursor(text: String): Boolean
+
+    /** Puts [text] in the place of all the text of the field. */
+    fun replaceText(text: String, cursor: Int): Boolean
+
+    fun paste(text: String): Boolean
+}
+
+/** What came out of an insertion. */
+data class Insertion(
+    val tries: List<Try>,
+    /** The text of the field afterwards. Null when it cannot be read. */
+    val text: String?,
+) {
+    data class Try(val path: InsertionPath, val result: Result)
+
+    enum class Result {
+        /** The text is in the field. */
+        WORKED,
+
+        REFUSED,
+
+        /** The field accepted it, but its text did not change. */
+        NO_EFFECT,
+
+        /** The field accepted it, but reading it does not show whether the text went in. */
+        UNCONFIRMED,
+    }
+}
+
+/**
+ * Tries each [InsertionPath] until the text is in the field. Android does not
+ * say whether a text went in, so reading the field decides it. When reading
+ * does not decide, it stops: a missing text is better than a repeated one.
+ */
+suspend fun insert(text: String, field: EditableField): Insertion {
+    val before = field.read()
+    val replacement = before?.with(text)
+    val tries = mutableListOf<Insertion.Try>()
+    for (path in InsertionPath.entries) {
+        val accepted = when (path) {
+            InsertionPath.AT_CURSOR -> field.insertAtCursor(text)
+            // Without the text that is there, replacing it would erase it.
+            InsertionPath.REPLACE_TEXT -> replacement != null && field.replaceText(replacement.text, replacement.selectionEnd)
+            InsertionPath.PASTE -> field.paste(text)
+        }
+        val result = if (accepted) confirm(text, before?.text, replacement?.text, field) else Insertion.Result.REFUSED
+        tries += Insertion.Try(path, result)
+        if (result == Insertion.Result.WORKED || result == Insertion.Result.UNCONFIRMED) break
+    }
+    return Insertion(tries, field.read()?.text)
+}
+
+/** Reads the field until the text shows up in it, because an app can take a moment to apply a change. */
+private suspend fun confirm(text: String, before: String?, expected: String?, field: EditableField): Insertion.Result {
+    var after: String? = null
+    repeat(READS) {
+        after = field.read()?.text
+        after?.let { if (it == expected || it.count(text) > before.orEmpty().count(text)) return Insertion.Result.WORKED }
+        delay(READ_INTERVAL)
+    }
+    return if (after != null && after == before) Insertion.Result.NO_EFFECT else Insertion.Result.UNCONFIRMED
+}
+
+private const val READS = 20
+private val READ_INTERVAL = 50.milliseconds
+
+/** This text with [inserted] in the place of the selection, or at the end when there is none. */
+private fun FieldText.with(inserted: String): FieldText {
+    val known = selectionStart in 0..text.length && selectionEnd in 0..text.length
+    val start = if (known) minOf(selectionStart, selectionEnd) else text.length
+    val end = if (known) maxOf(selectionStart, selectionEnd) else text.length
+    val cursor = start + inserted.length
+    return FieldText(text.replaceRange(start, end, inserted), cursor, cursor)
+}
+
+/** How many times [part] appears, whatever kind of space or line break the app uses. */
+private fun String.count(part: String): Int = plain().split(part.plain()).size - 1
+
+private fun String.plain() = replace(SPACES, " ").trim()
+
+private val SPACES = Regex("[\\s\u00a0\u200b\ufeff]+")
