@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">OpenMic</string>
+
+    <string name="service_channel">OpenMic service</string>
+    <string name="service_running">OpenMic is ready</string>
+
+    <string name="diagnostics_title">Diagnostics</string>
+    <string name="diagnostics_check">Test the core</string>
+    <string name="diagnostics_service">Service</string>
+    <string name="diagnostics_service_connecting">Starting…</string>
+    <string name="diagnostics_service_since">Running since %1$s</string>
+    <string name="diagnostics_loaded">Core loaded %1$d ms after the service started</string>
+    <string name="diagnostics_first_answer">First answer of the core %1$d ms after the service started, including the request to the internet</string>
+    <string name="diagnostics_last_check">Last test</string>
+    <string name="diagnostics_checking">Testing…</string>
+    <string name="diagnostics_failed">Failed: %1$s</string>
+    <string name="diagnostics_checked">Finished at %1$s, in %2$d ms</string>
+    <string name="diagnostics_http_status">HTTP: the server answered %1$d</string>
+    <string name="diagnostics_http_failed">HTTP: no answer (%1$s)</string>
+    <string name="diagnostics_document">Storage: wrote and read back test number %1$d</string>
+    <string name="diagnostics_clock">Clock: %1$s</string>
+</resources>

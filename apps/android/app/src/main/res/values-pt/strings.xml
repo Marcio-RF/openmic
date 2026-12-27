@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="service_channel">Serviço do OpenMic</string>
+    <string name="service_running">O OpenMic está pronto</string>
+
+    <string name="diagnostics_title">Diagnóstico</string>
+    <string name="diagnostics_check">Testar o núcleo</string>
+    <string name="diagnostics_service">Serviço</string>
+    <string name="diagnostics_service_connecting">Iniciando…</string>
+    <string name="diagnostics_service_since">Rodando desde %1$s</string>
+    <string name="diagnostics_loaded">Núcleo carregado %1$d ms depois de o serviço iniciar</string>
+    <string name="diagnostics_first_answer">Primeira resposta do núcleo %1$d ms depois de o serviço iniciar, contando o pedido à internet</string>
+    <string name="diagnostics_last_check">Último teste</string>
+    <string name="diagnostics_checking">Testando…</string>
+    <string name="diagnostics_failed">Falhou: %1$s</string>
+    <string name="diagnostics_checked">Concluído às %1$s, em %2$d ms</string>
+    <string name="diagnostics_http_status">HTTP: o servidor respondeu %1$d</string>
+    <string name="diagnostics_http_failed">HTTP: sem resposta (%1$s)</string>
+    <string name="diagnostics_document">Armazenamento: gravou e leu de volta o teste número %1$d</string>
+    <string name="diagnostics_clock">Relógio: %1$s</string>
+</resources>
