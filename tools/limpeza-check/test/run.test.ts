@@ -55,12 +55,16 @@ test("a text goes through the Limpeza of each model, without a transcription", a
   expect(result).toEqual({
     type: "ran",
     input: "é tipo isso",
-    audioMs: null,
+    audio: null,
     default: {
+      model: DEFAULT,
+      tries: 1,
       limpeza: { type: "cleaned", text: `limpo por ${DEFAULT}` },
       latencyMs: 300,
     },
     reserve: {
+      model: RESERVE,
+      tries: 1,
       limpeza: { type: "cleaned", text: `limpo por ${RESERVE}` },
       latencyMs: 300,
     },
@@ -92,7 +96,11 @@ test("an audio is transcribed once, and its time counts for both models", async 
   expect(result).toMatchObject({
     type: "ran",
     input: "é o áudio",
-    audioMs: 6000,
+    audio: {
+      durationMs: 6000,
+      model: models.transcription.default.model,
+      tries: 1,
+    },
     default: { latencyMs: 800 },
     reserve: { latencyMs: 800 },
   });
@@ -120,6 +128,56 @@ test("an audio that cannot be read fails alone, before any request", async () =>
     reason: "the audio could not be read",
   });
   expect(calls).toHaveLength(2);
+});
+
+test("an audio of unknown length runs all the same, with a warning", async () => {
+  const { result, log } = await run(works, [audioCase], () =>
+    Promise.resolve({ ...audio, durationMs: null }),
+  );
+
+  expect(result).toMatchObject({
+    type: "ran",
+    audio: { durationMs: null },
+    default: { limpeza: { type: "cleaned" } },
+  });
+  expect(log.join("\n")).toMatch(/warning.*how long/);
+});
+
+test("a model that fails is asked once, and no other takes its place", async () => {
+  const transcription = await run(
+    () => new Response("", { status: 503 }),
+    [audioCase],
+  );
+  expect(transcription.calls.map(({ body }) => body["model"])).toEqual([
+    models.transcription.default.model,
+  ]);
+
+  const limpeza = await run((call) =>
+    call.body["model"] === DEFAULT
+      ? new Response("", { status: 503 })
+      : works(call),
+  );
+  expect(limpeza.calls.map(({ body }) => body["model"])).toEqual([
+    DEFAULT,
+    RESERVE,
+  ]);
+  expect(limpeza.result).toMatchObject({
+    default: { model: DEFAULT, limpeza: { reason: "HTTP 503" } },
+    reserve: { model: RESERVE, limpeza: { type: "cleaned" } },
+  });
+});
+
+test("a model that is always at its limit gets only the tries of the command", async () => {
+  const { calls, result } = await run((call) =>
+    call.body["model"] === DEFAULT ? limited("1") : works(call),
+  );
+  expect(calls.map(({ body }) => body["model"])).toEqual([
+    ...Array<string>(4).fill(DEFAULT),
+    RESERVE,
+  ]);
+  expect(result).toMatchObject({
+    default: { limpeza: { reason: "HTTP 429" }, tries: 4, latencyMs: null },
+  });
 });
 
 test("a failed transcription fails the case, without asking for the reserve", async () => {
@@ -156,8 +214,7 @@ test("a model marked as offline in one case is asked again in the next", async (
     [textCase, { ...textCase, id: "outro-texto" }],
   );
 
-  // Twice in each case, because it is also its own reserve.
-  const perCase = [DEFAULT, DEFAULT, RESERVE];
+  const perCase = [DEFAULT, RESERVE];
   expect(calls.map(({ body }) => body["model"])).toEqual([
     ...perCase,
     ...perCase,

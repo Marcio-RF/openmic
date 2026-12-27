@@ -73,7 +73,13 @@ test("the time of a request leaves out the waits for the rate limit", async () =
 
   expect(waits).toEqual([7000, 7000]);
   expect(http.exchanges).toEqual([
-    { step: "cleanup", outcome: "HTTP 200", ms: 100 },
+    {
+      step: "cleanup",
+      model: "a/model",
+      outcome: "HTTP 200",
+      ms: 100,
+      tries: 3,
+    },
   ]);
   expect(http.requests).toBe(3);
 });

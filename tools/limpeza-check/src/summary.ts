@@ -30,7 +30,7 @@ export function formatSummary(report: Report, modelsFile: string): string {
   return [
     "## Limpeza check",
     "",
-    `Models and prompts of ${code(modelsFile)}: ${nameOf("default")} (default) and ${nameOf("reserve")} (reserve), after ${code(models.transcription.default.model)}. ${String(ran.length)} of ${String(cases.length)} cases gave a text to judge, in ${String(requests)} requests.`,
+    `Models and prompts of ${code(modelsFile)}: ${nameOf("default")} (default) and ${nameOf("reserve")} (reserve). ${String(ran.length)} of ${String(cases.length)} cases gave a text to judge, in ${String(requests)} requests.`,
     ...listNotRun(cases),
     "",
     "### Criteria",
@@ -41,17 +41,18 @@ export function formatSummary(report: Report, modelsFile: string): string {
     "",
     "### Latency",
     "",
-    "From the end of the speech to the text, in the cases with an audio of up to 30 s. It leaves out the waits for the rate limit. The reserve counts the same transcription as the default. With few audios, the p95 is the slowest one.",
+    "From the end of the speech to the text, in the cases with an audio of up to 30 s. It leaves out the waits for the rate limit and the runs that failed, other than by a timeout. The reserve counts the same transcription as the default. With few audios, the p95 is the slowest one.",
     "",
     "| Limpeza | Audios | p50 | p95 | Up to 2 s |",
     "|---|---|---|---|---|",
     ...CHOICES.map((choice) => latencyRow(nameOf(choice), ran, choice)),
+    ...listUnknownLength(ran),
     "",
     "### To judge",
     "",
-    "Check the box of a text that keeps the meaning, the tone and the words. The time of a case that starts from a text is of the Limpeza alone.",
-    ...section("Critical", critical, nameOf),
-    ...section("Others", others, nameOf),
+    "Check the box of a text that keeps the meaning, the tone and the words. The time of a case that starts from a text is of the Limpeza alone. Nothing here comes from a reserve that took the place of a model that failed.",
+    ...section("Critical", critical),
+    ...section("Others", others),
   ].join("\n");
 }
 
@@ -71,11 +72,25 @@ function listNotRun(cases: CaseReport[]): string[] {
   ];
 }
 
+function listUnknownLength(ran: RanCase[]): string[] {
+  const unknown = ran.filter(
+    ({ result: { audio } }) => audio !== null && audio.durationMs === null,
+  );
+  return unknown.length === 0
+    ? []
+    : [
+        "",
+        `**Left out of the latency, for their unknown length:** ${unknown.map((each) => code(each.case.id)).join(", ")}.`,
+      ];
+}
+
 function latencyRow(name: string, ran: RanCase[], choice: Choice): string {
   const times = ran
     .filter(
-      ({ result: { audioMs } }) =>
-        audioMs !== null && audioMs <= SHORT_SPEECH_MS,
+      ({ result: { audio } }) =>
+        audio !== null &&
+        audio.durationMs !== null &&
+        audio.durationMs <= SHORT_SPEECH_MS,
     )
     .map(({ result }) => result[choice].latencyMs)
     .filter((ms) => ms !== null);
@@ -102,18 +117,14 @@ function percentile(values: number[], percent: number): number | null {
   return sorted[Math.ceil((percent * sorted.length) / 100) - 1] ?? null;
 }
 
-function section(
-  title: string,
-  cases: RanCase[],
-  nameOf: (choice: Choice) => string,
-): string[] {
+function section(title: string, cases: RanCase[]): string[] {
   if (cases.length === 0) return [];
   return [
     "",
     `#### ${title}`,
     ...cases.flatMap(({ case: { id, category, watch, terms }, result }) => [
       "",
-      `**${code(id)}** (${category}${result.audioMs === null ? "" : `, audio of ${(result.audioMs / 1000).toFixed(1)} s`}). ${watch}`,
+      `**${code(id)}** (${category}${describeAudio(result.audio)}). ${watch}`,
       ...(terms.length === 0
         ? []
         : [
@@ -121,20 +132,30 @@ function section(
             `Termos: ${terms.map(code).join(", ")}. The core does not take the Dicionário yet, so the models did not see them.`,
           ]),
       "",
-      `- Input: ${code(result.input)}`,
-      ...CHOICES.map(
-        (choice) => `- [ ] ${nameOf(choice)}, ${describe(result[choice])}`,
-      ),
+      `- Input${result.audio === null ? "" : `, by ${asked(result.audio)}`}: ${code(result.input)}`,
+      ...CHOICES.map((choice) => `- [ ] ${describe(result[choice])}`),
     ]),
   ];
 }
 
-function describe({ limpeza, latencyMs }: ModelRun): string {
+function describeAudio(audio: Ran["audio"]): string {
+  if (audio === null) return "";
+  return audio.durationMs === null
+    ? ", audio of unknown length"
+    : `, audio of ${(audio.durationMs / 1000).toFixed(1)} s`;
+}
+
+function asked({ model, tries }: { model: string; tries: number }): string {
+  return `${code(model)}${tries > 1 ? ` (try ${String(tries)}, after a 429)` : ""}`;
+}
+
+function describe(run: ModelRun): string {
+  const { limpeza, latencyMs } = run;
   const text =
     limpeza.type === "cleaned"
       ? code(limpeza.text)
       : `**no Limpeza (${limpeza.reason})**, the app would insert the input`;
-  return `${showMs(latencyMs)}: ${text}`;
+  return `${asked(run)}, ${showMs(latencyMs)}: ${text}`;
 }
 
 function showMs(ms: number | null): string {

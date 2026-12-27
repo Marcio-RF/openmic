@@ -9,7 +9,12 @@ import {
   type Ports,
 } from "@openmic/core";
 import type { Case } from "./cases.ts";
-import { GroqHttp, isTranscription, type GroqOptions } from "./groq.ts";
+import {
+  GroqHttp,
+  isTranscription,
+  type Exchange,
+  type GroqOptions,
+} from "./groq.ts";
 
 export const CHOICES = ["default", "reserve"] as const;
 export type Choice = (typeof CHOICES)[number];
@@ -17,7 +22,8 @@ export type Choice = (typeof CHOICES)[number];
 export interface Audio {
   /** What `readAudio` takes. */
   ref: string;
-  durationMs: number;
+  /** Null when the file does not say. */
+  durationMs: number | null;
 }
 
 export interface RunOptions extends GroqOptions {
@@ -45,11 +51,23 @@ export type CaseResult =
       type: "ran";
       /** The text before the Limpeza. */
       input: string;
-      /** How long the speech is. Null for a case that starts from a text. */
-      audioMs: number | null;
+      /** Null for a case that starts from a text. */
+      audio: Transcribed | null;
     } & Record<Choice, ModelRun>);
 
-export interface ModelRun {
+/** What was asked of a model, as it was really sent. */
+interface Asked {
+  model: string;
+  /** More than one when Groq answered 429 before. */
+  tries: number;
+}
+
+export interface Transcribed extends Asked {
+  /** How long the speech is. Null when the file does not say. */
+  durationMs: number | null;
+}
+
+export interface ModelRun extends Asked {
   limpeza:
     | { type: "cleaned"; text: string }
     /** The app would insert the text without the Limpeza. */
@@ -97,11 +115,16 @@ async function runCase(
     if (audio === null) return { type: "skipped" };
   }
 
-  const http = new TranscribedOnce(
-    groq,
-    source.type === "text" ? source.text : null,
-  );
-  const dictate = async (choice: Choice): Promise<DictationResult> => {
+  if (audio?.durationMs === null) {
+    log("  warning: the file does not say how long it is, no latency");
+  }
+
+  const dictate = async (
+    choice: Choice,
+    transcription: HttpResult | null,
+  ): Promise<Dictation> => {
+    const start = groq.exchanges.length;
+    const http = new OncePerStep(groq, transcription);
     const result = await createCore(
       portsOf(http, language),
       only(models, choice),
@@ -109,96 +132,124 @@ async function runCase(
       audioRef: audio?.ref ?? id,
       durationMs:
         audio?.durationMs ??
-        (source.type === "text" ? spokenMs(source.text) : 0),
+        spokenMs(source.type === "text" ? source.text : source.script),
     });
     // The rest of the run would only fail too.
     if (groq.keyRefused) throw new Error("Groq refused the key (401)");
-    return result;
-  };
-
-  const start = groq.exchanges.length;
-  const first = await dictate("default");
-  const exchanges = groq.exchanges.slice(start);
-  const transcriptions = exchanges.filter(
-    ({ step }) => step === "transcription",
-  );
-  if (first.type !== "text") {
-    const outcome = transcriptions.at(-1)?.outcome ?? first.type;
-    return { type: "failed", reason: `transcription: ${outcome}` };
-  }
-  if (first.rawText === "") {
-    return { type: "failed", reason: "nothing was heard" };
-  }
-  const transcriptionMs = sum(transcriptions.map(({ ms }) => ms));
-
-  const modelRun = (result: DictationResult, from: number): ModelRun => {
-    const limpezas = groq.exchanges
-      .slice(from)
-      .filter(({ step }) => step === "cleanup");
-    const latencyMs = transcriptionMs + sum(limpezas.map(({ ms }) => ms));
-    if (result.type === "text" && result.cleaned) {
-      return { limpeza: { type: "cleaned", text: result.text }, latencyMs };
-    }
-    const outcome = limpezas.at(-1)?.outcome ?? "not sent";
+    const sent = groq.exchanges.slice(start);
     return {
-      limpeza: {
-        type: "failed",
-        reason: outcome === "HTTP 200" ? "no complete text" : outcome,
-      },
-      latencyMs: outcome === "timeout" ? latencyMs : null,
+      result,
+      transcription: http.transcription,
+      transcribed: sent.find(({ step }) => step === "transcription"),
+      cleaned: sent.find(({ step }) => step === "cleanup"),
     };
   };
 
-  const firstRun = modelRun(first, start);
-  const secondStart = groq.exchanges.length;
+  const first = await dictate(
+    "default",
+    source.type === "text" ? transcriptionOf(source.text) : null,
+  );
+  const { result, transcribed } = first;
+  if (result.type !== "text") {
+    const outcome = transcribed?.outcome ?? result.type;
+    return { type: "failed", reason: `transcription: ${outcome}` };
+  }
+  if (result.rawText === "") {
+    return { type: "failed", reason: "nothing was heard" };
+  }
+
+  const transcriptionMs = transcribed?.ms ?? 0;
+  const second = await dictate("reserve", first.transcription);
   return {
     type: "ran",
-    input: first.rawText,
-    audioMs: audio?.durationMs ?? null,
-    default: firstRun,
-    reserve: modelRun(await dictate("reserve"), secondStart),
+    input: result.rawText,
+    audio:
+      audio === null || transcribed === undefined
+        ? null
+        : {
+            durationMs: audio.durationMs,
+            model: transcribed.model,
+            tries: transcribed.tries,
+          },
+    default: modelRun(first, transcriptionMs),
+    reserve: modelRun(second, transcriptionMs),
+  };
+}
+
+interface Dictation {
+  result: DictationResult;
+  /** What the core got as the answer to the transcription. */
+  transcription: HttpResult | null;
+  /** What Groq was asked, if it was. */
+  transcribed: Exchange | undefined;
+  cleaned: Exchange | undefined;
+}
+
+function modelRun(
+  { result, cleaned }: Dictation,
+  transcriptionMs: number,
+): ModelRun {
+  if (cleaned === undefined) throw new Error("The core asked for no Limpeza");
+  const { model, tries, outcome, ms } = cleaned;
+  const latencyMs = transcriptionMs + ms;
+  if (result.type === "text" && result.cleaned) {
+    const limpeza = { type: "cleaned", text: result.text } as const;
+    return { model, tries, limpeza, latencyMs };
+  }
+  const reason = outcome === "HTTP 200" ? "no complete text" : outcome;
+  return {
+    model,
+    tries,
+    limpeza: { type: "failed", reason },
+    latencyMs: outcome === "timeout" ? latencyMs : null,
+  };
+}
+
+/** The models file without reserves, and with one of the models of the Limpeza. */
+function only(
+  { transcription, cleanup }: ModelsFile,
+  choice: Choice,
+): ModelsFile {
+  const withoutReserve = <Model>(model: Model) => ({
+    default: model,
+    reserve: model,
+  });
+  return {
+    transcription: withoutReserve(transcription.default),
+    cleanup: withoutReserve(cleanup[choice]),
   };
 }
 
 /**
- * The models file with a single choice for the Limpeza. As the reserve is the
- * same model, no text of one model can pass for a text of the other.
+ * Asks Groq once for each step of a dictation. When a model fails, the core
+ * asks its reserve, which here is the same model: it gets the same answer, so
+ * that no request is repeated and each text and time come from one answer.
  */
-function only(models: ModelsFile, choice: Choice): ModelsFile {
-  const chosen = models.cleanup[choice];
-  return { ...models, cleanup: { default: chosen, reserve: chosen } };
-}
-
-/**
- * Gives the core a text that is already transcribed, in place of asking Groq:
- * the one of the case, or the one of the first transcription of its audio.
- */
-class TranscribedOnce implements HttpPort {
-  #answer: HttpResult | null;
+class OncePerStep implements HttpPort {
+  /** The answer of the transcription. Given from the start, Groq is not asked. */
+  transcription: HttpResult | null;
+  #cleanup: HttpResult | null = null;
   readonly #http: HttpPort;
 
-  constructor(http: HttpPort, text: string | null) {
+  constructor(http: HttpPort, transcription: HttpResult | null) {
     this.#http = http;
-    this.#answer =
-      text === null
-        ? null
-        : {
-            type: "response",
-            status: 200,
-            headers: {},
-            body: JSON.stringify({ text }),
-          };
+    this.transcription = transcription;
   }
 
   async send(request: HttpRequest): Promise<HttpResult> {
-    if (!isTranscription(request)) return this.#http.send(request);
-    if (this.#answer !== null) return this.#answer;
-    const result = await this.#http.send(request);
-    if (result.type === "response" && result.status === 200) {
-      this.#answer = result;
-    }
-    return result;
+    return isTranscription(request)
+      ? (this.transcription ??= await this.#http.send(request))
+      : (this.#cleanup ??= await this.#http.send(request));
   }
+}
+
+function transcriptionOf(text: string): HttpResult {
+  return {
+    type: "response",
+    status: 200,
+    headers: {},
+    body: JSON.stringify({ text }),
+  };
 }
 
 /** Each dictation starts without documents, as in an app just installed. */
@@ -221,8 +272,4 @@ function portsOf(http: HttpPort, language: string): Ports {
 /** How long a text takes to say, at 150 words a minute. It sets the time limit. */
 function spokenMs(text: string): number {
   return text.split(/\s+/).length * 400;
-}
-
-function sum(values: number[]): number {
-  return values.reduce((total, value) => total + value, 0);
 }

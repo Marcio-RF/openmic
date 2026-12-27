@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { redact } from "@openmic/groq-risk/redact";
 import { refuseSameRepository } from "@openmic/groq-risk/repository";
 import { parseCommandLine, usage, type CommandLine } from "./args.ts";
-import { findAudio } from "./audios.ts";
+import { findAudio, readAudio } from "./audios.ts";
 import { loadCases, type Case } from "./cases.ts";
 import { formatSummary } from "./summary.ts";
 
@@ -59,10 +59,7 @@ async function main(): Promise<void> {
     now: () => performance.now(),
     log,
     findAudio: (id) => findAudio(audios, id),
-    readAudio: async (ref) => ({
-      fileName: basename(ref),
-      bytes: new Uint8Array(await readFile(ref)),
-    }),
+    readAudio,
   });
   console.log(formatSummary(report, basename(modelsFile)));
 }
