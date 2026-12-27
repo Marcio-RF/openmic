@@ -1,12 +1,8 @@
-import {
-  readDocument,
-  writeDocument,
-  type DocumentDefinition,
-} from "./documents";
-import type { JsonValue } from "./json";
+import { dispensableDocument, type DocumentDefinition } from "./documents";
+import { isJsonObject, type JsonValue } from "./json";
 import { EMBEDDED_MODELS, parseModels, type ModelsFile } from "./models";
 import type { HttpResult, Ports } from "./ports";
-import { DAY_MS, hasPassed } from "./time";
+import { DAY_MS, hasPassed, isTimeOrNull } from "./time";
 
 /** Fixed in the app. The apps that are installed depend on it (ADR 0004). */
 const MODELS_URL =
@@ -23,6 +19,9 @@ type StoredModels = {
 const MODELS_FILE: DocumentDefinition<StoredModels> = {
   name: "models-file",
   initial: { file: null, readAt: null },
+  // `parseModels` validates the file.
+  isValid: (data) =>
+    isJsonObject(data) && data.file !== undefined && isTimeOrNull(data.readAt),
   migrations: [],
 };
 
@@ -50,13 +49,11 @@ export function repositoryModels({
   storage,
   clock,
 }: Pick<Ports, "http" | "storage" | "clock">): CurrentModels {
+  const document = dispensableDocument(storage, MODELS_FILE);
   // Kept in memory too, so that a storage that fails does not make the app read
   // the file again and again, and two reads never start together.
   let loading: Promise<StoredModels> | undefined;
-  const load = () =>
-    (loading ??= readDocument(storage, MODELS_FILE).catch(() => ({
-      ...MODELS_FILE.initial,
-    })));
+  const load = () => (loading ??= document.read());
 
   return {
     async get() {
@@ -72,7 +69,7 @@ export function repositoryModels({
         .catch(() => null);
       const models = result && modelsIn(result);
       if (models) stored.file = models as unknown as JsonValue;
-      await writeDocument(storage, MODELS_FILE, stored).catch(() => undefined);
+      await document.write(stored);
     },
   };
 }

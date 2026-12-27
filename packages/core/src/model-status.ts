@@ -1,8 +1,5 @@
-import {
-  readDocument,
-  writeDocument,
-  type DocumentDefinition,
-} from "./documents";
+import { dispensableDocument, type DocumentDefinition } from "./documents";
+import { isJsonObject, type JsonValue } from "./json";
 import type { ModelsFile } from "./models";
 import type { Ports } from "./ports";
 
@@ -21,8 +18,22 @@ type StatusData = {
 const MODEL_STATUS: DocumentDefinition<StatusData> = {
   name: "model-status",
   initial: { offline: [], cleanupLimit: null },
+  isValid: (data) =>
+    isJsonObject(data) &&
+    Array.isArray(data.offline) &&
+    data.offline.every((model) => typeof model === "string") &&
+    isCleanupLimit(data.cleanupLimit),
   migrations: [],
 };
+
+function isCleanupLimit(limit: JsonValue | undefined): boolean {
+  return (
+    limit === null ||
+    (isJsonObject(limit) &&
+      typeof limit.model === "string" &&
+      typeof limit.until === "number")
+  );
+}
 
 /**
  * What the core knows about the models that Groq did not serve. It only saves
@@ -47,9 +58,7 @@ export class ModelStatus {
     ports: Pick<Ports, "storage" | "clock">,
     { transcription, cleanup }: ModelsFile,
   ): Promise<ModelStatus> {
-    const data = await readDocument(ports.storage, MODEL_STATUS).catch(
-      () => MODEL_STATUS.initial,
-    );
+    const data = await dispensableDocument(ports.storage, MODEL_STATUS).read();
     const inTheFile = [
       transcription.default,
       transcription.reserve,
@@ -96,9 +105,9 @@ export class ModelStatus {
 
   async save(): Promise<void> {
     if (!this.#changed) return;
-    await writeDocument(this.#ports.storage, MODEL_STATUS, this.#data).catch(
-      // The next Ditado finds out again.
-      () => undefined,
+    // If it fails, the next Ditado finds out again.
+    await dispensableDocument(this.#ports.storage, MODEL_STATUS).write(
+      this.#data,
     );
   }
 }

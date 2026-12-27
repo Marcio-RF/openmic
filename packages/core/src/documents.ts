@@ -6,6 +6,8 @@ export interface DocumentDefinition<T extends JsonValue> {
   name: string;
   /** What to use while nothing is stored. */
   initial: T;
+  /** Whether data in the current version has the shape of `T`. */
+  isValid: (data: JsonValue) => boolean;
   /**
    * Upgrades, oldest first: the first takes version 1 to version 2, and so on.
    * The current version is one more than the number of migrations, so changing
@@ -26,8 +28,7 @@ export async function readDocument<T extends JsonValue>(
 ): Promise<T> {
   const { name, initial, migrations } = definition;
   const stored = await storage.read(name);
-  // A copy, so that the caller cannot change the definition.
-  if (stored === null) return JSON.parse(JSON.stringify(initial)) as T;
+  if (stored === null) return copy(initial);
 
   const { version, data } = stored as { version?: unknown; data?: JsonValue };
   if (data === undefined) {
@@ -43,9 +44,15 @@ export async function readDocument<T extends JsonValue>(
       `Document "${name}" has an unsupported version`,
     );
   }
-  return migrations
+  const current = migrations
     .slice(version - 1)
-    .reduce<JsonValue>((older, migrate) => migrate(older), data) as T;
+    .reduce<JsonValue>((older, migrate) => migrate(older), data);
+  if (!definition.isValid(current)) {
+    throw new UnsupportedDocumentVersionError(
+      `Document "${name}" has malformed data`,
+    );
+  }
+  return current as T;
 }
 
 export async function writeDocument<T extends JsonValue>(
@@ -55,6 +62,27 @@ export async function writeDocument<T extends JsonValue>(
 ): Promise<void> {
   const version = currentVersion(definition);
   await storage.write(definition.name, { version, data });
+}
+
+/**
+ * For a document that the core can do without: it never rejects. One that cannot
+ * be read counts as the initial one, and a write that fails is lost.
+ */
+export function dispensableDocument<T extends JsonValue>(
+  storage: StoragePort,
+  definition: DocumentDefinition<T>,
+) {
+  return {
+    read: (): Promise<T> =>
+      readDocument(storage, definition).catch(() => copy(definition.initial)),
+    write: (data: T): Promise<void> =>
+      writeDocument(storage, definition, data).catch(() => undefined),
+  };
+}
+
+/** So that the caller cannot change the definition. */
+function copy<T extends JsonValue>(initial: T): T {
+  return JSON.parse(JSON.stringify(initial)) as T;
 }
 
 function currentVersion(definition: {

@@ -10,6 +10,7 @@ import { FakeStorage } from "./fakes";
 const list: DocumentDefinition<{ items: string[] }> = {
   name: "list",
   initial: { items: [] },
+  isValid: (data) => Array.isArray((data as { items?: unknown }).items),
   // Version 1 was the bare array.
   migrations: [(data) => ({ items: data as string[] })],
 };
@@ -41,6 +42,7 @@ test("a document from an older version is migrated when it is read", async () =>
 test.each([
   ["from a newer version", { version: 3, data: { items: [] } }],
   ["without data", { version: 1 }],
+  ["with malformed data", { version: 2, data: {} }],
 ])("a document %s is refused", async (_, stored) => {
   const storage = new FakeStorage({ list: stored });
 
