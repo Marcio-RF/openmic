@@ -96,11 +96,11 @@ tests of the core fail.
 
 The apps read the file from the `main` branch when they start, at most once a
 day, so a merge that changes it reaches the apps already installed. They keep
-the last valid one in the document `models-file` and drop a field that they do
-not know. They ignore a file without a field that they need, or with a new
-parameter: such a change needs a `models.v2.json`. The core adds the language of
-the dictation to the end of the prompt, and puts the text between `<ditado>` and
-`</ditado>`.
+the last valid one in the document `models-file`, until an update of the app
+brings another copy, and drop a field that they do not know. They ignore a file
+without a field that they need, or with a new parameter: such a change needs a
+`models.v2.json`. The core adds the language of the dictation to the end of the
+prompt, and puts the text between `<ditado>` and `</ditado>`.
 
 When Groq cannot serve a default model, the core asks the reserve in the same
 dictation (`packages/core/src/reserve.ts`). The document `model-status` keeps

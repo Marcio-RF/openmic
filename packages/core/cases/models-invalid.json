@@ -36,7 +36,8 @@
               }
             }
           }
-        }
+        },
+        "embedded": "{{embedded.fingerprint}}"
       }
     }
   },
@@ -127,7 +128,8 @@
                 }
               }
             }
-          }
+          },
+          "embedded": "{{embedded.fingerprint}}"
         }
       }
     }

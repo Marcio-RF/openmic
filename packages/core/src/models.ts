@@ -139,3 +139,17 @@ function text(value: unknown, path: string): string {
 
 /** The copy of the file of the repository that comes with the app. */
 export const EMBEDDED_MODELS = parseModels(embedded);
+
+/** Tells this copy from the one of another version of the app. */
+export const EMBEDDED_FINGERPRINT = fingerprint(
+  JSON.stringify(EMBEDDED_MODELS),
+);
+
+/** FNV-1a. The core has no crypto, and nobody gains from a collision. */
+function fingerprint(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index++) {
+    hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}

@@ -57,7 +57,8 @@
         "version": 1,
         "data": {
           "readAt": 1767323045000,
-          "file": null
+          "file": null,
+          "embedded": "{{embedded.fingerprint}}"
         }
       }
     }

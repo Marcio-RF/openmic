@@ -188,7 +188,8 @@
               }
             }
           },
-          "readAt": 1767323045000
+          "readAt": 1767323045000,
+          "embedded": "{{embedded.fingerprint}}"
         }
       }
     }

@@ -1,6 +1,11 @@
 import { dispensableDocument, type DocumentDefinition } from "./documents";
 import { isJsonObject, type JsonValue } from "./json";
-import { EMBEDDED_MODELS, parseModels, type ModelsFile } from "./models";
+import {
+  EMBEDDED_FINGERPRINT,
+  EMBEDDED_MODELS,
+  parseModels,
+  type ModelsFile,
+} from "./models";
 import type { HttpResult, Ports } from "./ports";
 import { DAY_MS, hasPassed, isTimeOrNull } from "./time";
 
@@ -14,14 +19,22 @@ type StoredModels = {
   file: JsonValue;
   /** When the app last tried to read the file, whatever came of it. */
   readAt: number | null;
+  /**
+   * The `EMBEDDED_FINGERPRINT` of the app that stored this. An app that comes
+   * with another copy starts over: its copy may be newer than the file.
+   */
+  embedded: string;
 };
 
 const MODELS_FILE: DocumentDefinition<StoredModels> = {
   name: "models-file",
-  initial: { file: null, readAt: null },
+  initial: { file: null, readAt: null, embedded: EMBEDDED_FINGERPRINT },
   // `parseModels` validates the file.
   isValid: (data) =>
-    isJsonObject(data) && data.file !== undefined && isTimeOrNull(data.readAt),
+    isJsonObject(data) &&
+    data.file !== undefined &&
+    isTimeOrNull(data.readAt) &&
+    typeof data.embedded === "string",
   migrations: [],
 };
 
@@ -53,11 +66,18 @@ export function repositoryModels({
   // Kept in memory too, so that a storage that fails does not make the app read
   // the file again and again, and two reads never start together.
   let loading: Promise<StoredModels> | undefined;
-  const load = () => (loading ??= document.read());
+  const load = () =>
+    (loading ??= document
+      .read()
+      .then((stored) =>
+        stored.embedded === EMBEDDED_FINGERPRINT
+          ? stored
+          : { ...MODELS_FILE.initial },
+      ));
 
   return {
     async get() {
-      // An older app stored it, so it is validated again.
+      // An older app may have stored it, so it is validated again.
       return validModels((await load()).file) ?? EMBEDDED_MODELS;
     },
     async refresh(minIntervalMs = DAY_MS) {

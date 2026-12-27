@@ -5,7 +5,8 @@
       "version": 1,
       "data": {
         "file": null,
-        "readAt": "yesterday"
+        "readAt": "yesterday",
+        "embedded": "{{embedded.fingerprint}}"
       }
     }
   },
@@ -103,7 +104,8 @@
                 }
               }
             }
-          }
+          },
+          "embedded": "{{embedded.fingerprint}}"
         }
       }
     }

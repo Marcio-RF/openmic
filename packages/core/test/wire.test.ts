@@ -13,7 +13,7 @@ import httpError from "../wire/http-error.json";
 import httpRequest from "../wire/http-request.json";
 import httpResult from "../wire/http-result.json";
 import { FakeClock, FakeStorage } from "./fakes";
-import { parseWithPrompts } from "./run-case";
+import { parseWithModels } from "./run-case";
 
 // The files in `wire/` have what crosses between the core and its HTTP adapter.
 // The Rust tests of the Windows app read them too. The annotations below only
@@ -65,7 +65,7 @@ describe("what crosses to the HTTP adapter", () => {
       transcription: sent[1],
       cleanup: sent[2],
       models: sent[3],
-    }).toEqual(parseWithPrompts(JSON.stringify(httpRequest)));
+    }).toEqual(parseWithModels(JSON.stringify(httpRequest)));
   });
 
   test.each(Object.entries(results))(

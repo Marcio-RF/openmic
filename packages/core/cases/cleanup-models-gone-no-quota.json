@@ -12,7 +12,8 @@
       "version": 1,
       "data": {
         "file": null,
-        "readAt": 1767319445000
+        "readAt": 1767319445000,
+        "embedded": "{{embedded.fingerprint}}"
       }
     },
     "cleanup-notice": {

@@ -1,4 +1,5 @@
 import type { Core, HttpRequest, JsonValue, Ports } from "../src/index";
+import { EMBEDDED_FINGERPRINT } from "../src/models";
 import models from "../../../models.v1.json";
 import {
   FakeClock,
@@ -13,7 +14,8 @@ import {
  * The format of the files in `cases/`. Every field is required, except `tookMs`.
  *
  * `{{cleanup.default.prompt}}` and `{{cleanup.reserve.prompt}}` stand for those
- * prompts of `models.v1.json`, so that a change to a prompt does not change the
+ * prompts of `models.v1.json`, and `{{embedded.fingerprint}}` for what tells the
+ * copy in the app from another, so that a change to the file does not change the
  * cases.
  */
 export interface CoreCase {
@@ -27,14 +29,16 @@ export interface CoreCase {
   expect: Observed;
 }
 
-/** Reads a JSON file of the tests, with the prompts in their places. */
-export function parseWithPrompts(json: string): unknown {
+/** Reads a JSON file of the tests, with the values in their places. */
+export function parseWithModels(json: string): unknown {
   return JSON.parse(json, (_, value: unknown) =>
     typeof value === "string"
-      ? value.replace(
-          /\{\{cleanup\.(default|reserve)\.prompt\}\}/,
-          (_, role: "default" | "reserve") => models.cleanup[role].prompt,
-        )
+      ? value
+          .replace(
+            /\{\{cleanup\.(default|reserve)\.prompt\}\}/,
+            (_, role: "default" | "reserve") => models.cleanup[role].prompt,
+          )
+          .replace("{{embedded.fingerprint}}", EMBEDDED_FINGERPRINT)
       : value,
   );
 }
