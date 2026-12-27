@@ -1,0 +1,66 @@
+{
+  "description": "An invalid file is not kept even if there is no other",
+  "documents": {},
+  "clock": "2026-01-02T03:04:05.000Z",
+  "systemLanguage": "pt-BR",
+  "http": [
+    {
+      "type": "response",
+      "status": 200,
+      "headers": {
+        "content-type": "text/plain; charset=utf-8"
+      },
+      "body": {
+        "transcription": {
+          "default": {
+            "model": "new-whisper",
+            "parameters": {
+              "temperature": 0
+            }
+          },
+          "reserve": {
+            "model": "new-whisper-reserve",
+            "parameters": {
+              "temperature": 0
+            }
+          }
+        },
+        "cleanup": {
+          "default": {
+            "model": "new/limpeza",
+            "prompt": "Prompt of the new file.",
+            "parameters": {
+              "temperature": 0
+            }
+          }
+        }
+      }
+    }
+  ],
+  "call": {
+    "operation": "refreshModels",
+    "input": null
+  },
+  "expect": {
+    "result": {
+      "value": null
+    },
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://raw.githubusercontent.com/Marcio-RF/openmic/main/models.v1.json",
+        "timeoutMs": 10000
+      }
+    ],
+    "documents": {
+      "models-file": {
+        "version": 1,
+        "data": {
+          "readAt": 1767323045000,
+          "file": null,
+          "embedded": "{{embedded.fingerprint}}"
+        }
+      }
+    }
+  }
+}

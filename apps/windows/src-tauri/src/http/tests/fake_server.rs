@@ -1,7 +1,7 @@
 //! A server on this PC that answers what the test says and keeps what it got.
 
 use std::{
-    io::{BufRead, BufReader, Write},
+    io::{BufRead, BufReader, Read, Write},
     net::TcpListener,
     sync::{Arc, Mutex},
     thread,
@@ -12,6 +12,7 @@ pub struct Received {
     pub line: String,
     /// The whole head, as it came.
     pub text: String,
+    pub body: Vec<u8>,
 }
 
 impl Received {
@@ -41,7 +42,9 @@ impl FakeServer {
         thread::spawn(move || {
             for stream in listener.incoming() {
                 let mut stream = stream.unwrap();
-                let text: String = BufReader::new(&stream)
+                let mut reader = BufReader::new(&stream);
+                let text: String = reader
+                    .by_ref()
                     .lines()
                     .map_while(Result::ok)
                     .take_while(|line| !line.is_empty())
@@ -49,7 +52,17 @@ impl FakeServer {
                     .collect();
                 let line = text.lines().next().unwrap_or_default().to_owned();
                 let path = line.split(' ').nth(1).unwrap_or_default().to_owned();
-                log.lock().unwrap().push(Received { line, text });
+                let mut received = Received {
+                    line,
+                    text,
+                    body: vec![],
+                };
+                let length = received
+                    .all("content-length")
+                    .first()
+                    .map_or(0, |length| length.parse().unwrap());
+                let _ = reader.take(length).read_to_end(&mut received.body);
+                log.lock().unwrap().push(received);
                 let _ = stream.write_all(respond(&path).as_bytes());
             }
         });

@@ -9,6 +9,10 @@
     "allow-saved-groq-key",
     "allow-save-groq-key",
     "allow-send-http",
+    "allow-system-language",
+    "allow-read-document",
+    "allow-write-document",
+    "allow-finish-dictation",
     {
       "identifier": "opener:allow-open-url",
       "allow": [

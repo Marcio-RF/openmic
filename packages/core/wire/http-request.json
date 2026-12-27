@@ -11,5 +11,61 @@
     "headers": {
       "accept": "application/json"
     }
+  },
+  "models": {
+    "method": "GET",
+    "url": "https://raw.githubusercontent.com/Marcio-RF/openmic/main/models.v1.json",
+    "timeoutMs": 10000
+  },
+  "transcription": {
+    "method": "POST",
+    "url": "https://api.groq.com/openai/v1/audio/transcriptions",
+    "timeoutMs": 15000,
+    "body": {
+      "type": "multipart",
+      "parts": [
+        {
+          "name": "model",
+          "value": "whisper-large-v3-turbo"
+        },
+        {
+          "name": "temperature",
+          "value": "0"
+        },
+        {
+          "name": "language",
+          "value": "pt"
+        },
+        {
+          "name": "file",
+          "fileRef": "recording-7"
+        }
+      ]
+    }
+  },
+  "cleanup": {
+    "method": "POST",
+    "url": "https://api.groq.com/openai/v1/chat/completions",
+    "timeoutMs": 3000,
+    "body": {
+      "type": "json",
+      "value": {
+        "model": "qwen/qwen3.8-27b",
+        "temperature": 0,
+        "reasoning_effort": "none",
+        "reasoning_format": "hidden",
+        "max_completion_tokens": 67,
+        "messages": [
+          {
+            "role": "system",
+            "content": "{{cleanup.default.prompt}}\n\nIdioma do ditado: pt."
+          },
+          {
+            "role": "user",
+            "content": "<ditado>Olá</ditado>"
+          }
+        ]
+      }
+    }
   }
 }

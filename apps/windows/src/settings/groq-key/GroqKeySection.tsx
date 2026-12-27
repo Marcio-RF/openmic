@@ -1,5 +1,11 @@
-import { type SubmitEvent, useRef, useSyncExternalStore } from "react";
+import {
+  type SubmitEvent,
+  useEffect,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import { useStrings } from "../../language";
+import { onGroqKeyNeeded } from "../../native";
 import type { GroqKey } from "./key";
 import { KeyStatus } from "./KeyStatus";
 import { groqKeyStrings } from "./strings";
@@ -12,6 +18,15 @@ export function GroqKeySection({ groqKey }: { groqKey: GroqKey }) {
     groqKey.state,
     groqKey.state,
   );
+
+  useEffect(() => {
+    const unlisten = onGroqKeyNeeded(() => field.current?.focus());
+    return () => {
+      void unlisten.then((stop) => {
+        stop();
+      });
+    };
+  }, []);
 
   function submit(event: SubmitEvent) {
     event.preventDefault();

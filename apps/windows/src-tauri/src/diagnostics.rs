@@ -11,7 +11,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::{
     gesture::{Gesture, HOLD_THRESHOLD},
-    insertion::{Attempt, PasteWith},
+    insertion::Attempt,
     keyboard_hook,
     screens::DIAGNOSTICS,
 };
@@ -31,23 +31,16 @@ struct Log {
     dictating: bool,
     last_id: u64,
     gestures: VecDeque<GestureEntry>,
-    insert_on_gesture: bool,
-    paste_with: PasteWith,
     insertion: Option<Insertion>,
 }
 
-/// The last attempt to insert the test text. The text of the field that it
-/// read lives only here and in the window: it is never logged or stored.
+/// The last attempt to insert the text of a Ditado. The window does not get
+/// what is in the field.
 #[derive(Clone, Serialize)]
 #[serde(tag = "status", rename_all = "camelCase")]
 pub enum Insertion {
-    /// Giving the user time to go to the target app.
-    Waiting,
     Running,
-    Done {
-        at: u128,
-        attempt: Box<Attempt>,
-    },
+    Done { at: u128, attempt: Box<Attempt> },
 }
 
 #[derive(Clone, Default, Serialize)]
@@ -69,8 +62,6 @@ pub struct Snapshot {
     slowest_callback_micros: u64,
     dictating: bool,
     gestures: VecDeque<GestureEntry>,
-    insert_on_gesture: bool,
-    paste_with: PasteWith,
     insertion: Option<Insertion>,
 }
 
@@ -100,8 +91,6 @@ impl Log {
             slowest_callback_micros: keyboard_hook::slowest_callback_micros(),
             dictating: self.dictating,
             gestures: self.gestures.clone(),
-            insert_on_gesture: self.insert_on_gesture,
-            paste_with: self.paste_with,
             insertion: self.insertion.clone(),
         }
     }
@@ -119,10 +108,6 @@ fn now() -> u128 {
         .as_millis()
 }
 
-pub fn record_insertion_waiting(app: &AppHandle) {
-    change(app, |log| log.insertion = Some(Insertion::Waiting));
-}
-
 pub fn record_insertion_running(app: &AppHandle) {
     change(app, |log| log.insertion = Some(Insertion::Running));
 }
@@ -135,20 +120,6 @@ pub fn record_insertion(app: &AppHandle, attempt: Attempt) {
             attempt: Box::new(attempt),
         });
     });
-}
-
-/// Whether a finished gesture inserts the test text. It is off at each start:
-/// the app is also opened for other checks, while the user works.
-pub fn insert_on_gesture(app: &AppHandle) -> bool {
-    app.try_state::<Diagnostics>()
-        .is_some_and(|diagnostics| diagnostics.0.lock().unwrap().insert_on_gesture)
-}
-
-/// The shortcut that the user chose for the test text.
-pub fn paste_with(app: &AppHandle) -> PasteWith {
-    app.try_state::<Diagnostics>()
-        .map(|diagnostics| diagnostics.0.lock().unwrap().paste_with)
-        .unwrap_or_default()
 }
 
 pub fn record_hook_status(app: &AppHandle, status: HookStatus) {
@@ -183,16 +154,6 @@ pub fn clear_diagnostics(app: AppHandle) {
     });
 }
 
-#[tauri::command]
-pub fn set_insert_on_gesture(app: AppHandle, on: bool) {
-    change(&app, |log| log.insert_on_gesture = on);
-}
-
-#[tauri::command]
-pub fn set_paste_with(app: AppHandle, paste_with: PasteWith) {
-    change(&app, |log| log.paste_with = paste_with);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -206,9 +167,7 @@ mod tests {
     fn the_snapshot_has_the_shape_that_the_window_reads() {
         let mut in_use = Log {
             hook: HookStatus::Listening,
-            insert_on_gesture: true,
-            paste_with: PasteWith::CtrlShiftV,
-            insertion: Some(Insertion::Waiting),
+            insertion: Some(Insertion::Running),
             ..Log::default()
         };
         let started = Gesture::Started {
@@ -252,7 +211,6 @@ mod tests {
     #[test]
     fn an_insertion_has_the_shape_that_the_window_reads() {
         assert_variants!(include_str!("../../wire/insertion.json"), Insertion, {
-            Insertion::Waiting => "waiting": Insertion::Waiting,
             Insertion::Running => "running": Insertion::Running,
             Insertion::Done { .. } => "done": Insertion::Done {
                 at: 1_850,

@@ -6,7 +6,7 @@
 
 use std::{fmt, time::Duration};
 
-use serde::{Deserialize, Serialize};
+use serde::{Serialize, Serializer};
 
 /// How long to wait for the user to let go of the modifiers.
 const RELEASE_LIMIT: Duration = Duration::from_secs(1);
@@ -70,15 +70,22 @@ pub enum Content {
     Password,
     /// The focus is on something that does not take text, as far as it tells.
     NotEditable,
-    /// `text` is `None` when the app does not let it be read.
-    Editable { text: Option<FieldText> },
+    /// `text` is `None` when the app does not let it be read. The webview only
+    /// gets to know whether it could be.
+    Editable {
+        #[serde(rename = "readable", serialize_with = "is_some")]
+        text: Option<FieldText>,
+    },
 }
 
 /// What the user has in a field. It stays in memory: it is not to be logged,
 /// so not even `Debug` shows it.
-#[derive(Clone, PartialEq, Eq, Serialize)]
-#[serde(transparent)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct FieldText(pub String);
+
+fn is_some<S: Serializer>(text: &Option<FieldText>, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_bool(text.is_some())
+}
 
 impl fmt::Debug for FieldText {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -116,16 +123,6 @@ pub enum Key {
 pub struct Stroke {
     pub key: Key,
     pub pressed: bool,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum PasteWith {
-    /// Ctrl+Shift+V in Windows Terminal, and Ctrl+V elsewhere.
-    #[default]
-    Automatic,
-    CtrlV,
-    CtrlShiftV,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -189,13 +186,8 @@ pub enum Refusal {
     InputBlocked,
 }
 
-/// `window` is the one that was in front when the user asked for the text.
-pub fn insert(
-    desktop: &mut impl Desktop,
-    window: Option<Window>,
-    paste_with: PasteWith,
-    text: &str,
-) -> Attempt {
+/// `window` is the one where the user wants the text.
+pub fn insert(desktop: &mut impl Desktop, window: Option<Window>, text: &str) -> Attempt {
     let mut attempt = Attempt {
         target: window.and_then(|window| desktop.target(window)),
         field: None,
@@ -203,7 +195,7 @@ pub fn insert(
         outcome: Outcome::Refused(Refusal::NoWindow),
     };
     if let (Some(window), Some(target)) = (window, attempt.target.clone()) {
-        attempt.outcome = match paste(desktop, window, &target, paste_with, text, &mut attempt) {
+        attempt.outcome = match paste(desktop, window, &target, text, &mut attempt) {
             Ok(()) => confirm(desktop, window, text, &mut attempt),
             Err(refusal) => Outcome::Refused(refusal),
         };
@@ -216,7 +208,6 @@ fn paste(
     desktop: &mut impl Desktop,
     window: Window,
     target: &Target,
-    paste_with: PasteWith,
     text: &str,
     attempt: &mut Attempt,
 ) -> Result<(), Refusal> {
@@ -242,7 +233,7 @@ fn paste(
     if is_gesture(&held) {
         return Err(Refusal::ShortcutHeld);
     }
-    let shortcut = paste_with.shortcut_for(target);
+    let shortcut = Shortcut::to_paste_in(target);
     if !desktop.send(&strokes(shortcut, &held)) {
         return Err(Refusal::InputBlocked);
     }
@@ -409,12 +400,12 @@ impl Field {
     }
 }
 
-impl PasteWith {
-    fn shortcut_for(self, target: &Target) -> Shortcut {
-        match self {
-            Self::Automatic if target.window_class == WINDOWS_TERMINAL => Shortcut::CtrlShiftV,
-            Self::Automatic | Self::CtrlV => Shortcut::CtrlV,
-            Self::CtrlShiftV => Shortcut::CtrlShiftV,
+impl Shortcut {
+    fn to_paste_in(target: &Target) -> Self {
+        if target.window_class == WINDOWS_TERMINAL {
+            Self::CtrlShiftV
+        } else {
+            Self::CtrlV
         }
     }
 }
@@ -453,8 +444,6 @@ fn strokes(shortcut: Shortcut, held: &[Key]) -> Vec<Stroke> {
 
 #[cfg(test)]
 pub mod tests {
-    use std::collections::HashMap;
-
     use super::*;
     use crate::wire::{assert_same, assert_variants};
 
@@ -615,7 +604,7 @@ pub mod tests {
     }
 
     fn insert_into(desktop: &mut FakeDesktop) -> Attempt {
-        insert(desktop, Some(WINDOW), PasteWith::Automatic, TEXT)
+        insert(desktop, Some(WINDOW), TEXT)
     }
 
     fn down(key: Key) -> Stroke {
@@ -724,21 +713,6 @@ pub mod tests {
         });
     }
 
-    /// The window also sends it back.
-    #[test]
-    fn the_choice_of_shortcut_is_the_same_in_both_directions() {
-        let fixture = include_str!("../../wire/paste-with.json");
-        assert_variants!(fixture, PasteWith, {
-            PasteWith::Automatic => "automatic": PasteWith::Automatic,
-            PasteWith::CtrlV => "ctrlV": PasteWith::CtrlV,
-            PasteWith::CtrlShiftV => "ctrlShiftV": PasteWith::CtrlShiftV,
-        });
-        let received: HashMap<String, PasteWith> = serde_json::from_str(fixture).unwrap();
-        for (entry, paste_with) in received {
-            assert_eq!(serde_json::to_value(paste_with).unwrap(), entry);
-        }
-    }
-
     #[test]
     fn a_text_that_shows_up_in_the_field_was_inserted() {
         let mut desktop = FakeDesktop::default();
@@ -803,9 +777,9 @@ pub mod tests {
     #[test]
     fn without_a_window_there_is_nowhere_to_insert() {
         let mut desktop = FakeDesktop::default();
-        let attempt = insert(&mut desktop, None, PasteWith::Automatic, TEXT);
+        let attempt = insert(&mut desktop, None, TEXT);
         assert_untouched(&desktop, &attempt, Refusal::NoWindow);
-        let attempt = insert(&mut desktop, Some(Window(8)), PasteWith::Automatic, TEXT);
+        let attempt = insert(&mut desktop, Some(Window(8)), TEXT);
         assert_untouched(&desktop, &attempt, Refusal::NoWindow);
     }
 
@@ -895,7 +869,7 @@ pub mod tests {
     }
 
     #[test]
-    fn windows_terminal_gets_ctrl_shift_v_unless_told_otherwise() {
+    fn windows_terminal_gets_ctrl_shift_v() {
         let mut desktop = FakeDesktop::default();
         desktop.target.window_class = "CASCADIA_HOSTING_WINDOW_CLASS".into();
         let attempt = insert_into(&mut desktop);
@@ -911,15 +885,6 @@ pub mod tests {
                 up(Key::LeftCtrl),
             ]
         );
-
-        desktop.sent.clear();
-        let attempt = insert(&mut desktop, Some(WINDOW), PasteWith::CtrlV, TEXT);
-        assert_eq!(attempt.shortcut, Some(Shortcut::CtrlV));
-        assert_eq!(desktop.sent.len(), 4);
-
-        let mut other = FakeDesktop::default();
-        let attempt = insert(&mut other, Some(WINDOW), PasteWith::CtrlShiftV, TEXT);
-        assert_eq!(attempt.shortcut, Some(Shortcut::CtrlShiftV));
     }
 
     #[test]

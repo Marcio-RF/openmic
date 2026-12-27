@@ -10,5 +10,6 @@ A Groq tira modelos de linha com avisos de 8 a 60 dias, cada modelo de Limpeza p
 ## Consequences
 
 - O arquivo nunca contém endereços, só IDs de modelo, prompts e uma lista fechada de parâmetros. O endereço da Groq é fixo no app, para que uma alteração no arquivo não consiga desviar a chave nem o áudio.
+- Três partes do pedido da Limpeza são fixas no app e só mudam com uma nova versão: o delimitador `<ditado>` em volta do texto, a linha com o idioma no fim do prompt e o limite de tokens da resposta.
 - A leitura do arquivo vai ao GitHub sem a chave Groq: o adaptador HTTP nativo só acrescenta `Authorization` nas chamadas à Groq.
 - Apps instalados dependem do endereço e do formato. Uma mudança incompatível cria `models.v2.json`, e o `v1` continua publicado enquanto houver quem o use. Renomear o repositório ou o branch exige cuidado com esse endereço.

@@ -1,0 +1,21 @@
+{
+  "neverWritten": null,
+  "written": {
+    "cleanup-notice": { "version": 1, "data": { "shownAt": 1767323045000 } },
+    "model-status": {
+      "version": 1,
+      "data": {
+        "offline": ["qwen/qwen3.8-27b", "openai/gpt-oss-120b"],
+        "cleanupLimit": null
+      }
+    },
+    "models-file": {
+      "version": 1,
+      "data": {
+        "file": null,
+        "readAt": 1767323045000,
+        "embedded": "{{embedded.fingerprint}}"
+      }
+    }
+  }
+}

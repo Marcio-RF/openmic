@@ -1,7 +1,5 @@
+import { GROQ_API } from "./groq";
 import type { Ports } from "./ports";
-
-/** Fixed in the app: no document may change where the key and the audio go. */
-const GROQ_API = "https://api.groq.com/openai/v1";
 
 export type KeyState =
   | { type: "valid" }

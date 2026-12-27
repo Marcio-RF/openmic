@@ -1,0 +1,197 @@
+{
+  "description": "With both models gone, both are marked as offline and the file is read again",
+  "documents": {},
+  "clock": "2026-01-02T03:04:05.000Z",
+  "systemLanguage": "pt-BR",
+  "http": [
+    {
+      "type": "response",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": {
+          "message": "The model `whisper-large-v3-turbo` does not exist or you do not have access to it.",
+          "type": "invalid_request_error",
+          "code": "model_not_found"
+        }
+      }
+    },
+    {
+      "type": "response",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": {
+          "message": "The model `whisper-large-v3` does not exist or you do not have access to it.",
+          "type": "invalid_request_error",
+          "code": "model_not_found"
+        }
+      }
+    },
+    {
+      "type": "response",
+      "status": 200,
+      "headers": {
+        "content-type": "text/plain; charset=utf-8"
+      },
+      "body": {
+        "transcription": {
+          "default": {
+            "model": "new-whisper",
+            "parameters": {
+              "temperature": 0
+            }
+          },
+          "reserve": {
+            "model": "new-whisper-reserve",
+            "parameters": {
+              "temperature": 0
+            }
+          }
+        },
+        "cleanup": {
+          "default": {
+            "model": "new/limpeza",
+            "prompt": "Prompt of the new file.",
+            "parameters": {
+              "temperature": 0
+            }
+          },
+          "reserve": {
+            "model": "new/limpeza-reserve",
+            "prompt": "Reserve prompt of the new file.",
+            "parameters": {
+              "temperature": 0
+            }
+          }
+        }
+      }
+    }
+  ],
+  "call": {
+    "operation": "processDictation",
+    "input": {
+      "audioRef": "recording-7",
+      "durationMs": 4200
+    }
+  },
+  "expect": {
+    "result": {
+      "value": {
+        "type": "unavailable",
+        "status": 404
+      }
+    },
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/audio/transcriptions",
+        "timeoutMs": 15000,
+        "body": {
+          "type": "multipart",
+          "parts": [
+            {
+              "name": "model",
+              "value": "whisper-large-v3-turbo"
+            },
+            {
+              "name": "temperature",
+              "value": "0"
+            },
+            {
+              "name": "language",
+              "value": "pt"
+            },
+            {
+              "name": "file",
+              "fileRef": "recording-7"
+            }
+          ]
+        }
+      },
+      {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/audio/transcriptions",
+        "timeoutMs": 15000,
+        "body": {
+          "type": "multipart",
+          "parts": [
+            {
+              "name": "model",
+              "value": "whisper-large-v3"
+            },
+            {
+              "name": "temperature",
+              "value": "0"
+            },
+            {
+              "name": "language",
+              "value": "pt"
+            },
+            {
+              "name": "file",
+              "fileRef": "recording-7"
+            }
+          ]
+        }
+      },
+      {
+        "method": "GET",
+        "url": "https://raw.githubusercontent.com/Marcio-RF/openmic/main/models.v1.json",
+        "timeoutMs": 10000
+      }
+    ],
+    "documents": {
+      "model-status": {
+        "version": 1,
+        "data": {
+          "offline": ["whisper-large-v3-turbo", "whisper-large-v3"],
+          "cleanupLimit": null
+        }
+      },
+      "models-file": {
+        "version": 1,
+        "data": {
+          "file": {
+            "transcription": {
+              "default": {
+                "model": "new-whisper",
+                "parameters": {
+                  "temperature": 0
+                }
+              },
+              "reserve": {
+                "model": "new-whisper-reserve",
+                "parameters": {
+                  "temperature": 0
+                }
+              }
+            },
+            "cleanup": {
+              "default": {
+                "model": "new/limpeza",
+                "prompt": "Prompt of the new file.",
+                "parameters": {
+                  "temperature": 0
+                }
+              },
+              "reserve": {
+                "model": "new/limpeza-reserve",
+                "prompt": "Reserve prompt of the new file.",
+                "parameters": {
+                  "temperature": 0
+                }
+              }
+            }
+          },
+          "readAt": 1767323045000,
+          "embedded": "{{embedded.fingerprint}}"
+        }
+      }
+    }
+  }
+}

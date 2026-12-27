@@ -1,0 +1,106 @@
+{
+  "description": "Fields that this app does not know are dropped, and the rest of the file is used",
+  "documents": {},
+  "clock": "2026-01-02T03:04:05.000Z",
+  "systemLanguage": "pt-BR",
+  "http": [
+    {
+      "type": "response",
+      "status": 200,
+      "headers": {
+        "content-type": "text/plain; charset=utf-8"
+      },
+      "body": {
+        "transcription": {
+          "default": {
+            "model": "new-whisper",
+            "parameters": {
+              "temperature": 0
+            }
+          },
+          "reserve": {
+            "model": "new-whisper-reserve",
+            "parameters": {
+              "temperature": 0
+            }
+          }
+        },
+        "cleanup": {
+          "default": {
+            "model": "new/limpeza",
+            "prompt": "Prompt of the new file.",
+            "parameters": {
+              "temperature": 0
+            },
+            "url": "https://example.com"
+          },
+          "reserve": {
+            "model": "new/limpeza-reserve",
+            "prompt": "Reserve prompt of the new file.",
+            "parameters": {
+              "temperature": 0
+            }
+          }
+        },
+        "notes": "https://example.com"
+      }
+    }
+  ],
+  "call": {
+    "operation": "refreshModels",
+    "input": null
+  },
+  "expect": {
+    "result": {
+      "value": null
+    },
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://raw.githubusercontent.com/Marcio-RF/openmic/main/models.v1.json",
+        "timeoutMs": 10000
+      }
+    ],
+    "documents": {
+      "models-file": {
+        "version": 1,
+        "data": {
+          "readAt": 1767323045000,
+          "file": {
+            "transcription": {
+              "default": {
+                "model": "new-whisper",
+                "parameters": {
+                  "temperature": 0
+                }
+              },
+              "reserve": {
+                "model": "new-whisper-reserve",
+                "parameters": {
+                  "temperature": 0
+                }
+              }
+            },
+            "cleanup": {
+              "default": {
+                "model": "new/limpeza",
+                "prompt": "Prompt of the new file.",
+                "parameters": {
+                  "temperature": 0
+                }
+              },
+              "reserve": {
+                "model": "new/limpeza-reserve",
+                "prompt": "Reserve prompt of the new file.",
+                "parameters": {
+                  "temperature": 0
+                }
+              }
+            }
+          },
+          "embedded": "{{embedded.fingerprint}}"
+        }
+      }
+    }
+  }
+}

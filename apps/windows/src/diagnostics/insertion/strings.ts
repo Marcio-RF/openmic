@@ -1,5 +1,5 @@
 import { defineStrings } from "../../language";
-import type { Doubt, PasteWith, Refusal, Shortcut } from "../../native";
+import type { Doubt, Refusal, Shortcut } from "../../native";
 
 const shortcuts: Record<Shortcut, string> = {
   ctrlV: "Ctrl+V",
@@ -9,9 +9,8 @@ const shortcuts: Record<Shortcut, string> = {
 export const insertionStrings = defineStrings({
   "pt-BR": {
     title: "Última inserção",
-    help: "Ligue a opção abaixo e conclua um Ditado com Ctrl+Win em qualquer campo. Ela começa desligada a cada abertura do app. O texto de teste fica na área de transferência, no lugar do que estava lá.",
+    help: "Conclua um Ditado com Ctrl+Win em qualquer campo. O texto ditado não aparece aqui.",
     none: "Nenhuma tentativa ainda.",
-    waiting: "Vá para o app de destino: a tentativa começa em 5 segundos.",
     running: "Inserindo…",
     inserted: "Inseriu: o texto foi visto no campo.",
     unconfirmed: (why: string) => `Enviado, mas não confirmado: ${why}.`,
@@ -47,25 +46,13 @@ export const insertionStrings = defineStrings({
     field: "Tipo do campo",
     shortcut: "Atalho enviado",
     noShortcut: "Nenhum",
-    text: "Texto lido do campo",
-    passwordText: "Não lido, por ser campo de senha",
-    noField: "Não lido: nenhum campo editável",
-    unreadable: "O app não deixa ler",
-    empty: "Vazio",
-    insertOnGesture: "Inserir um texto de teste ao concluir um Ditado",
-    pasteWith: "Colar com",
-    pasteOptions: {
-      automatic: "Automático (Ctrl+Shift+V no Windows Terminal)",
-      ...shortcuts,
-    } satisfies Record<PasteWith, string>,
-    insertLater: "Inserir em 5 segundos",
+    readable: "Dá para ler o texto",
     shortcuts,
   },
   en: {
     title: "Last insertion",
-    help: "Turn on the option below and finish a dictation with Ctrl+Win in any field. It is off each time the app opens. The test text stays in the clipboard, in place of what was there.",
+    help: "Finish a dictation with Ctrl+Win in any field. The dictated text is not shown here.",
     none: "No attempt yet.",
-    waiting: "Go to the target app: the attempt starts in 5 seconds.",
     running: "Inserting…",
     inserted: "Inserted: the text was seen in the field.",
     unconfirmed: (why: string) => `Sent, but not confirmed: ${why}.`,
@@ -101,18 +88,7 @@ export const insertionStrings = defineStrings({
     field: "Kind of field",
     shortcut: "Shortcut sent",
     noShortcut: "None",
-    text: "Text read from the field",
-    passwordText: "Not read, because it is a password field",
-    noField: "Not read: no editable field",
-    unreadable: "The app does not let it be read",
-    empty: "Empty",
-    insertOnGesture: "Insert a test text when a dictation finishes",
-    pasteWith: "Paste with",
-    pasteOptions: {
-      automatic: "Automatic (Ctrl+Shift+V in Windows Terminal)",
-      ...shortcuts,
-    },
-    insertLater: "Insert in 5 seconds",
+    readable: "Text can be read",
     shortcuts,
   },
 });

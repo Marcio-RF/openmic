@@ -8,6 +8,7 @@ export interface Ports {
   http: HttpPort;
   storage: StoragePort;
   clock: ClockPort;
+  system: SystemPort;
 }
 
 export interface HttpPort {
@@ -62,6 +63,7 @@ export type HttpError =
   /** The platform failed to read the saved key. */
   | "vault";
 
+/** Rejects when the platform could not read or write the document. */
 export interface StoragePort {
   /** Resolves with `null` when there is no document with that name. */
   read(name: string): Promise<JsonValue>;
@@ -71,4 +73,9 @@ export interface StoragePort {
 export interface ClockPort {
   /** Milliseconds since the Unix epoch. */
   now(): number;
+}
+
+export interface SystemPort {
+  /** The language tag of the system, such as `pt-BR`. */
+  language(): Promise<string>;
 }

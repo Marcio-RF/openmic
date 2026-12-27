@@ -1,0 +1,106 @@
+{
+  "description": "A system language that Whisper does not know is not sent, and Groq detects it",
+  "documents": {},
+  "clock": "2026-01-02T03:04:05.000Z",
+  "systemLanguage": "ga-IE",
+  "http": [
+    {
+      "type": "response",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "text": " Dia dhuit."
+      }
+    },
+    {
+      "type": "response",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Dia dhuit."
+            },
+            "finish_reason": "stop"
+          }
+        ]
+      }
+    }
+  ],
+  "call": {
+    "operation": "processDictation",
+    "input": {
+      "audioRef": "recording-7",
+      "durationMs": 4200
+    }
+  },
+  "expect": {
+    "result": {
+      "value": {
+        "type": "text",
+        "text": "Dia dhuit.",
+        "rawText": "Dia dhuit.",
+        "language": null,
+        "cleaned": true,
+        "warnings": []
+      }
+    },
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/audio/transcriptions",
+        "timeoutMs": 15000,
+        "body": {
+          "type": "multipart",
+          "parts": [
+            {
+              "name": "model",
+              "value": "whisper-large-v3-turbo"
+            },
+            {
+              "name": "temperature",
+              "value": "0"
+            },
+            {
+              "name": "file",
+              "fileRef": "recording-7"
+            }
+          ]
+        }
+      },
+      {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "timeoutMs": 3000,
+        "body": {
+          "type": "json",
+          "value": {
+            "model": "qwen/qwen3.8-27b",
+            "temperature": 0,
+            "reasoning_effort": "none",
+            "reasoning_format": "hidden",
+            "max_completion_tokens": "{{maxTokens}}",
+            "messages": [
+              {
+                "role": "system",
+                "content": "{{cleanup.default.prompt}}"
+              },
+              {
+                "role": "user",
+                "content": "<ditado>Dia dhuit.</ditado>"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "documents": {}
+  }
+}

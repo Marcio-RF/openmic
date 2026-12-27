@@ -1,0 +1,244 @@
+{
+  "description": "With both models gone, the user is told that there is no Limpeza, and the file is read again",
+  "documents": {},
+  "clock": "2026-01-02T03:04:05.000Z",
+  "systemLanguage": "pt-BR",
+  "http": [
+    {
+      "type": "response",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "text": " então é eu acho que a gente podia marcar pra terça não pra quarta",
+        "x_groq": {
+          "id": "req_1"
+        }
+      }
+    },
+    {
+      "type": "response",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": {
+          "message": "The model `qwen/qwen3.8-27b` does not exist or you do not have access to it.",
+          "type": "invalid_request_error",
+          "code": "model_not_found"
+        }
+      }
+    },
+    {
+      "type": "response",
+      "status": 404,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "error": {
+          "message": "The model `openai/gpt-oss-120b` does not exist or you do not have access to it.",
+          "type": "invalid_request_error",
+          "code": "model_not_found"
+        }
+      }
+    },
+    {
+      "type": "response",
+      "status": 200,
+      "headers": {
+        "content-type": "text/plain; charset=utf-8"
+      },
+      "body": {
+        "transcription": {
+          "default": {
+            "model": "new-whisper",
+            "parameters": {
+              "temperature": 0
+            }
+          },
+          "reserve": {
+            "model": "new-whisper-reserve",
+            "parameters": {
+              "temperature": 0
+            }
+          }
+        },
+        "cleanup": {
+          "default": {
+            "model": "new/limpeza",
+            "prompt": "Prompt of the new file.",
+            "parameters": {
+              "temperature": 0
+            }
+          },
+          "reserve": {
+            "model": "new/limpeza-reserve",
+            "prompt": "Reserve prompt of the new file.",
+            "parameters": {
+              "temperature": 0
+            }
+          }
+        }
+      }
+    }
+  ],
+  "call": {
+    "operation": "processDictation",
+    "input": {
+      "audioRef": "recording-7",
+      "durationMs": 4200
+    }
+  },
+  "expect": {
+    "result": {
+      "value": {
+        "type": "text",
+        "text": "então é eu acho que a gente podia marcar pra terça não pra quarta",
+        "rawText": "então é eu acho que a gente podia marcar pra terça não pra quarta",
+        "language": "pt",
+        "cleaned": false,
+        "warnings": ["inserted-without-cleanup", "cleanup-unavailable"]
+      }
+    },
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/audio/transcriptions",
+        "timeoutMs": 15000,
+        "body": {
+          "type": "multipart",
+          "parts": [
+            {
+              "name": "model",
+              "value": "whisper-large-v3-turbo"
+            },
+            {
+              "name": "temperature",
+              "value": "0"
+            },
+            {
+              "name": "language",
+              "value": "pt"
+            },
+            {
+              "name": "file",
+              "fileRef": "recording-7"
+            }
+          ]
+        }
+      },
+      {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "timeoutMs": 3000,
+        "body": {
+          "type": "json",
+          "value": {
+            "model": "qwen/qwen3.8-27b",
+            "temperature": 0,
+            "reasoning_effort": "none",
+            "reasoning_format": "hidden",
+            "max_completion_tokens": "{{maxTokens}}",
+            "messages": [
+              {
+                "role": "system",
+                "content": "{{cleanup.default.prompt}}\n\nIdioma do ditado: pt."
+              },
+              {
+                "role": "user",
+                "content": "<ditado>então é eu acho que a gente podia marcar pra terça não pra quarta</ditado>"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "timeoutMs": 3000,
+        "body": {
+          "type": "json",
+          "value": {
+            "model": "openai/gpt-oss-120b",
+            "temperature": 0,
+            "reasoning_effort": "low",
+            "include_reasoning": false,
+            "max_completion_tokens": "{{maxTokensWithReasoning}}",
+            "messages": [
+              {
+                "role": "system",
+                "content": "{{cleanup.reserve.prompt}}\n\nIdioma do ditado: pt."
+              },
+              {
+                "role": "user",
+                "content": "<ditado>então é eu acho que a gente podia marcar pra terça não pra quarta</ditado>"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "method": "GET",
+        "url": "https://raw.githubusercontent.com/Marcio-RF/openmic/main/models.v1.json",
+        "timeoutMs": 10000
+      }
+    ],
+    "documents": {
+      "model-status": {
+        "version": 1,
+        "data": {
+          "offline": ["qwen/qwen3.8-27b", "openai/gpt-oss-120b"],
+          "cleanupLimit": null
+        }
+      },
+      "cleanup-notice": {
+        "version": 1,
+        "data": {
+          "shownAt": 1767323045000
+        }
+      },
+      "models-file": {
+        "version": 1,
+        "data": {
+          "file": {
+            "transcription": {
+              "default": {
+                "model": "new-whisper",
+                "parameters": {
+                  "temperature": 0
+                }
+              },
+              "reserve": {
+                "model": "new-whisper-reserve",
+                "parameters": {
+                  "temperature": 0
+                }
+              }
+            },
+            "cleanup": {
+              "default": {
+                "model": "new/limpeza",
+                "prompt": "Prompt of the new file.",
+                "parameters": {
+                  "temperature": 0
+                }
+              },
+              "reserve": {
+                "model": "new/limpeza-reserve",
+                "prompt": "Reserve prompt of the new file.",
+                "parameters": {
+                  "temperature": 0
+                }
+              }
+            }
+          },
+          "readAt": 1767323045000,
+          "embedded": "{{embedded.fingerprint}}"
+        }
+      }
+    }
+  }
+}

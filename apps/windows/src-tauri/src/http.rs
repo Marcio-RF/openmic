@@ -1,6 +1,7 @@
 //! The HTTP port of the core. It is the only place that sends the Groq key, and
-//! only in requests to the fixed address of Groq. Besides this, `groq_key.rs`
-//! reads the key to show its last 4 characters and to confirm a save.
+//! only in requests to the fixed address of Groq. Besides this, only
+//! `groq_key.rs` reads the key: to show its last 4 characters, to confirm a save
+//! and to tell whether there is one.
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -10,6 +11,7 @@ use std::{
 use reqwest::{
     Client, ClientBuilder, Request, Response, Url,
     header::{AUTHORIZATION, HOST, HeaderMap},
+    multipart::{Form, Part},
     redirect::Policy,
 };
 use serde::{Deserialize, Serialize};
@@ -29,12 +31,28 @@ pub struct HttpRequest {
     timeout_ms: u64,
     #[serde(default)]
     headers: HashMap<String, String>,
+    body: Option<Body>,
 }
 
 #[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
 enum Method {
-    #[serde(rename = "GET")]
     Get,
+    Post,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
+enum Body {
+    Json { value: serde_json::Value },
+    Multipart { parts: Vec<BodyPart> },
+}
+
+#[derive(Deserialize)]
+#[serde(untagged, rename_all_fields = "camelCase", deny_unknown_fields)]
+enum BodyPart {
+    Text { name: String, value: String },
+    File { name: String, file_ref: String },
 }
 
 /// `HttpResult` in `packages/core/src/ports.ts`.
@@ -61,21 +79,35 @@ pub enum HttpError {
 }
 
 type ReadKey = Box<dyn Fn() -> Result<Option<GroqKey>, KeyError> + Send + Sync>;
+/// Gives the audio of a recording by its reference. `None` if there is none.
+type ReadAudio = Box<dyn Fn(&str) -> Option<Vec<u8>> + Send + Sync>;
 
 pub struct HttpAdapter {
     client: Client,
     groq: Url,
     read_key: ReadKey,
+    read_audio: ReadAudio,
 }
 
 impl HttpAdapter {
     pub fn new(
         read_key: impl Fn() -> Result<Option<GroqKey>, KeyError> + Send + Sync + 'static,
+        read_audio: impl Fn(&str) -> Option<Vec<u8>> + Send + Sync + 'static,
     ) -> reqwest::Result<Self> {
-        Self::build(GROQ, Client::builder(), Box::new(read_key))
+        Self::build(
+            GROQ,
+            Client::builder(),
+            Box::new(read_key),
+            Box::new(read_audio),
+        )
     }
 
-    fn build(groq: &str, client: ClientBuilder, read_key: ReadKey) -> reqwest::Result<Self> {
+    fn build(
+        groq: &str,
+        client: ClientBuilder,
+        read_key: ReadKey,
+        read_audio: ReadAudio,
+    ) -> reqwest::Result<Self> {
         let groq = Url::parse(groq).expect("the address of Groq is valid");
         let client = client
             .user_agent("OpenMic")
@@ -85,6 +117,7 @@ impl HttpAdapter {
             client,
             groq,
             read_key,
+            read_audio,
         })
     }
 
@@ -119,14 +152,23 @@ impl HttpAdapter {
         let to_groq = url.origin() == self.groq.origin();
         let method = match request.method {
             Method::Get => reqwest::Method::GET,
+            Method::Post => reqwest::Method::POST,
         };
         let mut prepared = self
             .client
             .request(method, url)
             .timeout(Duration::from_millis(request.timeout_ms))
-            .headers(caller_headers(&request.headers)?)
-            .build()
-            .map_err(|_| HttpError::InvalidRequest)?;
+            .headers(caller_headers(&request.headers)?);
+        // What the user said only goes to Groq, whatever the webview asks for.
+        if request.body.is_some() && !to_groq {
+            return Err(HttpError::InvalidRequest);
+        }
+        prepared = match request.body {
+            Some(Body::Json { value }) => prepared.json(&value),
+            Some(Body::Multipart { parts }) => prepared.multipart(self.form(parts)?),
+            None => prepared,
+        };
+        let mut prepared = prepared.build().map_err(|_| HttpError::InvalidRequest)?;
         if !to_groq {
             return Ok(Some((prepared, None)));
         }
@@ -137,6 +179,23 @@ impl HttpAdapter {
             .headers_mut()
             .insert(AUTHORIZATION, key.authorization());
         Ok(Some((prepared, Some(key))))
+    }
+
+    fn form(&self, parts: Vec<BodyPart>) -> Result<Form, HttpError> {
+        parts.into_iter().try_fold(Form::new(), |form, part| {
+            Ok(match part {
+                BodyPart::Text { name, value } => form.text(name, value),
+                BodyPart::File { name, file_ref } => {
+                    let audio = (self.read_audio)(&file_ref).ok_or(HttpError::InvalidRequest)?;
+                    // Groq tells the format by the extension.
+                    let part = Part::bytes(audio)
+                        .file_name("audio.wav")
+                        .mime_str("audio/wav")
+                        .expect("the type is valid");
+                    form.part(name, part)
+                }
+            })
+        })
     }
 }
 

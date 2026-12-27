@@ -10,7 +10,7 @@
       "className": "box",
       "content": {
         "kind": "editable",
-        "text": "Olá! Deu certo?"
+        "readable": true
       }
     },
     "shortcut": "ctrlV",

@@ -5,7 +5,7 @@ use tauri::{App, AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEve
 
 use crate::{is_development, language::Strings};
 
-/// The main webview, where the core will run while the window is hidden.
+/// The main webview, where the core runs while the window is hidden.
 pub const SETTINGS: &str = "settings";
 pub const DIAGNOSTICS: &str = "diagnostics";
 

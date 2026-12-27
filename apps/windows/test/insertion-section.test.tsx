@@ -5,27 +5,12 @@ import { type Language, LanguageContext } from "../src/language.tsx";
 import type { Attempt, FieldContent, Insertion } from "../src/native.ts";
 import { attempts, contents, doubts, insertions, refusals } from "./wire.ts";
 
-function renderHtml(
-  insertion: Insertion | null,
-  language: Language,
-  insertOnGesture = false,
-) {
+function render(insertion: Insertion | null, language: Language = "en") {
   return renderToStaticMarkup(
     <LanguageContext value={language}>
-      <InsertionSection
-        insertion={insertion}
-        insertOnGesture={insertOnGesture}
-        onInsertOnGesture={() => undefined}
-        pasteWith="automatic"
-        onPasteWith={() => undefined}
-        onInsertLater={() => undefined}
-      />
+      <InsertionSection insertion={insertion} />
     </LanguageContext>,
-  );
-}
-
-function render(insertion: Insertion | null, language: Language = "en") {
-  return renderHtml(insertion, language)
+  )
     .replace(/<[^>]*>/g, " ")
     .replace(/\s+/g, " ");
 }
@@ -42,23 +27,24 @@ function withContent(content: FieldContent): Partial<Attempt> {
 }
 
 describe("the last insertion on the diagnostics screen", () => {
-  test("a confirmed insertion shows the app, the text and the shortcut", () => {
+  test("a confirmed insertion shows the app and the shortcut", () => {
     const text = renderAttempt({});
     expect(text).toContain("Inserted: the text was seen in the field");
     expect(text).toContain("App chrome.exe");
     expect(text).toContain("Elevated window No");
     expect(text).toContain("Password field No");
     expect(text).toContain("Shortcut sent Ctrl+V");
-    expect(text).toContain("Olá! Deu certo?");
+    expect(text).toContain("Text can be read Yes");
   });
 
   test("an unconfirmed insertion does not claim that the text went in", () => {
     const text = renderAttempt({
-      ...withContent({ kind: "editable", text: null }),
+      ...withContent({ kind: "editable", readable: false }),
       outcome: { kind: "unconfirmed", because: doubts.unreadable },
     });
     expect(text).toContain("Sent, but not confirmed");
     expect(text).toContain("the app does not let the field be read");
+    expect(text).toContain("Text can be read No");
     expect(text).not.toContain("Inserted:");
   });
 
@@ -70,7 +56,7 @@ describe("the last insertion on the diagnostics screen", () => {
     });
     expect(text).toContain("Not inserted: it is a password field");
     expect(text).toContain("Password field Yes");
-    expect(text).toContain("Not read, because it is a password field");
+    expect(text).not.toContain("can be read");
     expect(text).toContain("Shortcut sent None");
   });
 
@@ -86,12 +72,6 @@ describe("the last insertion on the diagnostics screen", () => {
     expect(text).toContain("App Unknown (Shell)");
   });
 
-  test("an empty field is told apart from one that cannot be read", () => {
-    expect(
-      renderAttempt(withContent({ kind: "editable", text: "" })),
-    ).toContain("Empty");
-  });
-
   test("the message of Windows is shown when there is one", () => {
     const text = renderAttempt({
       field: null,
@@ -105,18 +85,7 @@ describe("the last insertion on the diagnostics screen", () => {
 
   test("an old result is not shown while another attempt runs", () => {
     expect(render(null)).toContain("No attempt yet");
-    expect(render(insertions.waiting)).toContain("Go to the target app");
     expect(render(insertions.running)).toContain("Inserting");
-  });
-
-  test("the switch of the insertion by gesture shows whether it is on", () => {
-    const switchIn = (html: string) =>
-      /<input[^>]*checkbox[^>]*>/.exec(html)?.[0];
-    expect(switchIn(renderHtml(null, "en", true))).toContain("checked");
-    expect(switchIn(renderHtml(null, "en", false))).not.toContain("checked");
-    expect(render(null)).toContain(
-      "Insert a test text when a dictation finishes",
-    );
   });
 
   test("the texts follow the interface language", () => {

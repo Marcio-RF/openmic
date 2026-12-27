@@ -2,6 +2,7 @@
   "description": "A rate limit says nothing about the key, so it is not refused",
   "documents": {},
   "clock": "2026-01-02T03:04:05.000Z",
+  "systemLanguage": "pt-BR",
   "http": [
     {
       "type": "response",

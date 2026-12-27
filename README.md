@@ -8,13 +8,15 @@ there is no OpenMic server, no account and no telemetry.
 
 ## Repository
 
-| Path              | What it is                                                 |
-| ----------------- | ---------------------------------------------------------- |
-| `apps/windows`    | The Windows app: Tauri v2, with React in `src`             |
-| `packages/core`   | The product rules, in pure TypeScript, shared by both apps |
-| `tools/groq-risk` | A local check of how Groq's transcription behaves          |
-| `docs/adr`        | Architecture decisions (in Portuguese)                     |
-| `GLOSSARY.md`     | The project's vocabulary (in Portuguese)                   |
+| Path                  | What it is                                                 |
+| --------------------- | ---------------------------------------------------------- |
+| `apps/windows`        | The Windows app: Tauri v2, with React in `src`             |
+| `packages/core`       | The product rules, in pure TypeScript, shared by both apps |
+| `models.v1.json`      | The models, prompts and parameters that the apps use       |
+| `tools/groq-risk`     | A local check of how Groq's transcription behaves          |
+| `tools/limpeza-check` | A local check of the quality of the cleanup of the text    |
+| `docs/adr`            | Architecture decisions (in Portuguese)                     |
+| `GLOSSARY.md`         | The project's vocabulary (in Portuguese)                   |
 
 The Android app will live in `apps/` too.
 
@@ -50,15 +52,19 @@ the settings of the one that is open.
 A left click on the tray icon opens the settings. The tray menu of the dev
 variant also has Diagnostics, which lists the recognized Ctrl+Win gestures.
 
-Diagnostics also has a switch, off at every start, that makes a finished gesture
-insert a test text into the field in focus, and shows what came of it. This
-replaces what you had in the clipboard, and the text goes into the Windows
-clipboard history.
+To dictate, save your Groq key in the settings, put the cursor in a field and
+use Ctrl+Win: tap it to start and again to finish, or hold it while you speak.
+The text goes in through the clipboard: it replaces what you had there and stays
+in the Windows clipboard history. Diagnostics shows what came of the last
+insertion, without the text. When a dictation gives no text, or a text that
+could not be cleaned, the terminal of `pnpm dev` says so.
 
 `pnpm --filter @openmic/windows dev-check [absolute folder]` starts the dev app,
-prints the text of each window and stops the app. With a folder, it saves there
-the text and a screenshot of each window: compare two runs with
-`git diff --no-index`.
+prints the text of each window, checks that each one can call only its own
+commands, with calls that change nothing, and stops the app. With a folder, it
+saves there the text and a screenshot of each window: compare two runs with
+`git diff --no-index`. A new command that changes nothing can join `CALLS` in
+`apps/windows/scripts/dev-check.ts`.
 
 The Groq key goes to Windows Credential Manager. The dev variant has its own
 entry there, `groq-api-key.io.github.marciorf.openmic.dev`.
@@ -75,14 +81,37 @@ entry there, `groq-api-key.io.github.marciorf.openmic.dev`.
 ### The core
 
 The core runs in a webview on Windows and in QuickJS on Android, so it uses no
-Node or browser API. HTTP, storage and the clock are ports that each platform
-provides (`packages/core/src/ports.ts`).
+Node or browser API. HTTP, storage, the clock and the language of the system are
+ports that each platform provides (`packages/core/src/ports.ts`).
 
 Its tests are JSON files in `packages/core/cases`. Each one gives the stored
-documents, the clock, the scheduled HTTP responses and a call, and states the
+documents, the clock, the system language, the scheduled HTTP responses and a call, and states the
 expected result, HTTP requests and written documents. To add a test, add a file:
 the format is `CoreCase` in `packages/core/test/run-case.ts`. Every case runs
 against both the source and the QuickJS bundle.
+
+`models.v1.json` has the default and the reserve model of the transcription and
+of the cleanup of the text, each with its parameters and, for the cleanup, its
+prompt. Its format is `ModelsFile` in `packages/core/src/models.ts`. The app
+comes with a copy of it, `packages/core/src/models.v1.json`: change both, or the
+tests of the core fail.
+
+The apps read the file from the `main` branch when they start, at most once a
+day, so a merge that changes it reaches the apps already installed. They keep
+the last valid one in the document `models-file`, until an update of the app
+brings another copy, and drop a field that they do not know. They ignore a file
+without a field that they need, or with a new parameter: such a change needs a
+`models.v2.json`. The core adds the language of the dictation to the end of the
+prompt, puts the text between `<ditado>` and `</ditado>`, and limits the tokens
+of the answer by the length of the text (`packages/core/src/cleanup.ts`).
+
+When Groq cannot serve a default model, the core asks the reserve in the same
+dictation (`packages/core/src/reserve.ts`). The document `model-status` keeps
+which models are offline and until when the cleanup one is at its limit. When
+both models of a step are offline, the core reads the file again, at most once
+an hour, and tells the user that there is no cleanup, at most once a day
+(`cleanup-notice`). On Windows, each document is a JSON file in
+`%LOCALAPPDATA%\<identifier of the app>\documents`.
 
 ### The Groq risk check
 
@@ -106,6 +135,37 @@ so the most a run can make is 6 plus 8 per audio.
 The summary, on stdout, has no transcribed text or file names and can be pasted
 in an issue. Do not paste stderr: it has the file names, and the transcribed
 text with `--transcripts`.
+
+### The Limpeza check
+
+The Limpeza is the cleanup of the dictated text. `tools/limpeza-check` runs
+fixed cases of it through the core, with your own Groq key, and prints a summary
+for a person to judge. Run it before any change to a model or a prompt of
+`models.v1.json`, and paste the summary in the pull request. `pnpm check` tests
+its code but never runs it.
+
+Set `GROQ_API_KEY` in your environment and keep the audios outside the
+repository, with the names in `tools/limpeza-check/cases/audio.json`. `--list`
+shows which audio each case found, without calling Groq. The cases without an
+audio are skipped with a warning:
+
+```sh
+node tools/limpeza-check/src/main.ts D:/my-audios --list
+node tools/limpeza-check/src/main.ts D:/my-audios
+node tools/limpeza-check/src/main.ts D:/my-audios --models D:/new-models.json
+node tools/limpeza-check/src/main.ts --case texto-autocorrecao-horario
+```
+
+Each text makes 2 requests, one to each model of the Limpeza. Each audio makes 3:
+it is transcribed once, by the default model, and both clean the same text. A
+request is sent again, up to 3 times, after a short rate limit (429).
+
+Unlike the one of the risk check, the summary, on stdout, has the text of the
+cases and what was heard in your audios: record only invented speech. Do not
+paste stderr.
+
+To add a case, see
+[`tools/limpeza-check/cases/README.md`](tools/limpeza-check/cases/README.md).
 
 ## Contributing
 

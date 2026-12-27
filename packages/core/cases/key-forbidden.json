@@ -2,6 +2,7 @@
   "description": "A 403 can come from the network or from account permissions, so the key is not refused",
   "documents": {},
   "clock": "2026-01-02T03:04:05.000Z",
+  "systemLanguage": "pt-BR",
   "http": [
     {
       "type": "response",

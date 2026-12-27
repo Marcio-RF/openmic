@@ -2,6 +2,7 @@
   "description": "No answer in time also means no connection",
   "documents": {},
   "clock": "2026-01-02T03:04:05.000Z",
+  "systemLanguage": "pt-BR",
   "http": [
     {
       "type": "timeout"
