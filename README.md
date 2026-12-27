@@ -61,14 +61,14 @@ starts the dev app, prints the text of each window and stops the app.
 The Groq key goes to Windows Credential Manager. The dev variant has its own
 entry there, `groq-api-key.io.github.marciorf.openmic.dev`.
 
-| To add                             | Where                                                                         |
-| ---------------------------------- | ----------------------------------------------------------------------------- |
-| A Tauri command                    | Its own module in `src-tauri/src`, the list in `main.rs`, and `src/native.ts` |
-| A type that crosses to the webview | `src/native.ts`, and examples in `wire/` for the tests of both sides          |
-| A permission for a window          | `src-tauri/capabilities/<window>.json`                                        |
-| A section in a window              | A component in `src/<window>`                                                 |
-| Interface texts                    | A `strings.ts` next to the component, in pt-BR and English                    |
-| A port of the core                 | Its adapter in `src-tauri/src`, and `src/core.ts`                             |
+| To add                             | Where                                                                                                                                                                                         |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A Tauri command                    | Its own module in `src-tauri/src`, the lists in `main.rs` and `build.rs`, `src/native.ts`, the table in `access.rs`, and `src-tauri/capabilities/<window>.json` for each window that calls it |
+| A type that crosses to the webview | `src/native.ts`, and examples in `wire/` for the tests of both sides                                                                                                                          |
+| A permission for a window          | `src-tauri/capabilities/<window>.json`                                                                                                                                                        |
+| A section in a window              | A component in `src/<window>`                                                                                                                                                                 |
+| Interface texts                    | A `strings.ts` next to the component, in pt-BR and English                                                                                                                                    |
+| A port of the core                 | Its adapter in `src-tauri/src`, and `src/core.ts`                                                                                                                                             |
 
 ### The core
 

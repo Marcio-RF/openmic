@@ -3,5 +3,13 @@
   "identifier": "diagnostics",
   "description": "The diagnostics window, which only the development variant opens",
   "windows": ["diagnostics"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "core:default",
+    "allow-interface-language",
+    "allow-diagnostics",
+    "allow-clear-diagnostics",
+    "allow-set-insert-on-gesture",
+    "allow-set-paste-with",
+    "allow-insert-in-five-seconds"
+  ]
 }

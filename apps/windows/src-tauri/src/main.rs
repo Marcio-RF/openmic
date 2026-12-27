@@ -1,6 +1,8 @@
 // Without this, Windows opens a console next to the released app.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(test)]
+mod access;
 mod clipboard;
 mod desktop;
 mod diagnostics;
@@ -43,7 +45,8 @@ fn main() {
 
 fn run(instance: SingleInstance) {
     tauri::Builder::default()
-        // `src/native.ts` calls them, in the same order.
+        // `src/native.ts` calls them, in the same order. `build.rs` has the
+        // same list, and `capabilities/` which window can call each one.
         .invoke_handler(tauri::generate_handler![
             // Every window
             language::interface_language,
