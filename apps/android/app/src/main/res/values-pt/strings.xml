@@ -3,6 +3,10 @@
     <string name="service_channel">Serviço do OpenMic</string>
     <string name="service_running">O OpenMic está pronto</string>
 
+    <string name="field_service_summary">Mostra o botão sobre o teclado</string>
+    <string name="field_service_description">O OpenMic usa a Acessibilidade para saber quando o teclado está aberto, mostrar o botão acima dele, e escrever no campo em que você está e ler o texto dele. Não faz nada em campos de senha. O que ele lê fica neste aparelho.</string>
+    <string name="fab_insert_test_text">Inserir o texto de teste</string>
+
     <string name="diagnostics_title">Diagnóstico</string>
     <string name="diagnostics_check">Testar o núcleo</string>
     <string name="diagnostics_service">Serviço</string>
@@ -18,4 +22,27 @@
     <string name="diagnostics_http_failed">HTTP: sem resposta (%1$s)</string>
     <string name="diagnostics_document">Armazenamento: gravou e leu de volta o teste número %1$d</string>
     <string name="diagnostics_clock">Relógio: %1$s</string>
+
+    <string name="diagnostics_field_service">Botão sobre o teclado</string>
+    <string name="diagnostics_field_service_on">O Serviço de Acessibilidade está ligado</string>
+    <string name="diagnostics_field_service_off">O Serviço de Acessibilidade está desligado</string>
+    <string name="diagnostics_open_accessibility">Abrir as configurações de Acessibilidade</string>
+    <string name="diagnostics_attempt">Última inserção</string>
+    <string name="diagnostics_attempt_none">Nenhuma ainda. Abra o teclado em outro app e toque no botão.</string>
+    <string name="diagnostics_attempt_app">App: %1$s, às %2$s</string>
+    <string name="diagnostics_attempt_worked">Entrou por: %1$s</string>
+    <string name="diagnostics_attempt_failed">Não entrou por nenhum caminho</string>
+    <string name="diagnostics_attempt_unconfirmed">Nada confirmou que entrou. Confira no campo.</string>
+    <string name="diagnostics_path_at_cursor">inserir no cursor</string>
+    <string name="diagnostics_path_replace_text">substituir o texto do campo</string>
+    <string name="diagnostics_path_paste">colar</string>
+    <string name="diagnostics_try">%1$s: %2$s</string>
+    <string name="diagnostics_result_worked">funcionou</string>
+    <string name="diagnostics_result_refused">recusado</string>
+    <string name="diagnostics_result_no_effect">aceito, mas o texto não mudou</string>
+    <string name="diagnostics_result_unconfirmed">aceito, mas a leitura do campo não confirmou</string>
+    <string name="diagnostics_text_read">Texto lido depois da inserção:</string>
+    <string name="diagnostics_text_unreadable">(o campo não pode ser lido)</string>
+    <string name="diagnostics_text_changes">Mudanças recebidas nos %1$d s seguintes: %2$d</string>
+    <string name="diagnostics_text_latest">Último texto lido:</string>
 </resources>

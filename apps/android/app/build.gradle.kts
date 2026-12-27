@@ -98,6 +98,7 @@ dependencies {
     implementation(libs.quickjs)
     implementation(libs.serialization.json)
 
+    testImplementation(libs.coroutines.test)
     testImplementation(libs.junit)
     testImplementation(libs.mockwebserver)
     testRuntimeOnly(libs.quickjs.jvm)
