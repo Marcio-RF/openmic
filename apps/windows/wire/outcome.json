@@ -12,7 +12,7 @@
     "kind": "refused",
     "because": {
       "reason": "fieldFailed",
-      "message": "no element"
+      "message": "0xA0000001"
     }
   }
 }

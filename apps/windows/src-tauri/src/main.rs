@@ -3,6 +3,7 @@
 
 #[cfg(test)]
 mod access;
+mod cause;
 mod clipboard;
 mod desktop;
 mod diagnostics;
@@ -15,6 +16,7 @@ mod http;
 mod insertion;
 mod keyboard_hook;
 mod language;
+mod log_file;
 mod microphone;
 mod recorder;
 mod resampler;
@@ -29,28 +31,33 @@ mod wire;
 
 use std::sync::Arc;
 
-use tauri::{App, AppHandle, Manager};
+use tauri::{App, AppHandle, Context, Manager};
 
 use diagnostics::{Diagnostics, HookStatus};
 use groq_key::Vault;
 use http::HttpAdapter;
 use language::Language;
+use log_file::Line;
 use recorder::Audios;
 use single_instance::SingleInstance;
 use storage::Documents;
 
 fn main() {
+    let context = tauri::generate_context!();
+    if let Some(folder) = log_file::folder(&context.config().identifier) {
+        log_file::start(folder);
+    }
     match SingleInstance::acquire() {
-        Ok(Some(instance)) => run(instance),
-        Ok(None) => eprintln!("OpenMic is already open: showing its settings instead."),
+        Ok(Some(instance)) => run(instance, context),
+        Ok(None) => log_file::log(&Line::AlreadyOpen),
         Err(error) => {
-            eprintln!("Could not check whether OpenMic is already open: {error}");
+            log_file::log(&Line::OpenCheckFailed(error.into()));
             std::process::exit(1);
         }
     }
 }
 
-fn run(instance: SingleInstance) {
+fn run(instance: SingleInstance, context: Context) {
     tauri::Builder::default()
         // `src/native.ts` calls them, in the same order. `build.rs` has the
         // same list, and `capabilities/` which window can call each one.
@@ -72,7 +79,7 @@ fn run(instance: SingleInstance) {
         .plugin(tauri_plugin_opener::init())
         .on_window_event(screens::hide_instead_of_closing)
         .setup(|app| set_up(app, instance))
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("OpenMic could not start");
 }
 
@@ -111,10 +118,9 @@ fn listen_to_hotkey(app: &AppHandle) {
             let status = match result {
                 Ok(()) => HookStatus::Listening,
                 Err(error) => {
-                    eprintln!("Could not listen to the keyboard: {error}");
-                    HookStatus::Failed {
-                        message: error.to_string(),
-                    }
+                    let message = error.to_string();
+                    log_file::log(&Line::KeyboardFailed(error.into()));
+                    HookStatus::Failed { message }
                 }
             };
             diagnostics::record_hook_status(&app, status);

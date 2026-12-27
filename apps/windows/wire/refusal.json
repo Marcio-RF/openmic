@@ -16,7 +16,7 @@
   },
   "fieldFailed": {
     "reason": "fieldFailed",
-    "message": "no element"
+    "message": "0xA0000001"
   },
   "notEditable": {
     "reason": "notEditable"
@@ -29,7 +29,7 @@
   },
   "clipboardFailed": {
     "reason": "clipboardFailed",
-    "message": "no memory"
+    "message": "0xA0000002"
   },
   "focusChanged": {
     "reason": "focusChanged"

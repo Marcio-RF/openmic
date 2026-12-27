@@ -7,7 +7,11 @@ use cpal::{
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 
-use crate::recorder::{Format, Microphone};
+use crate::{
+    cause::Cause,
+    log_file::{self, Line},
+    recorder::{Format, Microphone},
+};
 
 pub struct DefaultMicrophone;
 
@@ -15,8 +19,8 @@ impl Microphone for DefaultMicrophone {
     /// Dropping it stops the capture and, with it, the sender of the samples.
     type Capture = Stream;
 
-    fn open(&self, samples: Sender<Vec<f32>>) -> Result<(Stream, Format), String> {
-        open(samples).map_err(|error| error.to_string())
+    fn open(&self, samples: Sender<Vec<f32>>) -> Result<(Stream, Format), Cause> {
+        open(samples).map_err(Cause::from)
     }
 }
 
@@ -57,7 +61,7 @@ where
             let _ = samples.send(data.iter().map(|sample| sample.to_sample()).collect());
         },
         // What was heard until then is still used.
-        |error| eprintln!("The microphone had a problem: {error}"),
+        |error| log_file::log(&Line::MicrophoneFailed(error.into())),
         None,
     )
 }

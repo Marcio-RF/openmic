@@ -19,6 +19,7 @@ use crate::{
     gesture::Gesture,
     groq_key::Vault,
     insertion::{self, Outcome, Window},
+    log_file::{self, Line},
     microphone::DefaultMicrophone,
     recorder::{self, Audios, Recorder},
     screens::{self, SETTINGS},
@@ -92,8 +93,8 @@ fn on_recorder(app: &AppHandle, event: recorder::Event) {
             app.state::<Arc<Audios>>().keep(id, audio);
             advance(app, |session| session.on_recorded(id, duration));
         }
-        recorder::Event::Failed(id, error) => {
-            eprintln!("Could not record: {error}");
+        recorder::Event::Failed(id, cause) => {
+            log_file::log(&Line::RecordingFailed(cause));
             advance(app, |session| {
                 session.on_recording_failed(id);
                 vec![]
@@ -149,8 +150,8 @@ fn carry_out(app: &AppHandle, dictation: &State<'_, Dictation>, effect: Effect) 
                 move |end| advance(&app, |session| session.on_inserted(id, end)),
             );
         }
-        Effect::Warn(warning) => eprintln!("About the text of the Ditado: {warning:?}"),
-        Effect::Report(failure) => eprintln!("The Ditado failed: {failure:?}"),
+        Effect::Warn(warning) => log_file::log(&Line::Warned(warning)),
+        Effect::Report(failure) => log_file::log(&Line::DitadoFailed(failure)),
     }
 }
 
@@ -164,19 +165,19 @@ fn recording_ref(id: Id, duration: Duration) -> RecordingRef {
 /// The settings window is the main webview, where the core runs.
 fn tell_main_webview(app: &AppHandle, event: &str, payload: impl Serialize + Clone) {
     if let Err(error) = app.emit_to(SETTINGS, event, payload) {
-        eprintln!("Could not reach the main webview: {error}");
+        log_file::log(&Line::MainWebviewNotReached(error.into()));
     }
 }
 
 /// Rust prints the message of a panic, even of one that is caught. In the
-/// insertion it may have the text, so only the place in the code is printed.
+/// insertion it may have the text, so only the place in the code is logged.
 fn hide_panic_messages_of_insertion() {
     let print = panic::take_hook();
     panic::set_hook(Box::new(move |panic| {
         if thread::current().name() != Some(INSERTION_THREAD) {
             print(panic);
         } else if let Some(place) = panic.location() {
-            eprintln!("The insertion panicked at {place}");
+            log_file::log(&Line::InsertionPanicked(place));
         }
     }));
 }
@@ -203,14 +204,14 @@ fn insert(app: &AppHandle, window: Option<Window>, text: &DictatedText) {
     diagnostics::record_insertion_running(app);
     let attempt = insertion::insert(&mut WindowsDesktop::new(), window, &text.0);
     if attempt.outcome != Outcome::Inserted {
-        eprintln!("The text may not be in the field: {:?}", attempt.outcome);
+        log_file::log(&Line::MaybeNotInserted(&attempt.outcome));
     }
     diagnostics::record_insertion(app, attempt);
 }
 
 #[cfg(test)]
 mod tests {
-    use std::{env, process::Command, sync::mpsc::channel};
+    use std::{env, fs, process::Command, sync::mpsc::channel};
 
     use super::*;
     use crate::{
@@ -221,6 +222,7 @@ mod tests {
     };
 
     const TEXT: &str = "segredo";
+    const LOG_FOLDER: &str = "OPENMIC_TEST_LOG_FOLDER";
 
     /// Panics with the text in the message, as an operation on a string may.
     struct DyingDesktop;
@@ -274,6 +276,47 @@ mod tests {
             "{printed}"
         );
         assert!(!printed.contains(TEXT), "{printed}");
+    }
+
+    #[test]
+    fn a_panic_in_the_insertion_goes_to_the_log_file_without_the_text() {
+        let folder = env::temp_dir().join(format!("openmic-log-panic-{}", std::process::id()));
+        let run = Command::new(env::current_exe().unwrap())
+            .args(["dictation::tests::dies_with_a_log_file", "--exact"])
+            .arg("--ignored")
+            .env(LOG_FOLDER, &folder)
+            .output()
+            .unwrap();
+        let written = fs::read_to_string(folder.join("openmic.log")).unwrap_or_default();
+        let _ = fs::remove_dir_all(&folder);
+        assert!(run.status.success());
+        assert_eq!(written.lines().count(), 1, "{written}");
+        assert!(
+            written.contains("The insertion panicked at src\\dictation.rs:"),
+            "{written}"
+        );
+        assert!(!written.contains(TEXT), "{written}");
+    }
+
+    /// In a process of its own, because the log file is of the whole process.
+    #[test]
+    #[ignore = "the test above runs it"]
+    fn dies_with_a_log_file() {
+        // Without it, who runs the ignored tests has no folder to write to.
+        let Some(folder) = env::var_os(LOG_FOLDER) else {
+            return;
+        };
+        log_file::start(folder.into());
+        hide_panic_messages_of_insertion();
+        let (sender, ends) = channel();
+        spawn_insertion(
+            || {
+                insertion::insert(&mut DyingDesktop, Some(Window(7)), TEXT);
+            },
+            move |end| sender.send(end).unwrap(),
+        );
+        let end = ends.recv_timeout(Duration::from_secs(5));
+        assert_eq!(end, Ok(Err(Failure::InsertionDied)));
     }
 
     #[test]

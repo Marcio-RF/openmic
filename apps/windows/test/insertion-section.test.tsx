@@ -80,7 +80,7 @@ describe("the last insertion on the diagnostics screen", () => {
         because: refusals.clipboardFailed,
       },
     });
-    expect(text).toContain("no memory");
+    expect(text).toContain("0xA0000002");
   });
 
   test("an old result is not shown while another attempt runs", () => {
