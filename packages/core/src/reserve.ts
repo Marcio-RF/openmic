@@ -1,4 +1,4 @@
-import { isModelNotFound } from "./groq";
+import { isModelGone } from "./groq";
 import type { ModelStatus } from "./model-status";
 import type { Choices, ModelChoice, Step } from "./models";
 import type { HttpResult } from "./ports";
@@ -15,13 +15,13 @@ export async function askWithReserve<Choice extends ModelChoice>(
 ): Promise<[HttpResult] | [HttpResult, HttpResult]> {
   const ask = async (choice: Choice) => {
     const result = await send(choice);
-    if (isModelNotFound(result)) status.markOffline(choice.model);
+    if (isModelGone(result)) status.markOffline(choice.model);
     return result;
   };
   const askReserve = async () => {
     const result = await ask(reserve);
-    if (isModelNotFound(result)) {
-      status.noteReserveNotFound(step, preferred.model);
+    if (isModelGone(result)) {
+      status.noteReserveGone(step, preferred.model);
     }
     return result;
   };
@@ -34,7 +34,7 @@ export async function askWithReserve<Choice extends ModelChoice>(
 /** After a timeout or a refusal of the request, the reserve would not help. */
 function isForTheReserve(result: HttpResult): boolean {
   return (
-    isModelNotFound(result) ||
+    isModelGone(result) ||
     (result.type === "response" &&
       (result.status === 429 || result.status >= 500))
   );

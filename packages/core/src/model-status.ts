@@ -91,8 +91,8 @@ export class ModelStatus {
     return this.#stepsWithoutModels;
   }
 
-  /** For when the reserve of the step was not found. */
-  noteReserveNotFound(step: Step, preferred: string): void {
+  /** For when Groq no longer has the reserve of the step. */
+  noteReserveGone(step: Step, preferred: string): void {
     // One at its limit comes back.
     if (this.#data.offline.includes(preferred)) {
       this.#stepsWithoutModels.add(step);
