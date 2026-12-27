@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import {
   createCore,
   type DictationResult,
@@ -12,10 +12,12 @@ import dictationResult from "../wire/dictation-result.json";
 import httpError from "../wire/http-error.json";
 import httpRequest from "../wire/http-request.json";
 import httpResult from "../wire/http-result.json";
-import { FakeClock, FakeStorage } from "./fakes";
+import storage from "../wire/storage.json";
+import systemLanguage from "../wire/system-language.json";
+import { FakeClock, FakeHttp, FakeStorage, FakeSystem } from "./fakes";
 import { parseWithModels } from "./run-case";
 
-// The files in `wire/` have what crosses between the core and its HTTP adapter.
+// The files in `wire/` have what crosses between the core and its adapters.
 // The Rust tests of the Windows app read them too. The annotations below only
 // compile if the entries are exactly the variants.
 type Exactly<Variant extends string, File> = Record<Variant, unknown> &
@@ -96,6 +98,54 @@ describe("what crosses to the HTTP adapter", () => {
     },
   );
 });
+
+test("the adapters are tested with the documents that the core stores", async () => {
+  const clock = new FakeClock("2026-01-02T03:04:05.000Z");
+  const gone = response(404, {
+    body: '{"error":{"code":"model_not_found"}}',
+  });
+  // The file of the repository does not arrive.
+  const answers = [
+    response(200, { body: '{"text":"Olá"}' }),
+    gone,
+    gone,
+    response(503),
+  ];
+  const stored = new FakeStorage({});
+  const read = vi.spyOn(stored, "read");
+  await createCore({
+    http: new FakeHttp(answers, clock),
+    storage: stored,
+    clock,
+    system: new FakeSystem("pt-BR"),
+  }).processDictation(recording);
+  await vi.waitFor(() => {
+    expect(stored.written).toEqual(
+      parseWithModels(JSON.stringify(storage.written)),
+    );
+  });
+  expect(read.mock.settledResults.map(({ value }) => value as unknown)).toEqual(
+    Object.keys(storage.written).map(() => storage.neverWritten),
+  );
+});
+
+test.each([
+  ["known", "pt"],
+  ["unknown", null],
+] as const)(
+  "the core understands a system language that is %s",
+  async (entry, language) => {
+    const core = createCore({
+      http: {
+        send: () => Promise.resolve(response(200, { body: '{"text":"Olá"}' })),
+      },
+      storage: new FakeStorage({}),
+      clock: new FakeClock("2026-01-02T03:04:05.000Z"),
+      system: new FakeSystem(systemLanguage[entry]),
+    });
+    expect(await core.processDictation(recording)).toMatchObject({ language });
+  },
+);
 
 /** Answers of Groq, by the variant that the core makes of each one. */
 const answers: Record<DictationResult["type"], HttpResult> = {

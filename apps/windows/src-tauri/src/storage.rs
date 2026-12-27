@@ -124,6 +124,19 @@ mod tests {
     }
 
     #[test]
+    fn the_documents_of_the_core_come_back_as_they_were() {
+        let documents = &Fixture::new("core").0;
+        let wire = include_str!("../../../../packages/core/wire/storage.json");
+        let wire: Value = serde_json::from_str(wire).unwrap();
+        for (name, document) in wire["written"].as_object().unwrap() {
+            let read = || serde_json::to_value(documents.read(name).unwrap()).unwrap();
+            assert_eq!(read(), wire["neverWritten"], "{name}");
+            documents.write(name, document).unwrap();
+            assert_eq!(read(), *document, "{name}");
+        }
+    }
+
+    #[test]
     fn a_damaged_document_is_an_error() {
         let documents = &Fixture::new("damaged").0;
         documents.write("model-status", &json!({})).unwrap();
