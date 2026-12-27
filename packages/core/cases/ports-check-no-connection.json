@@ -1,0 +1,44 @@
+{
+  "description": "Without a network, the port check still uses storage and the clock, from no stored document",
+  "documents": {},
+  "clock": "2026-01-02T03:04:05.000Z",
+  "http": [
+    {
+      "type": "network-error"
+    }
+  ],
+  "call": {
+    "operation": "checkPorts",
+    "input": null
+  },
+  "expect": {
+    "result": {
+      "value": {
+        "http": {
+          "type": "network-error"
+        },
+        "document": {
+          "runs": 1,
+          "lastRunAt": 1767323045000
+        },
+        "now": 1767323045000
+      }
+    },
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://raw.githubusercontent.com/Marcio-RF/openmic/main/LICENSE",
+        "timeoutMs": 10000
+      }
+    ],
+    "documents": {
+      "port-check": {
+        "version": 1,
+        "data": {
+          "runs": 1,
+          "lastRunAt": 1767323045000
+        }
+      }
+    }
+  }
+}

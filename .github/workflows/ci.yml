@@ -13,7 +13,7 @@ jobs:
     # Branch protection on `main` requires this name. Do not rename it.
     name: pnpm check
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       TURBO_TELEMETRY_DISABLED: 1
     steps:
@@ -26,6 +26,13 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      # For the Android app. The runner comes with the Android SDK, and Gradle
+      # downloads what is missing from it.
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
       - run: pnpm install --frozen-lockfile
       # The Rust code of the Windows app does not build here: the job below
       # checks it.

@@ -1,0 +1,32 @@
+{
+  "description": "A document from a newer app is an error, and it is not overwritten",
+  "documents": {
+    "port-check": {
+      "version": 2,
+      "data": {}
+    }
+  },
+  "clock": "2026-01-02T03:04:05.000Z",
+  "http": [
+    {
+      "type": "network-error"
+    }
+  ],
+  "call": {
+    "operation": "checkPorts",
+    "input": null
+  },
+  "expect": {
+    "result": {
+      "error": "UnsupportedDocumentVersionError"
+    },
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://raw.githubusercontent.com/Marcio-RF/openmic/main/LICENSE",
+        "timeoutMs": 10000
+      }
+    ],
+    "documents": {}
+  }
+}

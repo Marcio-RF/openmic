@@ -1,0 +1,15 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "outputs": ["app/build/outputs/apk/**"],
+      "passThroughEnv": ["ANDROID_*", "GRADLE_*", "JAVA_HOME"]
+    },
+    "test": {
+      // The Android lint runs here too: two Gradle builds must not write to
+      // the same folder at the same time.
+      "passThroughEnv": ["ANDROID_*", "GRADLE_*", "JAVA_HOME"]
+    }
+  }
+}
