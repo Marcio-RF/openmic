@@ -72,6 +72,34 @@ class CoreTest {
     }
 
     @Test
+    fun `a call that throws something that is not an Error fails alone, and the others go on`() = test {
+        val sent = CompletableDeferred<Unit>()
+        val response = CompletableDeferred<HttpResult>()
+        val http = http {
+            sent.complete(Unit)
+            response.await()
+        }
+        val operations = "{ slow: () => http.send($REQUEST).then((r) => r.type), nothing: () => { throw null; }, " +
+            "text: () => { throw 'lost'; }, object: () => { throw { name: 7 }; }, bare: () => { throw Object.create(null); } }"
+        load(operations, http).use { core ->
+            supervisorScope {
+                val slow = async { core.call("slow") }
+                sent.await()
+
+                assertEquals(
+                    listOf("Error: null", "Error: lost", "7: [object Object]", "Error: unknown"),
+                    listOf("nothing", "text", "object", "bare").map {
+                        (runCatching { core.call(it) }.exceptionOrNull() as CoreException).message
+                    },
+                )
+
+                response.complete(HttpResult.Timeout)
+                assertEquals(JsonPrimitive("timeout"), slow.await())
+            }
+        }
+    }
+
+    @Test
     fun `after a rejection that nothing handles, the core serves the next calls`() = test {
         val http = http { awaitCancellation() }
         val operations = "{ wait: () => http.send($REQUEST), break: () => { Promise.reject(new Error('lost')); " +
