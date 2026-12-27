@@ -1,0 +1,159 @@
+import type { Case } from "./cases.ts";
+import {
+  CHOICES,
+  type CaseReport,
+  type CaseResult,
+  type Choice,
+  type ModelRun,
+  type Report,
+} from "./run.ts";
+
+const SHORT_SPEECH_MS = 30_000;
+const LONGEST_P95_MS = 2_000;
+
+type Ran = CaseResult & { type: "ran" };
+interface RanCase {
+  case: Case;
+  result: Ran;
+}
+
+/** Markdown for a public pull request. It has the texts of the cases. */
+export function formatSummary(report: Report, modelsFile: string): string {
+  const { cases, models, requests } = report;
+  const ran = cases.filter(
+    (each): each is RanCase => each.result.type === "ran",
+  );
+  const critical = ran.filter((each) => each.case.critical);
+  const others = ran.filter((each) => !each.case.critical);
+  const nameOf = (choice: Choice) => code(models.cleanup[choice].model);
+
+  return [
+    "## Limpeza check",
+    "",
+    `Models and prompts of ${code(modelsFile)}: ${nameOf("default")} (default) and ${nameOf("reserve")} (reserve), after ${code(models.transcription.default.model)}. ${String(ran.length)} of ${String(cases.length)} cases gave a text to judge, in ${String(requests)} requests.`,
+    ...listNotRun(cases),
+    "",
+    "### Criteria",
+    "",
+    `- [ ] No change of meaning in a question, request or number: all ${String(critical.length)} critical cases, on each model.`,
+    `- [ ] 90% of the others are faithful: at least ${String(Math.ceil(others.length * 0.9))} of ${String(others.length)} on each model.`,
+    "- p95 of up to 2 s in speech of up to 30 s: in the table below.",
+    "",
+    "### Latency",
+    "",
+    "From the end of the speech to the text, in the cases with an audio of up to 30 s. It leaves out the waits for the rate limit. The reserve counts the same transcription as the default. With few audios, the p95 is the slowest one.",
+    "",
+    "| Limpeza | Audios | p50 | p95 | Up to 2 s |",
+    "|---|---|---|---|---|",
+    ...CHOICES.map((choice) => latencyRow(nameOf(choice), ran, choice)),
+    "",
+    "### To judge",
+    "",
+    "Check the box of a text that keeps the meaning, the tone and the words. The time of a case that starts from a text is of the Limpeza alone.",
+    ...section("Critical", critical, nameOf),
+    ...section("Others", others, nameOf),
+  ].join("\n");
+}
+
+function listNotRun(cases: CaseReport[]): string[] {
+  const skipped = cases.filter(({ result }) => result.type === "skipped");
+  const failed = cases.flatMap(({ case: { id }, result }) =>
+    result.type === "failed" ? [`${code(id)} (${result.reason})`] : [],
+  );
+  return [
+    ...(skipped.length === 0
+      ? []
+      : [
+          "",
+          `**Skipped, without audio:** ${skipped.map((each) => code(each.case.id)).join(", ")}.`,
+        ]),
+    ...(failed.length === 0 ? [] : ["", `**Failed:** ${failed.join(", ")}.`]),
+  ];
+}
+
+function latencyRow(name: string, ran: RanCase[], choice: Choice): string {
+  const times = ran
+    .filter(
+      ({ result: { audioMs } }) =>
+        audioMs !== null && audioMs <= SHORT_SPEECH_MS,
+    )
+    .map(({ result }) => result[choice].latencyMs)
+    .filter((ms) => ms !== null);
+  const p95 = percentile(times, 95);
+  const verdict =
+    p95 === null
+      ? "not measured"
+      : p95 <= LONGEST_P95_MS
+        ? "met"
+        : "**not met**";
+  const cells = [
+    name,
+    String(times.length),
+    showMs(percentile(times, 50)),
+    showMs(p95),
+    verdict,
+  ];
+  return `| ${cells.join(" | ")} |`;
+}
+
+/** The nearest rank: always one of the values. */
+function percentile(values: number[], percent: number): number | null {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.ceil((percent * sorted.length) / 100) - 1] ?? null;
+}
+
+function section(
+  title: string,
+  cases: RanCase[],
+  nameOf: (choice: Choice) => string,
+): string[] {
+  if (cases.length === 0) return [];
+  return [
+    "",
+    `#### ${title}`,
+    ...cases.flatMap(({ case: { id, category, watch, terms }, result }) => [
+      "",
+      `**${code(id)}** (${category}${result.audioMs === null ? "" : `, audio of ${(result.audioMs / 1000).toFixed(1)} s`}). ${watch}`,
+      ...(terms.length === 0
+        ? []
+        : [
+            "",
+            `Termos: ${terms.map(code).join(", ")}. The core does not take the Dicionário yet, so the models did not see them.`,
+          ]),
+      "",
+      `- Input: ${code(result.input)}`,
+      ...CHOICES.map(
+        (choice) => `- [ ] ${nameOf(choice)}, ${describe(result[choice])}`,
+      ),
+    ]),
+  ];
+}
+
+function describe({ limpeza, latencyMs }: ModelRun): string {
+  const text =
+    limpeza.type === "cleaned"
+      ? code(limpeza.text)
+      : `**no Limpeza (${limpeza.reason})**, the app would insert the input`;
+  return `${showMs(latencyMs)}: ${text}`;
+}
+
+function showMs(ms: number | null): string {
+  return ms === null ? "-" : `${String(Math.round(ms))} ms`;
+}
+
+/**
+ * The text as it is. In a code span GitHub neither formats it nor notifies
+ * whoever has a name like the one after an `@`, and a long text still wraps.
+ */
+function code(text: string): string {
+  return text
+    .split(/\r?\n/)
+    .filter((line) => line.trim() !== "")
+    .map((line) => {
+      const runs = (line.match(/`+/g) ?? []).map((run) => run.length);
+      if (runs.length === 0) return `\`${line}\``;
+      const fence = "`".repeat(Math.max(...runs) + 1);
+      return `${fence} ${line} ${fence}`;
+    })
+    .join("<br>");
+}

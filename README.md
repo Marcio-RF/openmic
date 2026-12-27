@@ -8,14 +8,15 @@ there is no OpenMic server, no account and no telemetry.
 
 ## Repository
 
-| Path              | What it is                                                 |
-| ----------------- | ---------------------------------------------------------- |
-| `apps/windows`    | The Windows app: Tauri v2, with React in `src`             |
-| `packages/core`   | The product rules, in pure TypeScript, shared by both apps |
-| `models.v1.json`  | The models, prompts and parameters that the apps use       |
-| `tools/groq-risk` | A local check of how Groq's transcription behaves          |
-| `docs/adr`        | Architecture decisions (in Portuguese)                     |
-| `GLOSSARY.md`     | The project's vocabulary (in Portuguese)                   |
+| Path                  | What it is                                                 |
+| --------------------- | ---------------------------------------------------------- |
+| `apps/windows`        | The Windows app: Tauri v2, with React in `src`             |
+| `packages/core`       | The product rules, in pure TypeScript, shared by both apps |
+| `models.v1.json`      | The models, prompts and parameters that the apps use       |
+| `tools/groq-risk`     | A local check of how Groq's transcription behaves          |
+| `tools/limpeza-check` | A local check of the quality of the cleanup of the text    |
+| `docs/adr`            | Architecture decisions (in Portuguese)                     |
+| `GLOSSARY.md`         | The project's vocabulary (in Portuguese)                   |
 
 The Android app will live in `apps/` too.
 
@@ -116,6 +117,35 @@ so the most a run can make is 6 plus 8 per audio.
 The summary, on stdout, has no transcribed text or file names and can be pasted
 in an issue. Do not paste stderr: it has the file names, and the transcribed
 text with `--transcripts`.
+
+### The Limpeza check
+
+The Limpeza is the cleanup of the dictated text. `tools/limpeza-check` runs
+fixed cases of it through the core, with your own Groq key, and prints a summary
+for a person to judge. Run it before any change to a model or a prompt of
+`models.v1.json`, and paste the summary in the pull request. `pnpm check` tests
+its code but never runs it.
+
+Set `GROQ_API_KEY` in your environment and keep the audios outside the
+repository, with the names in `tools/limpeza-check/cases/audio.json`. The cases
+without an audio are skipped with a warning:
+
+```sh
+node tools/limpeza-check/src/main.ts D:/my-audios
+node tools/limpeza-check/src/main.ts D:/my-audios --models D:/new-models.json
+node tools/limpeza-check/src/main.ts --case texto-autocorrecao-horario
+```
+
+Each text makes 2 requests, one to each model of the Limpeza. Each audio makes 3:
+it is transcribed once, by the default model, and both clean the same text. A
+request is sent again, up to 3 times, after a short rate limit (429).
+
+Unlike the one of the risk check, the summary, on stdout, has the text of the
+cases and what was heard in your audios: record only invented speech. Do not
+paste stderr.
+
+To add a case, see
+[`tools/limpeza-check/cases/README.md`](tools/limpeza-check/cases/README.md).
 
 ## Contributing
 
