@@ -1,5 +1,5 @@
 {
-  "description": "With both models gone, the raw text comes back and both are marked as offline",
+  "description": "With both models gone, the user is told that there is no Limpeza, and the file is read again",
   "documents": {},
   "clock": "2026-01-02T03:04:05.000Z",
   "systemLanguage": "pt-BR",
@@ -44,6 +44,45 @@
           "code": "model_not_found"
         }
       }
+    },
+    {
+      "type": "response",
+      "status": 200,
+      "headers": {
+        "content-type": "text/plain; charset=utf-8"
+      },
+      "body": {
+        "transcription": {
+          "default": {
+            "model": "new-whisper",
+            "parameters": {
+              "temperature": 0
+            }
+          },
+          "reserve": {
+            "model": "new-whisper-reserve",
+            "parameters": {
+              "temperature": 0
+            }
+          }
+        },
+        "cleanup": {
+          "default": {
+            "model": "new/limpeza",
+            "prompt": "Prompt of the new file.",
+            "parameters": {
+              "temperature": 0
+            }
+          },
+          "reserve": {
+            "model": "new/limpeza-reserve",
+            "prompt": "Reserve prompt of the new file.",
+            "parameters": {
+              "temperature": 0
+            }
+          }
+        }
+      }
     }
   ],
   "call": {
@@ -61,7 +100,7 @@
         "rawText": "então é eu acho que a gente podia marcar pra terça não pra quarta",
         "language": "pt",
         "cleaned": false,
-        "warnings": ["inserted-without-cleanup"]
+        "warnings": ["inserted-without-cleanup", "cleanup-unavailable"]
       }
     },
     "requests": [
@@ -138,6 +177,11 @@
             ]
           }
         }
+      },
+      {
+        "method": "GET",
+        "url": "https://raw.githubusercontent.com/Marcio-RF/openmic/main/models.v1.json",
+        "timeoutMs": 10000
       }
     ],
     "documents": {
@@ -146,6 +190,50 @@
         "data": {
           "offline": ["qwen/qwen3.8-27b", "openai/gpt-oss-120b"],
           "cleanupLimit": null
+        }
+      },
+      "cleanup-notice": {
+        "version": 1,
+        "data": {
+          "shownAt": 1767323045000
+        }
+      },
+      "models-file": {
+        "version": 1,
+        "data": {
+          "file": {
+            "transcription": {
+              "default": {
+                "model": "new-whisper",
+                "parameters": {
+                  "temperature": 0
+                }
+              },
+              "reserve": {
+                "model": "new-whisper-reserve",
+                "parameters": {
+                  "temperature": 0
+                }
+              }
+            },
+            "cleanup": {
+              "default": {
+                "model": "new/limpeza",
+                "prompt": "Prompt of the new file.",
+                "parameters": {
+                  "temperature": 0
+                }
+              },
+              "reserve": {
+                "model": "new/limpeza-reserve",
+                "prompt": "Reserve prompt of the new file.",
+                "parameters": {
+                  "temperature": 0
+                }
+              }
+            }
+          },
+          "readAt": 1767323045000
         }
       }
     }

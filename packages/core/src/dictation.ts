@@ -1,10 +1,13 @@
 import { cleanUp } from "./cleanup";
+import { takeCleanupNotice } from "./cleanup-notice";
+import type { CurrentModels } from "./current-models";
 import { GROQ_API, retryAfterSeconds } from "./groq";
 import { whisperLanguage } from "./languages";
 import { ModelStatus } from "./model-status";
 import type { Choices, ModelChoice, ModelsFile } from "./models";
 import type { HttpPort, HttpResult, MultipartPart, Ports } from "./ports";
 import { askWithReserve } from "./reserve";
+import { HOUR_MS } from "./time";
 
 const TRANSCRIPTION_TIMEOUT_MS = 15_000;
 
@@ -32,8 +35,14 @@ export interface DictatedText {
   warnings: DictationWarning[];
 }
 
-/** "Inserido sem Limpeza": the Limpeza failed, and `text` is the raw text. */
-export type DictationWarning = "inserted-without-cleanup";
+export type DictationWarning =
+  /** "Inserido sem Limpeza": the Limpeza failed, and `text` is the raw text. */
+  | "inserted-without-cleanup"
+  /**
+   * "Limpeza indisponível no momento. O texto entra sem Limpeza.": Groq has no
+   * model of the Limpeza any more. It comes with the other one, once a day.
+   */
+  | "cleanup-unavailable";
 
 export type DictationError =
   /** No network, or no answer in time. */
@@ -49,19 +58,22 @@ export type DictationError =
 /** Turns the speech in a recording into the text to insert. */
 export async function processDictation(
   ports: Ports,
-  models: ModelsFile,
+  currentModels: CurrentModels,
   recording: Recording,
 ): Promise<DictationResult> {
+  const models = await currentModels.get();
   const status = await ModelStatus.read(ports, models);
   try {
     return await dictate(ports, models, status, recording);
   } finally {
     await status.save();
+    // In the background: a newer file only helps the next Ditado.
+    if (status.hasStepWithoutModels) void currentModels.refresh(HOUR_MS);
   }
 }
 
 async function dictate(
-  { http, clock, system }: Ports,
+  { http, storage, clock, system }: Ports,
   models: ModelsFile,
   status: ModelStatus,
   { audioRef, durationMs }: Recording,
@@ -83,9 +95,17 @@ async function dictate(
     language,
     durationMs,
   });
-  return text === null
-    ? { ...raw, cleaned: false, warnings: ["inserted-without-cleanup"] }
-    : { ...raw, text, cleaned: true, warnings: [] };
+  if (text !== null) return { ...raw, text, cleaned: true, warnings: [] };
+
+  const warnings: DictationWarning[] = ["inserted-without-cleanup"];
+  // There was a transcription, so the step is the Limpeza.
+  if (
+    status.hasStepWithoutModels &&
+    (await takeCleanupNotice({ storage, clock }))
+  ) {
+    warnings.push("cleanup-unavailable");
+  }
+  return { ...raw, cleaned: false, warnings };
 }
 
 type Transcription = { type: "transcribed"; text: string } | DictationError;

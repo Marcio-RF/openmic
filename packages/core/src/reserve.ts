@@ -17,10 +17,15 @@ export async function askWithReserve<Choice extends ModelChoice>(
     if (isModelNotFound(result)) status.markOffline(choice.model);
     return result;
   };
+  const askReserve = async () => {
+    const result = await ask(reserve);
+    if (isModelNotFound(result)) status.reserveNotFound(preferred.model);
+    return result;
+  };
   // The reserve is asked even if it is marked: there is nothing else to ask.
-  if (!status.isAvailable(preferred.model)) return [await ask(reserve)];
+  if (!status.isAvailable(preferred.model)) return [await askReserve()];
   const result = await ask(preferred);
-  return isForTheReserve(result) ? [result, await ask(reserve)] : [result];
+  return isForTheReserve(result) ? [result, await askReserve()] : [result];
 }
 
 /** After a timeout or a refusal of the request, the reserve would not help. */

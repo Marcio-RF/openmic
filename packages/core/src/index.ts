@@ -41,8 +41,7 @@ export function createCore(ports: Ports, modelsFile?: ModelsFile): Core {
   const models = modelsFile ? fixedModels(modelsFile) : repositoryModels(ports);
   return {
     validateKey: () => validateKey(ports),
-    processDictation: async (recording) =>
-      processDictation(ports, await models.get(), recording),
+    processDictation: (recording) => processDictation(ports, models, recording),
     refreshModels: () => models.refresh(),
   };
 }

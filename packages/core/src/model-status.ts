@@ -32,6 +32,7 @@ export class ModelStatus {
   readonly #ports: Pick<Ports, "storage" | "clock">;
   readonly #data: StatusData;
   #changed = false;
+  #stepWithoutModels = false;
 
   private constructor(
     ports: Pick<Ports, "storage" | "clock">,
@@ -74,6 +75,17 @@ export class ModelStatus {
     if (this.#data.offline.includes(model)) return;
     this.#data.offline.push(model);
     this.#changed = true;
+  }
+
+  /** Both models of a step are marked, and the last answer was that again. */
+  get hasStepWithoutModels(): boolean {
+    return this.#stepWithoutModels;
+  }
+
+  /** The reserve of a step was not found. */
+  reserveNotFound(preferred: string): void {
+    // One at its limit comes back.
+    if (this.#data.offline.includes(preferred)) this.#stepWithoutModels = true;
   }
 
   limitCleanup(model: string, seconds: number): void {

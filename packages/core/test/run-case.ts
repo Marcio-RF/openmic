@@ -85,6 +85,10 @@ export async function runCase(
     result = { error: (error as Error).name };
   }
 
+  // What the core does in the background is also observed. The fake ports only
+  // need microtasks, which are all over by the next task.
+  await new Promise((resolve) => setTimeout(resolve));
+
   if (http.unused > 0) {
     throw new Error(`${String(http.unused)} scheduled HTTP responses not used`);
   }
