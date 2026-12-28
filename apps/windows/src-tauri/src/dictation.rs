@@ -26,7 +26,7 @@ use crate::{
     screens::{self, SETTINGS},
     session::{Answer, DictatedText, Effect, Failure, Id, Session, WidgetState},
     settings::Settings,
-    sounds,
+    sounds, tray,
     widget::{Place, Widget},
 };
 
@@ -34,6 +34,9 @@ use crate::{
 const TO_CORE: &str = "dictation";
 /// Has nothing in it. `onGroqKeyNeeded` in `src/native.ts` listens to it.
 const KEY_NEEDED: &str = "groq-key-needed";
+
+/// The page of the Windows settings that says which apps can use the microphone.
+const MICROPHONE_SETTINGS: &str = "ms-settings:privacy-microphone";
 
 /// How long to wait for the core, which has its own time limits. This is only
 /// for a webview that does not work: without it, Ctrl+Win would stop working.
@@ -166,7 +169,12 @@ fn on_recorder(app: &AppHandle, event: recorder::Event) {
 /// effects wait for.
 #[tauri::command(async)]
 pub fn finish_dictation(app: AppHandle, id: Id, answer: Answer) {
-    advance(&app, |session| session.on_answer(id, answer));
+    answer_with(&app, id, answer);
+}
+
+fn answer_with(app: &AppHandle, id: Id, answer: Answer) {
+    let now = app.state::<Dictation>().opened.elapsed();
+    advance(app, |session| session.on_answer(id, now, answer));
 }
 
 /// What the Widget shows now. From here on, `widget.rs` tells its window.
@@ -187,11 +195,41 @@ pub fn cancel_dictation(app: AppHandle) {
     advance(&app, Session::on_cancel);
 }
 
+/// The main button of an error in the Widget.
+#[tauri::command(async)]
+pub fn act_on_error(app: AppHandle) {
+    advance(&app, Session::on_error_action);
+}
+
+/// "Descartar", in an error in the Widget.
+#[tauri::command(async)]
+pub fn discard_error(app: AppHandle) {
+    advance(&app, Session::on_discard);
+}
+
+/// "Tentar de novo o último Ditado", in the tray.
+pub fn on_retry(app: &AppHandle) {
+    advance(app, Session::on_retry);
+}
+
+/// Whether the audio of a Ditado that failed is there to try again.
+pub fn has_kept_audio(app: &AppHandle) -> bool {
+    let dictation = app.state::<Dictation>();
+    dictation.session.lock().unwrap().has_kept_audio()
+}
+
 /// The effects run after the session is free, because some of them wait for
 /// threads that may need it.
 fn advance(app: &AppHandle, event: impl FnOnce(&mut Session) -> Vec<Effect>) {
     let dictation = app.state::<Dictation>();
-    let effects = change(&dictation, event);
+    let (effects, is_tray_late) = change(&dictation, |session| {
+        let had_kept_audio = session.has_kept_audio();
+        let effects = event(session);
+        (effects, session.has_kept_audio() != had_kept_audio)
+    });
+    if is_tray_late {
+        tray::follow_kept_audio(app);
+    }
     for effect in effects {
         carry_out(app, &dictation, effect);
     }
@@ -226,6 +264,11 @@ fn carry_out(app: &AppHandle, dictation: &State<'_, Dictation>, effect: Effect) 
             screens::show(app, SETTINGS);
             tell_main_webview(app, KEY_NEEDED, ());
         }
+        Effect::OpenMicrophoneSettings => {
+            if let Err(error) = tauri_plugin_opener::open_url(MICROPHONE_SETTINGS, None::<&str>) {
+                log_file::log(&Line::WindowsSettingsNotOpened(error.into()));
+            }
+        }
         Effect::StartRecording(id) => dictation.recorder.start(id),
         Effect::StopRecording(id) => dictation.recorder.stop(id),
         Effect::DiscardRecording(id) => dictation.recorder.discard(id),
@@ -233,11 +276,17 @@ fn carry_out(app: &AppHandle, dictation: &State<'_, Dictation>, effect: Effect) 
         Effect::TellCoreCancelled(id) => {
             tell_main_webview(app, TO_CORE, ToCore::Cancelled { id });
         }
-        Effect::AskCore { id, duration } => {
-            let recording = recording_ref(id, duration);
+        Effect::AskCore {
+            id,
+            audio,
+            duration,
+        } => {
+            let recording = recording_ref(audio, duration);
             tell_main_webview(app, TO_CORE, ToCore::Stopped { id, recording });
-            advance_later(app, ANSWER_LIMIT, move |session| {
-                session.on_answer(id, Failure::Silence.into())
+            let app = app.clone();
+            thread::spawn(move || {
+                thread::sleep(ANSWER_LIMIT);
+                answer_with(&app, id, Failure::Silence.into());
             });
         }
         Effect::FindOrigin { id, window } => {
@@ -303,9 +352,9 @@ fn carry_out(app: &AppHandle, dictation: &State<'_, Dictation>, effect: Effect) 
     }
 }
 
-fn recording_ref(id: Id, duration: Duration) -> RecordingRef {
+fn recording_ref(audio: Id, duration: Duration) -> RecordingRef {
     RecordingRef {
-        audio_ref: recorder::reference(id),
+        audio_ref: recorder::reference(audio),
         duration_ms: u64::try_from(duration.as_millis()).unwrap_or(u64::MAX),
     }
 }
@@ -519,9 +568,8 @@ mod tests {
         };
 
         let (sender, ends) = channel();
-        for effect in session.on_answer(1, answer) {
+        for effect in session.on_answer(1, Duration::ZERO, answer) {
             match effect {
-                Effect::DeleteAudio(id) => audios.delete(id),
                 Effect::Insert {
                     window,
                     origin,
@@ -553,7 +601,11 @@ mod tests {
                 }
             ]
         );
-        session.on_copied(1, true);
+        for effect in session.on_copied(1, true) {
+            if let Effect::DeleteAudio(id) = effect {
+                audios.delete(id);
+            }
+        }
         assert!(audios.read(&recorder::reference(1)).is_none());
         assert_eq!(
             session.on_gesture(STARTED, window, || true),

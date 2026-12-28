@@ -2,12 +2,12 @@
 
 use tauri::{
     App, AppHandle, Manager, Wry,
-    menu::{CheckMenuItem, CheckMenuItemBuilder, MenuBuilder},
+    menu::{CheckMenuItem, CheckMenuItemBuilder, Menu, MenuBuilder, MenuItem, MenuItemBuilder},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 
 use crate::{
-    is_development,
+    dictation, is_development,
     language::Strings,
     log_file::{self, Line},
     screens::{DIAGNOSTICS, SETTINGS, show},
@@ -15,9 +15,18 @@ use crate::{
 };
 
 const SHOW_FAB: &str = "show-fab";
+const RETRY: &str = "retry";
+/// After the settings and the FAB.
+const RETRY_POSITION: usize = 2;
 const QUIT: &str = "quit";
 
 struct FabItem(CheckMenuItem<Wry>);
+
+/// It is only in the menu while there is an audio to try again.
+struct RetryItem {
+    menu: Menu<Wry>,
+    item: MenuItem<Wry>,
+}
 
 pub fn create(app: &App, strings: &Strings) -> tauri::Result<()> {
     let show_fab = CheckMenuItemBuilder::with_id(SHOW_FAB, strings.show_fab).build(app)?;
@@ -29,6 +38,10 @@ pub fn create(app: &App, strings: &Strings) -> tauri::Result<()> {
         menu = menu.text(DIAGNOSTICS, strings.diagnostics);
     }
     let menu = menu.separator().text(QUIT, strings.quit).build()?;
+    app.manage(RetryItem {
+        menu: menu.clone(),
+        item: MenuItemBuilder::with_id(RETRY, strings.retry).build(app)?,
+    });
 
     let mut tray = TrayIconBuilder::new()
         .tooltip(&app.package_info().name)
@@ -36,6 +49,7 @@ pub fn create(app: &App, strings: &Strings) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             SHOW_FAB => toggle_fab(app),
+            RETRY => dictation::on_retry(app),
             QUIT => app.exit(0),
             window => show(app, window),
         })
@@ -59,6 +73,28 @@ pub fn create(app: &App, strings: &Strings) -> tauri::Result<()> {
 /// The mark in the menu follows the settings.
 pub fn check_fab(app: &AppHandle, is_shown: bool) {
     if let Err(error) = app.state::<FabItem>().0.set_checked(is_shown) {
+        log_file::log(&Line::TrayNotUpdated(error.into()));
+    }
+}
+
+/// Puts the item of the retry in the menu, or takes it out. It does not wait for
+/// the main thread, which may be waiting for the session. The item follows what
+/// is true by then, so that the last change is the one that stays.
+pub fn follow_kept_audio(app: &AppHandle) {
+    let handle = app.clone();
+    let asked = app.run_on_main_thread(move || {
+        let RetryItem { menu, item } = &*handle.state::<RetryItem>();
+        let is_wanted = dictation::has_kept_audio(&handle);
+        let changed = match (is_wanted, menu.get(RETRY).is_some()) {
+            (true, false) => menu.insert(item, RETRY_POSITION),
+            (false, true) => menu.remove(item),
+            _ => Ok(()),
+        };
+        if let Err(error) = changed {
+            log_file::log(&Line::TrayNotUpdated(error.into()));
+        }
+    });
+    if let Err(error) = asked {
         log_file::log(&Line::TrayNotUpdated(error.into()));
     }
 }

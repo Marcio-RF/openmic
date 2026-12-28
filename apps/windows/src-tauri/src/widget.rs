@@ -62,6 +62,8 @@ pub const HEIGHT: f64 = 96.0;
 /// Room for the text above the circle, only while there is one.
 const NOTICE_WIDTH: f64 = 280.0;
 const NOTICE_HEIGHT: f64 = 160.0;
+/// The same for an error, which has two buttons below its text.
+const ERROR_HEIGHT: f64 = 176.0;
 
 /// How far the window goes from the center of the circle to each side, without
 /// the scale of the monitor. The page has to draw the circle there. Its bottom is
@@ -99,6 +101,12 @@ fn reach(state: WidgetState) -> Reach {
             left: NOTICE_WIDTH / 2.0,
             right: NOTICE_WIDTH / 2.0,
             up: NOTICE_HEIGHT - ROOM.down,
+            down: ROOM.down,
+        },
+        WidgetState::Error { .. } => Reach {
+            left: NOTICE_WIDTH / 2.0,
+            right: NOTICE_WIDTH / 2.0,
+            up: ERROR_HEIGHT - ROOM.down,
             down: ROOM.down,
         },
         _ => ROOM,
@@ -655,7 +663,10 @@ fn within(from: i32, wanted: i32, to: i32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{session::Notice, wire::assert_same};
+    use crate::{
+        session::{Notice, Problem},
+        wire::assert_same,
+    };
 
     #[derive(Debug, PartialEq)]
     enum Done {
@@ -674,6 +685,12 @@ mod tests {
     const NOTICE: WidgetState = WidgetState::Notice {
         notice: Notice::Copied,
     };
+
+    const fn limit(minutes: u64) -> WidgetState {
+        let minutes = Some(minutes);
+        let problem = Problem::RateLimited { minutes };
+        WidgetState::Error { problem }
+    }
 
     struct FakeSurface(Sender<Done>);
 
@@ -885,7 +902,7 @@ mod tests {
             let monitor = Monitor { scale, ..MAIN };
             for place in [AboveTaskbar, Place::Fab(Some(at(700, 300)))] {
                 let center = center(place, &monitor);
-                for state in [WidgetState::Recording, NOTICE] {
+                for state in [WidgetState::Recording, NOTICE, limit(2)] {
                     let window = placement(state, center, &monitor);
                     assert_eq!(window.x + window.width / 2, center.x);
                     // The bottom of the window is always as far from the circle.
@@ -894,6 +911,33 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn an_error_has_buttons_and_the_fab_only_comes_back_after_it() {
+        let (widget, done) = fab();
+        let down = press(true, LPARAM(0));
+        widget.show(WidgetState::Recording);
+        widget.show(limit(2));
+        widget.send(Order::Press(down));
+        // The same window, with another text.
+        widget.show(limit(1));
+        widget.show(WidgetState::Fab);
+        let expected = [
+            Drew(WidgetState::Recording),
+            Appeared(WidgetState::Recording, FAB),
+            Drew(limit(2)),
+            Appeared(limit(2), FAB),
+            Pressed(down),
+            Drew(limit(1)),
+            Drew(WidgetState::Fab),
+            Appeared(WidgetState::Fab, FAB),
+        ];
+        for expected in expected {
+            let next = done.recv_timeout(Duration::from_secs(5));
+            assert_eq!(next, Ok(expected));
+        }
+        assert_eq!(all(widget, done), []);
     }
 
     #[test]

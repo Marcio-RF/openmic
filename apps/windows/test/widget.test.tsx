@@ -1,11 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import { type Language, LanguageContext } from "../src/language.tsx";
-import type { Notice, WidgetState } from "../src/native.ts";
+import type { Notice, Problem, WidgetState } from "../src/native.ts";
 import { createClicker } from "../src/widget/clicker.ts";
 import { emptyView, nextView, type View } from "../src/widget/view.ts";
 import { WidgetView } from "../src/widget/WidgetView.tsx";
-import { widgetPresses, widgetStates } from "./wire.ts";
+import { problems, widgetPresses, widgetStates } from "./wire.ts";
 
 function render(view: View, language: Language = "en"): string {
   return renderToStaticMarkup(
@@ -14,6 +14,8 @@ function render(view: View, language: Language = "en"): string {
         view={view}
         onCancel={() => undefined}
         onFinish={() => undefined}
+        onAct={() => undefined}
+        onDiscard={() => undefined}
       />
     </LanguageContext>,
   );
@@ -27,6 +29,10 @@ const parts = (html: string) =>
   [...html.matchAll(/aria-label="([^"]*)"|class="(circle \w+)"/g)].map(
     ([, button, circle]) => button ?? circle,
   );
+
+/** Each text that is on the screen. */
+const texts = (html: string) =>
+  [...html.matchAll(/>([^<]+)</g)].map(([, text]) => text);
 
 const recording = nextView(emptyView, { state: widgetStates.recording });
 
@@ -83,12 +89,17 @@ describe("the Widget", () => {
       "Ditado desativado em campo de senha",
       "Dictation is off in password fields",
     ],
-    [
-      "notCopied",
-      "O texto se perdeu: não deu para copiá-lo",
-      "The text was lost: it could not be copied",
-    ],
     ["nothingHeard", "Nada ouvido", "Nothing heard"],
+    [
+      "insertedWithoutCleanup",
+      "Inserido sem Limpeza",
+      "Inserted without cleanup",
+    ],
+    [
+      "cleanupUnavailable",
+      "Limpeza indisponível no momento. O texto entra sem Limpeza.",
+      "Cleanup is unavailable right now. The text goes in without it.",
+    ],
   ] satisfies [Notice, string, string][])(
     "the notice %s is a text above a circle, with nothing to press",
     (notice, portuguese, english) => {
@@ -98,6 +109,39 @@ describe("the Widget", () => {
       expect(renderState(state, "pt-BR")).toContain(`>${portuguese}</p>`);
     },
   );
+
+  test.each([
+    ["noConnection", "Sem conexão", "Tentar de novo"],
+    [
+      "rateLimited",
+      "Limite da Groq atingido",
+      "Volta em 2 min",
+      "Tentar de novo",
+    ],
+    ["keyRefused", "Chave Groq inválida", "Configurações"],
+    ["unavailable", "Transcrição indisponível", "Tentar de novo"],
+    ["textLost", "O texto não entrou nem foi copiado", "Tentar de novo"],
+    ["microphone", "Microfone indisponível", "Abrir privacidade"],
+  ] satisfies [Problem["kind"], ...string[]][])(
+    "the error %s has a title, what to do about it and a way to discard it",
+    (kind, ...expected) => {
+      const state = { kind: "error", problem: problems[kind] } as const;
+      const html = renderState(state, "pt-BR");
+      expect(texts(html)).toEqual([...expected, "Descartar", "!"]);
+      expect(parts(html)).toEqual(["circle error"]);
+      expect(html).toContain('role="alert"');
+    },
+  );
+
+  test("the limit of Groq has no time when it is not known", () => {
+    const problem = { kind: "rateLimited", minutes: null } as const;
+    expect(texts(renderState({ kind: "error", problem }))).toEqual([
+      "Groq limit reached",
+      "Try again",
+      "Discard",
+      "!",
+    ]);
+  });
 
   test("at rest it shows nothing", () => {
     expect(renderState(widgetStates.idle)).toBe("");

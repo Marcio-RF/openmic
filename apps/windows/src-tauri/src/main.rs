@@ -83,6 +83,8 @@ fn run(instance: SingleInstance, context: Context) {
             dictation::widget_state,
             dictation::finish_recording,
             dictation::cancel_dictation,
+            dictation::act_on_error,
+            dictation::discard_error,
             // Diagnostics window
             diagnostics::diagnostics,
             diagnostics::clear_diagnostics,
@@ -109,6 +111,7 @@ fn set_up(app: &App, instance: SingleInstance) -> Result<(), Box<dyn std::error:
     // Not the roaming folder, which goes to the other PCs of a company user.
     let data = app.path().app_local_data_dir()?;
     app.manage(Documents::new(data.join("documents")));
+    recorder::delete_left_behind();
     let widget = dictation::set_up(app.handle());
 
     let strings = Language::of_system().strings();

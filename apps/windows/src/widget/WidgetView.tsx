@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { useStrings } from "../language";
-import type { Notice } from "../native";
+import type { Notice, Problem } from "../native";
 import { widgetStrings } from "./strings";
 import type { View } from "./view";
 
@@ -8,6 +8,8 @@ export function WidgetView(props: {
   view: View;
   onCancel: () => void;
   onFinish: () => void;
+  onAct: () => void;
+  onDiscard: () => void;
 }) {
   const t = useStrings(widgetStrings);
   const { state, levels } = props.view;
@@ -23,6 +25,30 @@ export function WidgetView(props: {
         </div>
       </>
     );
+  if (state.kind === "error") {
+    const { problem } = state;
+    return (
+      <>
+        <div className="balloon" role="alert">
+          <p className="title">{t.problems[problem.kind]}</p>
+          {problem.kind === "rateLimited" && problem.minutes !== null && (
+            <p>{t.backIn(problem.minutes)}</p>
+          )}
+          <div className="actions">
+            <button type="button" className="act" onClick={props.onAct}>
+              {t[actions[problem.kind]]}
+            </button>
+            <button type="button" onClick={props.onDiscard}>
+              {t.discard}
+            </button>
+          </div>
+        </div>
+        <div className="circle error" aria-hidden="true">
+          !
+        </div>
+      </>
+    );
+  }
 
   const isRecording = state.kind === "recording" || state.kind === "ending";
   const isProcessing = state.kind === "processing";
@@ -69,6 +95,18 @@ export function WidgetView(props: {
   );
 }
 
+/** What Rust does with `actOnError`. */
+const actions = {
+  noConnection: "retry",
+  rateLimited: "retry",
+  keyRefused: "openSettings",
+  unavailable: "retry",
+  textLost: "retry",
+  microphone: "openPrivacy",
+} as const satisfies Record<Problem["kind"], string>;
+
+const info = <path d="M12 5v.5M12 10v9" />;
+
 const noticeIcons: Record<Notice, ReactNode> = {
   copied: (
     <>
@@ -76,7 +114,6 @@ const noticeIcons: Record<Notice, ReactNode> = {
       <path d="M9 5V3h6v2M9 12h6M9 16h4" />
     </>
   ),
-  notCopied: <path d="M12 5v9M12 18.5v.5" />,
   passwordField: (
     <>
       <rect x="5" y="11" width="14" height="10" rx="2" />
@@ -89,6 +126,8 @@ const noticeIcons: Record<Notice, ReactNode> = {
       <path d="M5 11a7 7 0 0 0 14 0M12 18v3M4 3l16 18" />
     </>
   ),
+  insertedWithoutCleanup: info,
+  cleanupUnavailable: info,
 };
 
 /** Such as `0:30`. */
