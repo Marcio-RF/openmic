@@ -7,7 +7,7 @@ use tauri::{
 };
 
 use crate::{
-    dictation, is_development,
+    dictation, in_front, is_development,
     language::Strings,
     log_file::{self, Line},
     screens::{DIAGNOSTICS, SETTINGS, show},
@@ -49,7 +49,11 @@ pub fn create(app: &App, strings: &Strings) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             SHOW_FAB => toggle_fab(app),
-            RETRY => dictation::on_retry(app),
+            RETRY => {
+                // The text only goes to a field that is in focus.
+                in_front::give_back();
+                dictation::on_retry(app);
+            }
             QUIT => app.exit(0),
             window => show(app, window),
         })

@@ -18,8 +18,9 @@ use tauri::{AppHandle, Emitter, Manager};
 use windows::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
     Graphics::Gdi::{
-        GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY, MONITORINFO,
-        MonitorFromPoint, MonitorFromWindow,
+        CombineRgn, CreateEllipticRgn, CreateRectRgn, DeleteObject, GetMonitorInfoW, HMONITOR,
+        MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint,
+        MonitorFromWindow, RGN_OR, SetWindowRgn,
     },
     UI::{
         HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI},
@@ -54,8 +55,8 @@ const LEVEL: &str = "audio-level";
 /// Carries a `Press`. `onWidgetPress` in `src/native.ts` listens to it.
 const PRESS: &str = "widget-press";
 
-/// Without the scale of the monitor. `src/widget/widget.css` fills it. A click
-/// beside the buttons does not reach the app behind, so it is not larger.
+/// Without the scale of the monitor. `src/widget/widget.css` fills it, and
+/// `parts` has what of it takes a click.
 pub const WIDTH: f64 = 184.0;
 pub const HEIGHT: f64 = 96.0;
 
@@ -64,6 +65,9 @@ const NOTICE_WIDTH: f64 = 280.0;
 const NOTICE_HEIGHT: f64 = 160.0;
 /// The same for an error, which has two buttons below its text.
 const ERROR_HEIGHT: f64 = 176.0;
+/// How far above the center of the circle the room of the balloon ends. The
+/// balloon has to end above this, or its edge is cut.
+const BALLOON_ABOVE_CENTER: f64 = 26.0;
 
 /// How far the window goes from the center of the circle to each side, without
 /// the scale of the monitor. The page has to draw the circle there. Its bottom is
@@ -110,6 +114,59 @@ fn reach(state: WidgetState) -> Reach {
             down: ROOM.down,
         },
         _ => ROOM,
+    }
+}
+
+/// A part of the window that may have something drawn in it, from the center of
+/// the circle and without the scale of the monitor.
+struct Part {
+    is_round: bool,
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+}
+
+impl Part {
+    fn circle(x: f64, radius: f64) -> Self {
+        Self {
+            is_round: true,
+            left: x - radius,
+            top: -radius,
+            right: x + radius,
+            bottom: radius,
+        }
+    }
+}
+
+/// The rest of the window does not exist for Windows: a click there is for the
+/// app behind. It is a little larger than what `src/widget/widget.css` draws,
+/// because Windows cuts it without smoothing the edge. States with the same
+/// `reach` have the same parts.
+fn parts(state: WidgetState) -> Vec<Part> {
+    match state {
+        WidgetState::Fab => vec![Part::circle(0.0, 26.0)],
+        WidgetState::Notice { .. } | WidgetState::Error { .. } => {
+            let Reach {
+                left, right, up, ..
+            } = reach(state);
+            // The size of the balloon depends on its text, so this is all the
+            // room that it has.
+            let balloon = Part {
+                is_round: false,
+                left: -left,
+                top: -up,
+                right,
+                bottom: -BALLOON_ABOVE_CENTER,
+            };
+            vec![balloon, Part::circle(0.0, 24.0)]
+        }
+        // With the wave around the circle, and a button on each side.
+        _ => vec![
+            Part::circle(0.0, 45.0),
+            Part::circle(-56.0, 20.0),
+            Part::circle(56.0, 20.0),
+        ],
     }
 }
 
@@ -447,6 +504,7 @@ impl Surface for WidgetWindow {
         let center = center(place, &monitor);
         let shown = handle(&self.0).map_err(Cause::from).and_then(|window| {
             let placement = placement(state, center, &monitor);
+            cut_out(window, state, monitor.scale)?;
             // Again, because Tauri changes the size of a window that gets to a
             // monitor of another scale.
             for _ in 0..2 {
@@ -477,7 +535,7 @@ impl Surface for WidgetWindow {
             .map_err(Cause::from)
             .and_then(|window| put_center(window, center));
         if let Err(cause) = moved {
-            log_file::log(&Line::WindowNotShown(Label::of(WIDGET), cause));
+            log_file::log(&Line::WidgetNotMoved(cause));
         }
     }
 
@@ -496,6 +554,36 @@ impl WidgetWindow {
             log_file::log(&Line::WidgetNotUpdated(error.into()));
         }
     }
+}
+
+/// Leaves only the `parts` of the window.
+fn cut_out(window: HWND, state: WidgetState, scale: f64) -> Result<(), Cause> {
+    let center = Room::new(&reach(state), scale);
+    // SAFETY: no memory is involved. Each region is deleted here, but for the
+    // one that the window takes, which is then of Windows.
+    unsafe {
+        let whole = CreateRectRgn(0, 0, 0, 0);
+        for part in parts(state) {
+            let x = |length: f64| center.left + (length * scale).round() as i32;
+            let y = |length: f64| center.up + (length * scale).round() as i32;
+            let (left, top) = (x(part.left), y(part.top));
+            // Windows leaves the last pixel out.
+            let (right, bottom) = (x(part.right) + 1, y(part.bottom) + 1);
+            let region = if part.is_round {
+                CreateEllipticRgn(left, top, right, bottom)
+            } else {
+                CreateRectRgn(left, top, right, bottom)
+            };
+            let _ = CombineRgn(Some(whole), Some(whole), Some(region), RGN_OR);
+            let _ = DeleteObject(region.into());
+        }
+        if SetWindowRgn(window, Some(whole), true) == 0 {
+            let error = windows::core::Error::from_thread();
+            let _ = DeleteObject(whole.into());
+            return Err(error.into());
+        }
+    }
+    Ok(())
 }
 
 /// Shows the window there, on top of the others.
@@ -682,6 +770,7 @@ mod tests {
     use Done::{Appeared, Clicked, Dragged, Drew, DrewLevel, Kept, Pressed, Vanished};
     use Place::AboveTaskbar;
 
+    const PROCESSING: WidgetState = WidgetState::Processing { can_cancel: true };
     const NOTICE: WidgetState = WidgetState::Notice {
         notice: Notice::Copied,
     };
@@ -753,7 +842,7 @@ mod tests {
         let (widget, done) = widget();
         for state in [
             WidgetState::Recording,
-            WidgetState::Processing,
+            PROCESSING,
             WidgetState::Done,
             WidgetState::Idle,
         ] {
@@ -762,7 +851,7 @@ mod tests {
         let expected = [
             Drew(WidgetState::Recording),
             Appeared(WidgetState::Recording, AboveTaskbar),
-            Drew(WidgetState::Processing),
+            Drew(PROCESSING),
             Drew(WidgetState::Done),
             Drew(WidgetState::Idle),
             Vanished,
@@ -812,7 +901,7 @@ mod tests {
         widget.show_level(0.1);
         widget.show(WidgetState::Recording);
         widget.show_level(0.2);
-        widget.show(WidgetState::Processing);
+        widget.show(PROCESSING);
         widget.show_level(0.3);
         assert_eq!(
             all(widget, done),
@@ -820,7 +909,7 @@ mod tests {
                 Drew(WidgetState::Recording),
                 Appeared(WidgetState::Recording, AboveTaskbar),
                 DrewLevel(0.2),
-                Drew(WidgetState::Processing),
+                Drew(PROCESSING),
             ]
         );
     }
@@ -834,7 +923,7 @@ mod tests {
         // The wave is not there.
         widget.show_level(0.4);
         widget.show(ending(29));
-        widget.show(WidgetState::Processing);
+        widget.show(PROCESSING);
         assert_eq!(
             all(widget, done),
             [
@@ -842,7 +931,7 @@ mod tests {
                 Appeared(WidgetState::Recording, AboveTaskbar),
                 Drew(ending(30)),
                 Drew(ending(29)),
-                Drew(WidgetState::Processing),
+                Drew(PROCESSING),
             ]
         );
     }
@@ -985,7 +1074,7 @@ mod tests {
         let (widget, done) = fab();
         for state in [
             WidgetState::Recording,
-            WidgetState::Processing,
+            PROCESSING,
             WidgetState::Done,
             WidgetState::Fab,
         ] {
@@ -994,7 +1083,7 @@ mod tests {
         let expected = [
             Drew(WidgetState::Recording),
             Appeared(WidgetState::Recording, FAB),
-            Drew(WidgetState::Processing),
+            Drew(PROCESSING),
             Drew(WidgetState::Done),
             // It is drawn before the window gets smaller.
             Drew(WidgetState::Fab),
@@ -1190,7 +1279,7 @@ mod tests {
                 for state in [
                     WidgetState::Fab,
                     WidgetState::Recording,
-                    WidgetState::Processing,
+                    PROCESSING,
                     WidgetState::Done,
                 ] {
                     let window = placement(state, center, &monitor);
@@ -1198,6 +1287,41 @@ mod tests {
                     assert_eq!(middle, center, "{state:?}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_click_beside_what_is_drawn_is_for_the_app_behind() {
+        let is_in = |state, x: f64, y: f64| {
+            parts(state).iter().any(|part| {
+                let (width, height) = (part.right - part.left, part.bottom - part.top);
+                let across = (x - part.left) / width * 2.0 - 1.0;
+                let down = (y - part.top) / height * 2.0 - 1.0;
+                if part.is_round {
+                    across.hypot(down) <= 1.0
+                } else {
+                    across.abs() <= 1.0 && down.abs() <= 1.0
+                }
+            })
+        };
+        for state in [WidgetState::Fab, WidgetState::Recording, NOTICE, limit(2)] {
+            assert!(is_in(state, 0.0, 0.0), "{state:?}");
+            let reach = reach(state);
+            assert!(!is_in(state, -reach.left + 1.0, reach.down - 1.0));
+            for part in parts(state) {
+                assert!(-part.left <= reach.left && part.right <= reach.right);
+                assert!(-part.top <= reach.up && part.bottom <= reach.down);
+            }
+        }
+        // The buttons of a recording, and between them and the bottom.
+        for x in [-56.0, 56.0] {
+            assert!(is_in(WidgetState::Recording, x, 17.0));
+            assert!(!is_in(WidgetState::Recording, x, 25.0));
+        }
+        // The balloon of an error, and what is beside its circle.
+        assert!(is_in(limit(2), 100.0, -80.0));
+        for x in [-60.0, 60.0] {
+            assert!(!is_in(limit(2), x, 0.0));
         }
     }
 

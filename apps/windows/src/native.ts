@@ -109,14 +109,15 @@ export const onGroqKeyNeeded = (onNeeded: () => void) =>
 // Widget
 
 export type WidgetState =
-  /** Nothing, for now. */
+  /** Nothing is on the screen, because the user has no FAB. */
   | { kind: "idle" }
   /** At rest, on the screen. Its clicks and its drag stay in Rust. */
   | { kind: "fab" }
   | { kind: "recording" }
   /** The last seconds of the longest recording. */
   | { kind: "ending"; secondsLeft: number }
-  | { kind: "processing" }
+  /** `canCancel` is whether the ✕ would do something. */
+  | { kind: "processing"; canCancel: boolean }
   /** The text is in the field. */
   | { kind: "done" }
   | { kind: "notice"; notice: Notice }
@@ -127,6 +128,10 @@ export type WidgetState =
 export type Notice =
   /** The text is in the clipboard, and not in a field. */
   | "copied"
+  /** The same, and the Limpeza failed. */
+  | "copiedWithoutCleanup"
+  /** The recording broke before the end, so the text is only of a part. */
+  | "endMissing"
   /** There is no Ditado in a password field. */
   | "passwordField"
   /** The recording was too short, or had no voice. */
@@ -150,8 +155,10 @@ export type Problem =
   | { kind: "unavailable" }
   /** There was a text, but it is not in the field nor in the clipboard. */
   | { kind: "textLost" }
-  /** Nothing was recorded. */
-  | { kind: "microphone" };
+  /** It did not open, so nothing was recorded. */
+  | { kind: "microphone" }
+  /** The audio was not kept: the disk may be full. There is nothing to do. */
+  | { kind: "recordingFailed" };
 
 export const widgetState = () => invoke<WidgetState>("widget_state");
 
@@ -286,6 +293,7 @@ export type Outcome =
 
 export type Doubt =
   | "unreadable"
+  | "noLongerReadable"
   | "notSeen"
   | "focusChanged"
   | "notResponding"

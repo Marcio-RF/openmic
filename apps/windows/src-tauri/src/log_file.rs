@@ -39,6 +39,8 @@ pub enum Line<'a> {
     OpenCheckFailed(Cause),
     KeyboardFailed(Cause),
     RecordingFailed(Cause),
+    RecordingCut(Cause),
+    RecordingLost(Cause),
     MicrophoneFailed(Cause),
     AudioNotRead(Cause),
     AudioLeftBehind(Cause),
@@ -62,6 +64,7 @@ pub enum Line<'a> {
     WindowNotShown(Label, Cause),
     WindowNotHidden(Label, Cause),
     WidgetNotUpdated(Cause),
+    WidgetNotMoved(Cause),
     SoundNotPlayed,
     TrayNotUpdated(Cause),
     AutostartNotChanged(Cause),
@@ -81,6 +84,10 @@ impl fmt::Display for Line<'_> {
             }
             Self::KeyboardFailed(cause) => write!(f, "Could not listen to the keyboard: {cause}"),
             Self::RecordingFailed(cause) => write!(f, "Could not record: {cause}"),
+            Self::RecordingCut(cause) => {
+                write!(f, "A recording has no end, because it broke: {cause}")
+            }
+            Self::RecordingLost(cause) => write!(f, "A recording was lost: {cause}"),
             Self::MicrophoneFailed(cause) => write!(f, "The microphone had a problem: {cause}"),
             Self::AudioNotRead(cause) => write!(f, "Could not read a recording: {cause}"),
             Self::AudioLeftBehind(cause) => {
@@ -127,6 +134,7 @@ impl fmt::Display for Line<'_> {
                 write!(f, "Could not hide the {label} window: {cause}")
             }
             Self::WidgetNotUpdated(cause) => write!(f, "Could not update the Widget: {cause}"),
+            Self::WidgetNotMoved(cause) => write!(f, "Could not move the Widget: {cause}"),
             Self::SoundNotPlayed => f.write_str("Windows did not play a sound"),
             Self::TrayNotUpdated(cause) => write!(f, "Could not update the tray menu: {cause}"),
             Self::AutostartNotChanged(cause) => {

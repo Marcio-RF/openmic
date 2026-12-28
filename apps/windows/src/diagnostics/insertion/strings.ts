@@ -16,6 +16,7 @@ export const insertionStrings = defineStrings({
     unconfirmed: (why: string) => `Enviado, mas não confirmado: ${why}.`,
     doubts: {
       unreadable: "o app não deixa ler o campo",
+      noLongerReadable: "o campo deixou de poder ser lido depois da colagem",
       notSeen: "o campo foi lido e o texto não apareceu nele",
       focusChanged: "o foco mudou antes de o texto ser visto",
       notResponding: "o app parou de responder",
@@ -61,6 +62,7 @@ export const insertionStrings = defineStrings({
     unconfirmed: (why: string) => `Sent, but not confirmed: ${why}.`,
     doubts: {
       unreadable: "the app does not let the field be read",
+      noLongerReadable: "the field could no longer be read after the paste",
       notSeen: "the field was read and the text did not show up in it",
       focusChanged: "the focus changed before the text was seen",
       notResponding: "the app stopped responding",

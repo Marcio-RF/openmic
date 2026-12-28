@@ -2,6 +2,9 @@
   "unreadable": {
     "reason": "unreadable"
   },
+  "noLongerReadable": {
+    "reason": "noLongerReadable"
+  },
   "notSeen": {
     "reason": "notSeen"
   },

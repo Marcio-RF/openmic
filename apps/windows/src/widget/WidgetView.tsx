@@ -27,6 +27,7 @@ export function WidgetView(props: {
     );
   if (state.kind === "error") {
     const { problem } = state;
+    const action = actions[problem.kind];
     return (
       <>
         <div className="balloon" role="alert">
@@ -35,9 +36,11 @@ export function WidgetView(props: {
             <p>{t.backIn(problem.minutes)}</p>
           )}
           <div className="actions">
-            <button type="button" className="act" onClick={props.onAct}>
-              {t[actions[problem.kind]]}
-            </button>
+            {action && (
+              <button type="button" className="act" onClick={props.onAct}>
+                {t[action]}
+              </button>
+            )}
             <button type="button" onClick={props.onDiscard}>
               {t.discard}
             </button>
@@ -59,7 +62,7 @@ export function WidgetView(props: {
   );
   return (
     <>
-      {(isRecording || isProcessing) && cancel}
+      {(isRecording || (isProcessing && state.canCancel)) && cancel}
       <div
         className={`circle ${state.kind}`}
         style={{ "--level": levels[0] } as CSSProperties}
@@ -69,7 +72,7 @@ export function WidgetView(props: {
         {state.kind === "recording" && <Wave levels={levels} />}
         {/* A screen reader would say each second. */}
         {state.kind === "ending" && (
-          <b aria-hidden="true">{minutes(state.secondsLeft)}</b>
+          <b aria-hidden="true">{clock(state.secondsLeft)}</b>
         )}
         {(isProcessing || state.kind === "fab") && (
           <Icon>
@@ -103,17 +106,22 @@ const actions = {
   unavailable: "retry",
   textLost: "retry",
   microphone: "openPrivacy",
-} as const satisfies Record<Problem["kind"], string>;
+  recordingFailed: null,
+} as const satisfies Record<Problem["kind"], string | null>;
 
 const info = <path d="M12 5v.5M12 10v9" />;
 
+const clipboard = (
+  <>
+    <rect x="5" y="5" width="14" height="16" rx="2" />
+    <path d="M9 5V3h6v2M9 12h6M9 16h4" />
+  </>
+);
+
 const noticeIcons: Record<Notice, ReactNode> = {
-  copied: (
-    <>
-      <rect x="5" y="5" width="14" height="16" rx="2" />
-      <path d="M9 5V3h6v2M9 12h6M9 16h4" />
-    </>
-  ),
+  copied: clipboard,
+  copiedWithoutCleanup: clipboard,
+  endMissing: info,
   passwordField: (
     <>
       <rect x="5" y="11" width="14" height="10" rx="2" />
@@ -131,7 +139,7 @@ const noticeIcons: Record<Notice, ReactNode> = {
 };
 
 /** Such as `0:30`. */
-function minutes(seconds: number): string {
+function clock(seconds: number): string {
   const rest = String(seconds % 60).padStart(2, "0");
   return `${String(Math.floor(seconds / 60))}:${rest}`;
 }

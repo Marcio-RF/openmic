@@ -80,6 +80,26 @@ mod tests {
     use hound::WavReader;
 
     use super::*;
+    use crate::level::Meter;
+
+    /// How loud a recording is with only this sound in it.
+    fn loudness_with(sound: &[u8], after_ms: usize, has_sound: bool) -> i16 {
+        let mut meter = Meter::new(SAMPLE_RATE, has_sound);
+        let silence = |ms: usize| vec![0.0; SAMPLE_RATE as usize * ms / 1_000];
+        let sound = WavReader::new(sound).unwrap().into_samples::<i16>();
+        let sound = sound.map(|sample| f32::from(sample.unwrap()) / f32::from(i16::MAX));
+        let heard = [silence(after_ms), sound.collect(), silence(1_000)].concat();
+        meter.push(&heard, |_| {});
+        meter.loudness_db()
+    }
+
+    #[test]
+    fn a_recording_with_only_the_sound_of_the_start_is_silent() {
+        for after_ms in [0, 25, 90, 140, 300] {
+            assert!(loudness_with(&STARTED, after_ms, true) < -100, "{after_ms}");
+            assert!(loudness_with(&STARTED, after_ms, false) > -40, "{after_ms}");
+        }
+    }
 
     #[test]
     fn each_sound_is_a_short_and_quiet_wav_of_its_own() {

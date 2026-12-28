@@ -3,7 +3,7 @@
   "fab": { "kind": "fab" },
   "recording": { "kind": "recording" },
   "ending": { "kind": "ending", "secondsLeft": 30 },
-  "processing": { "kind": "processing" },
+  "processing": { "kind": "processing", "canCancel": true },
   "done": { "kind": "done" },
   "notice": { "kind": "notice", "notice": "copied" },
   "error": { "kind": "error", "problem": { "kind": "noConnection" } }

@@ -10,6 +10,8 @@ export const widgetStrings = defineStrings({
     done: "Texto inserido",
     notices: {
       copied: "Texto copiado: cole com Ctrl+V",
+      copiedWithoutCleanup: "Texto copiado sem Limpeza: cole com Ctrl+V",
+      endMissing: "O fim da fala não foi gravado",
       passwordField: "Ditado desativado em campo de senha",
       nothingHeard: "Nada ouvido",
       insertedWithoutCleanup: "Inserido sem Limpeza",
@@ -23,6 +25,7 @@ export const widgetStrings = defineStrings({
       unavailable: "Transcrição indisponível",
       textLost: "O texto não entrou nem foi copiado",
       microphone: "Microfone indisponível",
+      recordingFailed: "A gravação falhou",
     } satisfies Record<Problem["kind"], string>,
     backIn: (minutes: number) => `Volta em ${String(minutes)} min`,
     retry: "Tentar de novo",
@@ -40,6 +43,8 @@ export const widgetStrings = defineStrings({
     done: "Text inserted",
     notices: {
       copied: "Text copied: paste with Ctrl+V",
+      copiedWithoutCleanup: "Text copied without cleanup: paste with Ctrl+V",
+      endMissing: "The end of your speech was not recorded",
       passwordField: "Dictation is off in password fields",
       nothingHeard: "Nothing heard",
       insertedWithoutCleanup: "Inserted without cleanup",
@@ -53,6 +58,7 @@ export const widgetStrings = defineStrings({
       unavailable: "Transcription unavailable",
       textLost: "The text was not inserted or copied",
       microphone: "Microphone unavailable",
+      recordingFailed: "The recording failed",
     },
     backIn: (minutes) => `Back in ${String(minutes)} min`,
     retry: "Try again",

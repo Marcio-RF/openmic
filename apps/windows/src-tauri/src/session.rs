@@ -4,7 +4,7 @@
 //! out. An effect that takes long comes back later as another event. What the
 //! Widget shows is no effect: it follows from where the Ditado is, in `widget`.
 
-use std::{fmt, time::Duration};
+use std::{collections::VecDeque, fmt, time::Duration};
 
 use serde::{Deserialize, Serialize};
 
@@ -42,19 +42,26 @@ pub enum Effect {
     /// Where Windows lets the user allow the microphone.
     OpenMicrophoneSettings,
     /// Comes back as `on_recording_started` or `on_recording_failed`.
-    StartRecording(Id),
+    StartRecording {
+        id: Id,
+        /// The microphone may hear the sound of the start.
+        has_sound: bool,
+    },
     /// Looks for the field where the user is. Comes back as `on_origin`, always.
     FindOrigin {
         id: Id,
         window: Option<Window>,
     },
-    /// Comes back as `on_recorded` or `on_recording_failed`.
+    /// Comes back as `on_recorded` or `on_recording_lost`.
     StopRecording(Id),
     /// Nothing of it is kept.
     DiscardRecording(Id),
     TellCoreStarted(Id),
     /// Its text is no longer wanted.
     TellCoreCancelled(Id),
+    /// Looks once at the field in focus now, because nobody knows the one where
+    /// the Ditado started. Comes back as `on_password_check`, always.
+    CheckForPassword(Id),
     /// Comes back as `on_answer`, always.
     AskCore {
         id: Id,
@@ -115,7 +122,7 @@ pub enum Sound {
     rename_all_fields = "camelCase"
 )]
 pub enum WidgetState {
-    /// Nothing, for now.
+    /// Nothing is on the screen, because the user has no FAB.
     #[default]
     Idle,
     /// At rest, for the user to click.
@@ -125,7 +132,10 @@ pub enum WidgetState {
     Ending {
         seconds_left: u64,
     },
-    Processing,
+    Processing {
+        /// Whether the ✕ would do something. Too late, it is not there.
+        can_cancel: bool,
+    },
     /// The text is in the field.
     Done,
     Notice {
@@ -144,6 +154,10 @@ pub enum WidgetState {
 pub enum Notice {
     /// The text is in the clipboard, and not in a field.
     Copied,
+    /// The same, and the Limpeza failed.
+    CopiedWithoutCleanup,
+    /// The recording broke before the end, so the text is only of a part.
+    EndMissing,
     /// There is no Ditado in a password field.
     PasswordField,
     /// The recording was too short, or had no voice.
@@ -175,8 +189,11 @@ pub enum Problem {
     Unavailable,
     /// There was a text, but it is not in the field nor in the clipboard.
     TextLost,
-    /// It is the only one without an audio to try again.
+    /// It did not open, so there is no audio to try again.
     Microphone,
+    /// The microphone was fine, but the audio was not kept: the disk may be full.
+    /// There is nothing to try again.
+    RecordingFailed,
 }
 
 /// What the user said. Not even `Debug` shows it, so that no log has it.
@@ -254,6 +271,13 @@ pub enum Failure {
     InsertionDied,
 }
 
+impl Problem {
+    /// Whether the audio of the Ditado is kept while this is on the screen.
+    fn has_audio(self) -> bool {
+        !matches!(self, Self::Microphone | Self::RecordingFailed)
+    }
+}
+
 impl Failure {
     /// `limit_left` is the time until Groq takes requests again.
     fn problem(self, limit_left: Option<Duration>) -> Problem {
@@ -298,6 +322,10 @@ pub struct Session {
     text: Option<DictatedText>,
     /// What the user still has to know about that text.
     warning: Option<Notice>,
+    /// The notices that come after the one on the screen.
+    next_notices: VecDeque<Notice>,
+    /// The error that was on the screen when the current Ditado started.
+    over: Option<Problem>,
     /// The last speech that did not become a text, for the user to try again. It
     /// only goes away when a Ditado is concluded, or the user discards it.
     kept: Option<Kept>,
@@ -315,6 +343,11 @@ struct Speech {
     /// `None` until the end of the recording. It waits for `origin`, because the
     /// audio of a password field must not leave this PC.
     duration: Option<Duration>,
+    /// Whether the end is missing, because the recording broke.
+    is_cut: bool,
+    /// Without an origin, whether the field was looked at again before the audio
+    /// left this PC.
+    is_checked: bool,
 }
 
 struct Kept {
@@ -357,8 +390,14 @@ impl Session {
         matches!(self.phase, Phase::Recording { .. })
     }
 
-    /// Whether Esc and the ✕ would do something. If so, Esc is only for the
-    /// Ditado, and not for the app in focus.
+    /// Whether Esc is only for the Ditado, and not for the app in focus. It is so
+    /// for as long as the Widget shows a Ditado that is not over, even when it is
+    /// too late to cancel it.
+    pub fn takes_esc(&self) -> bool {
+        self.can_cancel() || matches!(self.phase, Phase::Pasting | Phase::Copying)
+    }
+
+    /// Whether Esc and the ✕ would do something.
     pub fn can_cancel(&self) -> bool {
         matches!(
             self.phase,
@@ -386,7 +425,9 @@ impl Session {
             } => WidgetState::Ending { seconds_left },
             Phase::Recording { .. } => WidgetState::Recording,
             Phase::Processing | Phase::Inserting | Phase::Pasting | Phase::Copying => {
-                WidgetState::Processing
+                WidgetState::Processing {
+                    can_cancel: self.can_cancel(),
+                }
             }
             Phase::Done => WidgetState::Done,
             Phase::Notice(notice) => WidgetState::Notice { notice },
@@ -420,6 +461,10 @@ impl Session {
         }
         self.id += 1;
         let id = self.id;
+        self.over = match self.phase {
+            Phase::Failed(problem) => Some(problem),
+            _ => None,
+        };
         self.phase = Phase::Recording { seconds_left: None };
         self.speech = Speech {
             audio: id,
@@ -427,9 +472,13 @@ impl Session {
             ..Speech::default()
         };
         self.warning = None;
+        self.next_notices.clear();
         // The recording does not wait, or the first word could be lost.
         vec![
-            Effect::StartRecording(id),
+            Effect::StartRecording {
+                id,
+                has_sound: !self.is_silent,
+            },
             Effect::FindOrigin { id, window },
         ]
     }
@@ -446,7 +495,9 @@ impl Session {
         self.id += 1;
         self.phase = Phase::Processing;
         self.speech = speech;
+        self.over = None;
         self.warning = None;
+        self.next_notices.clear();
         self.ask_core().into_iter().collect()
     }
 
@@ -458,6 +509,7 @@ impl Session {
         let settings = match problem {
             Problem::KeyRefused => Effect::OpenKeySettings,
             Problem::Microphone => Effect::OpenMicrophoneSettings,
+            Problem::RecordingFailed => return vec![],
             Problem::NoConnection
             | Problem::RateLimited { .. }
             | Problem::Unavailable
@@ -473,7 +525,7 @@ impl Session {
             return vec![];
         };
         self.phase = Phase::Idle;
-        if problem == Problem::Microphone {
+        if !problem.has_audio() {
             // The kept audio, if any, is of another error.
             return vec![];
         }
@@ -491,11 +543,15 @@ impl Session {
 
     /// Nothing, while it is not known whether the audio may leave this PC.
     fn ask_core(&self) -> Option<Effect> {
-        self.speech.origin.as_ref()?;
+        let origin = self.speech.origin.as_ref()?;
+        let duration = self.speech.duration?;
+        if origin.is_err() && !self.speech.is_checked {
+            return Some(Effect::CheckForPassword(self.id));
+        }
         Some(Effect::AskCore {
             id: self.id,
             audio: self.speech.audio,
-            duration: self.speech.duration?,
+            duration,
         })
     }
 
@@ -545,6 +601,20 @@ impl Session {
         if !self.can_cancel() {
             return vec![];
         }
+        let mut effects = self.drop_ditado();
+        let over = self.over.take();
+        if self.is_retry() || over.is_some_and(Problem::has_audio) {
+            // Only this Ditado is cancelled. The user sees that the audio of the
+            // other one is there.
+            effects.extend(self.show_kept());
+        } else if let Some(problem) = over {
+            self.phase = Phase::Failed(problem);
+        }
+        effects
+    }
+
+    /// Ends the current Ditado, which can still be cancelled, without its text.
+    fn drop_ditado(&mut self) -> Vec<Effect> {
         let id = self.id;
         self.text = None;
         let phase = std::mem::take(&mut self.phase);
@@ -559,10 +629,6 @@ impl Session {
         // Otherwise the core is done, and `on_pasting` stops the insertion.
         if phase == Phase::Processing {
             effects.push(Effect::TellCoreCancelled(id));
-        }
-        if self.is_retry() {
-            // Only the retry is cancelled. The user sees that the audio is there.
-            effects.extend(self.show_kept());
         }
         effects
     }
@@ -660,10 +726,48 @@ impl Session {
         }
     }
 
-    pub fn on_recording_failed(&mut self, id: Id) {
+    /// The microphone did not open.
+    pub fn on_recording_failed(&mut self, id: Id) -> Vec<Effect> {
         if let Phase::Recording { .. } | Phase::Processing = self.phase_of(id) {
             self.phase = Phase::Failed(Problem::Microphone);
         }
+        vec![]
+    }
+
+    /// The microphone opened, but there is no audio that can be used.
+    pub fn on_recording_lost(&mut self, id: Id) -> Vec<Effect> {
+        if self.phase_of(id) != Phase::Processing {
+            return vec![];
+        }
+        self.phase = Phase::Failed(Problem::RecordingFailed);
+        vec![Effect::TellCoreCancelled(id)]
+    }
+
+    /// The recording broke before its end. `on_recorded` comes next, with what
+    /// there is.
+    pub fn on_end_missing(&mut self, id: Id) {
+        if self.phase_of(id) == Phase::Processing {
+            self.speech.is_cut = true;
+        }
+    }
+
+    /// `is_password` is about the field in focus now. It is also `false` if
+    /// Windows still does not tell.
+    pub fn on_password_check(&mut self, id: Id, is_password: bool) -> Vec<Effect> {
+        if self.phase_of(id) != Phase::Processing {
+            return vec![];
+        }
+        if is_password {
+            return self.refuse_password();
+        }
+        self.speech.is_checked = true;
+        self.ask_core().into_iter().collect()
+    }
+
+    fn refuse_password(&mut self) -> Vec<Effect> {
+        let mut effects = self.drop_ditado();
+        effects.push(self.notify(Notice::PasswordField));
+        effects
     }
 
     pub fn on_origin(&mut self, id: Id, origin: Origin) -> Vec<Effect> {
@@ -671,9 +775,7 @@ impl Session {
             return vec![];
         };
         if origin == Err(Refusal::Password) {
-            let mut effects = self.on_cancel();
-            effects.push(self.notify(Notice::PasswordField));
-            return effects;
+            return self.refuse_password();
         }
         self.speech.origin = Some(origin);
         self.ask_core().into_iter().collect()
@@ -685,7 +787,12 @@ impl Session {
             Phase::Processing
                 if duration < SHORTEST_RECORDING || loudness_db < SILENCE_THRESHOLD_DB =>
             {
-                let mut effects = self.on_cancel();
+                let mut effects = self.drop_ditado();
+                if self.speech.is_cut {
+                    // Nobody knows what was said in the part that is missing.
+                    self.phase = Phase::Failed(Problem::RecordingFailed);
+                    return effects;
+                }
                 effects.push(Effect::ReportNothingHeard {
                     duration,
                     loudness_db,
@@ -712,6 +819,7 @@ impl Session {
                 if self.is_retry() {
                     self.kept = None;
                 }
+                self.next_notices.extend(self.end_missing());
                 vec![
                     Effect::DeleteAudio(self.speech.audio),
                     self.notify(Notice::NothingHeard),
@@ -765,12 +873,12 @@ impl Session {
         let text = self.text.take();
         if matches!(&end, Ok(outcome) if outcome.went_in()) {
             let mut effects = self.conclude();
-            effects.push(if let Some(warning) = self.warning.take() {
-                self.notify(warning)
-            } else {
+            self.next_notices.extend(self.end_missing());
+            self.next_notices.extend(self.warning.take());
+            effects.push(self.notify_next().unwrap_or_else(|| {
                 self.phase = Phase::Done;
                 Effect::KeepDone(id)
-            });
+            }));
             return effects;
         }
         self.phase = Phase::Copying;
@@ -787,10 +895,16 @@ impl Session {
             return self.keep(Problem::TextLost, None);
         }
         let mut effects = self.conclude();
-        effects.push(self.notify(Notice::Copied));
-        // The other one says that the text was inserted.
-        self.warning
-            .take_if(|warning| *warning != Notice::CleanupUnavailable);
+        // This warning says that the text was inserted, so the notice of the copy
+        // says the rest of it. The core does not give the other one again today.
+        let is_uncleaned = |warning: &mut Notice| *warning == Notice::InsertedWithoutCleanup;
+        let copied = match self.warning.take_if(is_uncleaned) {
+            Some(_) => Notice::CopiedWithoutCleanup,
+            None => Notice::Copied,
+        };
+        self.next_notices.extend(self.end_missing());
+        self.next_notices.extend(self.warning.take());
+        effects.push(self.notify(copied));
         effects
     }
 
@@ -800,14 +914,23 @@ impl Session {
         Effect::KeepNotice(self.id)
     }
 
+    /// Gives `None` if there is nothing else to tell.
+    fn notify_next(&mut self) -> Option<Effect> {
+        let next = self.next_notices.pop_front()?;
+        Some(self.notify(next))
+    }
+
+    /// What the user has to know about the text of a recording that broke.
+    fn end_missing(&self) -> Option<Notice> {
+        self.speech.is_cut.then_some(Notice::EndMissing)
+    }
+
     pub fn on_notice_seen(&mut self, id: Id) -> Vec<Effect> {
         let Phase::Notice(_) = self.phase_of(id) else {
             return vec![];
         };
         self.phase = Phase::Idle;
-        // The core does not give this one again today.
-        let next = self.warning.take().map(|warning| self.notify(warning));
-        next.into_iter().collect()
+        self.notify_next().into_iter().collect()
     }
 
     pub fn on_done_seen(&mut self, id: Id) -> Vec<Effect> {
@@ -877,7 +1000,10 @@ mod tests {
 
     fn started(id: Id) -> [Effect; 2] {
         [
-            Effect::StartRecording(id),
+            Effect::StartRecording {
+                id,
+                has_sound: true,
+            },
             Effect::FindOrigin { id, window: WINDOW },
         ]
     }
@@ -945,6 +1071,10 @@ mod tests {
         session.answer(1, text("Olá!"));
         session
     }
+
+    const PROCESSING: WidgetState = WidgetState::Processing { can_cancel: true };
+    /// The text is on its way to the field or to the clipboard.
+    const TOO_LATE: WidgetState = WidgetState::Processing { can_cancel: false };
 
     const STOP: [Effect; 2] = [
         Effect::StopRecording(1),
@@ -1038,12 +1168,12 @@ mod tests {
         assert_eq!(session.widget(), WidgetState::Recording);
 
         session.gesture(finished(FinishedBy::Tap));
-        assert_eq!(session.widget(), WidgetState::Processing);
+        assert_eq!(session.widget(), PROCESSING);
         session.on_recorded(1, DURATION, VOICE);
         session.answer(1, text("Olá!"));
-        assert_eq!(session.widget(), WidgetState::Processing);
+        assert_eq!(session.widget(), PROCESSING);
         session.on_pasting(1);
-        assert_eq!(session.widget(), WidgetState::Processing);
+        assert_eq!(session.widget(), TOO_LATE);
 
         session.on_inserted(1, Ok(Outcome::Inserted));
         assert_eq!(session.widget(), WidgetState::Done);
@@ -1056,14 +1186,8 @@ mod tests {
         for (outcome, expected) in [
             (Outcome::Inserted, WidgetState::Done),
             (Outcome::Unconfirmed(Doubt::Unreadable), WidgetState::Done),
-            (
-                Outcome::Unconfirmed(Doubt::NotSeen),
-                WidgetState::Processing,
-            ),
-            (
-                Outcome::Refused(Refusal::NotEditable),
-                WidgetState::Processing,
-            ),
+            (Outcome::Unconfirmed(Doubt::NotSeen), TOO_LATE),
+            (Outcome::Refused(Refusal::NotEditable), TOO_LATE),
         ] {
             let mut session = inserting();
             session.on_inserted(1, Ok(outcome));
@@ -1082,6 +1206,7 @@ mod tests {
             Outcome::Refused(Refusal::InputBlocked),
             Outcome::Refused(Refusal::NoShortcut),
             Outcome::Unconfirmed(Doubt::NotSeen),
+            Outcome::Unconfirmed(Doubt::NoLongerReadable),
             Outcome::Unconfirmed(Doubt::UnreadableTerminal),
         ] {
             let mut session = inserting();
@@ -1145,9 +1270,7 @@ mod tests {
             assert_eq!(session.on_recorded(1, DURATION, VOICE), []);
             session
         };
-        for origin in [origin(), Err(Refusal::NotResponding)] {
-            assert_eq!(stopped().on_origin(1, origin), [ask(1, 1, DURATION)]);
-        }
+        assert_eq!(stopped().on_origin(1, origin()), [ask(1, 1, DURATION)]);
         assert_eq!(
             stopped().on_origin(1, Err(Refusal::Password)),
             [
@@ -1156,6 +1279,79 @@ mod tests {
                 Effect::KeepNotice(1)
             ]
         );
+    }
+
+    /// Its first recording is over, and nobody knows the field of origin.
+    fn without_origin() -> Session {
+        let mut session = Session::default();
+        session.gesture(STARTED);
+        session.on_recording_started(1, OPENED);
+        assert_eq!(session.on_origin(1, Err(Refusal::NotResponding)), []);
+        session.gesture(finished(FinishedBy::Hold));
+        assert_eq!(
+            session.on_recorded(1, DURATION, VOICE),
+            [Effect::CheckForPassword(1)]
+        );
+        session
+    }
+
+    #[test]
+    fn without_an_origin_the_field_is_looked_at_again_before_the_core_is_asked() {
+        let mut session = without_origin();
+        assert_eq!(session.widget(), PROCESSING);
+        assert_eq!(session.on_password_check(1, false), [ask(1, 1, DURATION)]);
+        // The text is still not for the field in focus now.
+        let effects = session.answer(1, text("Olá!"));
+        let [Effect::Insert { origin, .. }] = &effects[..] else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(*origin, Err(Refusal::NotResponding));
+
+        // The answer about the origin may also come after the recording.
+        let mut session = Session::default();
+        session.gesture(STARTED);
+        session.gesture(finished(FinishedBy::Hold));
+        assert_eq!(session.on_recorded(1, DURATION, VOICE), []);
+        assert_eq!(
+            session.on_origin(1, Err(Refusal::NotResponding)),
+            [Effect::CheckForPassword(1)]
+        );
+    }
+
+    #[test]
+    fn a_password_field_that_is_only_known_at_the_end_refuses_the_ditado() {
+        let mut session = without_origin();
+        assert_eq!(
+            session.on_password_check(1, true),
+            [
+                Effect::DeleteAudio(1),
+                Effect::TellCoreCancelled(1),
+                Effect::KeepNotice(1)
+            ]
+        );
+        assert_eq!(session.widget(), notice(Notice::PasswordField));
+        assert!(!session.has_kept_audio());
+    }
+
+    #[test]
+    fn the_last_look_at_the_field_does_not_reach_a_ditado_that_is_over() {
+        for is_password in [false, true] {
+            let mut session = without_origin();
+            session.on_cancel();
+            assert_eq!(session.on_password_check(1, is_password), []);
+            assert_eq!(session.widget(), WidgetState::Idle);
+            session.gesture(STARTED);
+            assert_eq!(session.on_password_check(1, is_password), []);
+            assert_eq!(session.widget(), WidgetState::Recording);
+        }
+    }
+
+    #[test]
+    fn a_retry_does_not_look_at_the_field_that_is_in_focus_by_then() {
+        let mut session = without_origin();
+        session.on_password_check(1, false);
+        session.answer(1, Failure::NoConnection.into());
+        assert_eq!(session.on_retry(), [ask(2, 1, DURATION)]);
     }
 
     #[test]
@@ -1179,6 +1375,7 @@ mod tests {
         assert!(session.is_recording());
         session.gesture(finished(FinishedBy::Hold));
         session.on_recorded(1, DURATION, VOICE);
+        session.on_password_check(1, false);
         let effects = session.answer(1, text("Olá!"));
         let Some(Effect::Insert { origin, .. }) = effects.last() else {
             panic!("{effects:?}");
@@ -1221,7 +1418,7 @@ mod tests {
         assert_eq!(session.on_finish(), STOP);
         assert_eq!(session.on_finish(), []);
         assert_eq!(session.gesture(finished(FinishedBy::Tap)), []);
-        assert_eq!(session.widget(), WidgetState::Processing);
+        assert_eq!(session.widget(), PROCESSING);
     }
 
     type Cancel = fn(&mut Session) -> Vec<Effect>;
@@ -1291,17 +1488,34 @@ mod tests {
     }
 
     #[test]
-    fn once_the_text_goes_to_the_field_esc_is_for_the_app_again() {
-        let mut session = inserting();
-        assert!(session.on_pasting(1));
+    fn once_the_text_goes_to_the_field_nothing_cancels_it_and_esc_does_not_reach_the_app() {
+        for cancel in CANCELS {
+            let mut session = inserting();
+            assert!(session.takes_esc());
+            assert!(session.on_pasting(1));
+            assert_eq!(session.widget(), TOO_LATE);
+            assert!(session.takes_esc());
+            assert!(!session.can_cancel());
+            assert_eq!(cancel(&mut session), []);
 
-        assert!(!session.can_cancel());
-        assert_eq!(session.on_cancel(), []);
-        assert_eq!(
-            session.on_inserted(1, Ok(Outcome::Inserted)),
-            [Effect::DeleteAudio(1), Effect::KeepDone(1)]
-        );
-        assert!(!session.can_cancel());
+            let refused = Outcome::Refused(Refusal::InputBlocked);
+            session.on_inserted(1, Ok(refused));
+            assert_eq!(session.widget(), TOO_LATE);
+            assert!(session.takes_esc());
+            assert_eq!(cancel(&mut session), []);
+
+            session.on_copied(1, true);
+            assert!(!session.takes_esc());
+        }
+    }
+
+    #[test]
+    fn esc_is_for_the_app_when_the_widget_only_tells_how_the_ditado_ended() {
+        let mut done = inserting();
+        done.on_inserted(1, Ok(Outcome::Inserted));
+        for session in [Session::default(), done, failed()] {
+            assert!(!session.takes_esc());
+        }
     }
 
     #[test]
@@ -1360,14 +1574,14 @@ mod tests {
 
         assert_eq!(session.gesture(STARTED), STOP);
         assert_eq!(session.gesture(HANDS_FREE), []);
-        assert_eq!(session.widget(), WidgetState::Processing);
+        assert_eq!(session.widget(), PROCESSING);
     }
 
     #[test]
     fn a_fab_that_is_switched_off_during_a_ditado_is_not_there_after_it() {
         let mut session = processing();
         session.on_settings(true, true);
-        assert_eq!(session.widget(), WidgetState::Processing);
+        assert_eq!(session.widget(), PROCESSING);
         session.on_settings(false, true);
         session.on_cancel();
         assert_eq!(session.widget(), WidgetState::Idle);
@@ -1377,7 +1591,13 @@ mod tests {
     fn without_the_sounds_a_ditado_begins_and_ends_in_silence() {
         let mut session = Session::default();
         session.on_settings(false, false);
-        session.gesture(STARTED);
+        assert_eq!(
+            session.gesture(STARTED)[0],
+            Effect::StartRecording {
+                id: 1,
+                has_sound: false
+            }
+        );
         assert_eq!(
             session.on_recording_started(1, OPENED),
             [Effect::TellCoreStarted(1), wake(after(270_000))]
@@ -1406,7 +1626,7 @@ mod tests {
             WidgetState::Fab => "fab": WidgetState::Fab,
             WidgetState::Recording => "recording": WidgetState::Recording,
             WidgetState::Ending { .. } => "ending": WidgetState::Ending { seconds_left: 30 },
-            WidgetState::Processing => "processing": WidgetState::Processing,
+            WidgetState::Processing { .. } => "processing": PROCESSING,
             WidgetState::Done => "done": WidgetState::Done,
             WidgetState::Notice { .. } => "notice": notice(Notice::Copied),
             WidgetState::Error { .. } => "error": error(Problem::NoConnection),
@@ -1418,9 +1638,12 @@ mod tests {
             Problem::Unavailable => "unavailable": Problem::Unavailable,
             Problem::TextLost => "textLost": Problem::TextLost,
             Problem::Microphone => "microphone": Problem::Microphone,
+            Problem::RecordingFailed => "recordingFailed": Problem::RecordingFailed,
         });
         assert_variants!(include_str!("../../wire/notice.json"), Notice, {
             Notice::Copied => "copied": Notice::Copied,
+            Notice::CopiedWithoutCleanup => "copiedWithoutCleanup": Notice::CopiedWithoutCleanup,
+            Notice::EndMissing => "endMissing": Notice::EndMissing,
             Notice::InsertedWithoutCleanup => "insertedWithoutCleanup": Notice::InsertedWithoutCleanup,
             Notice::CleanupUnavailable => "cleanupUnavailable": Notice::CleanupUnavailable,
             Notice::PasswordField => "passwordField": Notice::PasswordField,
@@ -1512,7 +1735,7 @@ mod tests {
             assert_eq!(activate(&mut session), []);
             assert!(session.on_pasting(1));
             assert_eq!(activate(&mut session), []);
-            assert_eq!(session.widget(), WidgetState::Processing);
+            assert_eq!(session.widget(), TOO_LATE);
             assert_eq!(
                 session.on_inserted(1, Ok(Outcome::Inserted)),
                 [Effect::DeleteAudio(1), Effect::KeepDone(1)]
@@ -1556,7 +1779,7 @@ mod tests {
         let mut session = recording();
         session.on_time(1, after(299_000));
         assert_eq!(session.on_time(1, after(300_000)), STOP);
-        assert_eq!(session.widget(), WidgetState::Processing);
+        assert_eq!(session.widget(), PROCESSING);
         let duration = Duration::from_secs(300);
         assert_eq!(
             session.on_recorded(1, duration, VOICE),
@@ -1580,7 +1803,7 @@ mod tests {
             for late in ENDS {
                 assert_eq!(late(&mut session), []);
             }
-            assert_eq!(session.widget(), WidgetState::Processing);
+            assert_eq!(session.widget(), PROCESSING);
         }
     }
 
@@ -1709,6 +1932,96 @@ mod tests {
         assert_eq!(session.gesture(STARTED), started(3));
     }
 
+    #[test]
+    fn a_recording_that_was_not_kept_is_not_blamed_on_the_microphone() {
+        let mut session = failed();
+        session.gesture(STARTED);
+        session.on_recording_started(2, OPENED);
+        session.gesture(finished(FinishedBy::Hold));
+        assert_eq!(session.on_recording_lost(2), [Effect::TellCoreCancelled(2)]);
+        assert_eq!(session.widget(), error(Problem::RecordingFailed));
+        assert_eq!(session.on_origin(2, Err(Refusal::Password)), []);
+        // There is no button for it.
+        assert_eq!(session.on_error_action(), []);
+        assert_eq!(session.widget(), error(Problem::RecordingFailed));
+        // The audio of the older failure is still there.
+        assert_eq!(session.on_discard(), []);
+        assert_eq!(session.widget(), WidgetState::Fab);
+        assert_eq!(session.on_retry(), [ask(3, 1, DURATION)]);
+    }
+
+    /// The disk was full before the end of its first recording.
+    fn cut() -> Session {
+        let mut session = recording();
+        session.on_finish();
+        session.on_end_missing(1);
+        assert_eq!(
+            session.on_recorded(1, DURATION, VOICE),
+            [ask(1, 1, DURATION)]
+        );
+        session
+    }
+
+    #[test]
+    fn the_user_knows_when_the_end_of_the_speech_is_missing() {
+        let (inserted, copied) = (Outcome::Inserted, Outcome::Refused(Refusal::NotEditable));
+        let unavailable = Notice::CleanupUnavailable;
+        for (outcome, warnings, expected) in [
+            (&inserted, vec![], vec![Notice::EndMissing]),
+            (
+                &inserted,
+                vec![Warning::CleanupUnavailable],
+                vec![Notice::EndMissing, unavailable],
+            ),
+            (&copied, vec![], vec![Notice::Copied, Notice::EndMissing]),
+            (
+                &copied,
+                vec![Warning::CleanupUnavailable],
+                vec![Notice::Copied, Notice::EndMissing, unavailable],
+            ),
+        ] {
+            let mut session = cut();
+            // It is not forgotten in a retry.
+            session.answer(1, Failure::NoConnection.into());
+            session.on_retry();
+            let text = DictatedText("Olá!".into());
+            session.answer(2, Answer::Text { text, warnings });
+            session.on_inserted(2, Ok(outcome.clone()));
+            session.on_copied(2, true);
+            for expected in expected {
+                assert_eq!(session.widget(), notice(expected));
+                session.on_notice_seen(2);
+            }
+            assert_eq!(session.widget(), WidgetState::Idle);
+        }
+
+        let mut session = cut();
+        session.answer(1, text(""));
+        assert_eq!(session.widget(), notice(Notice::NothingHeard));
+        session.on_notice_seen(1);
+        assert_eq!(session.widget(), notice(Notice::EndMissing));
+
+        // Nor is it said of the next one.
+        record_another(&mut session);
+        session.answer(2, text("Olá!"));
+        session.on_inserted(2, Ok(Outcome::Inserted));
+        assert_eq!(session.widget(), WidgetState::Done);
+    }
+
+    #[test]
+    fn a_recording_that_broke_with_no_speech_in_it_failed_and_was_not_silent() {
+        for (ms, loudness_db) in [(100, VOICE), (4_200, -100)] {
+            let mut session = recording();
+            session.on_finish();
+            session.on_end_missing(1);
+            assert_eq!(
+                session.on_recorded(1, Duration::from_millis(ms), loudness_db),
+                [Effect::DeleteAudio(1), Effect::TellCoreCancelled(1)]
+            );
+            assert_eq!(session.widget(), error(Problem::RecordingFailed));
+        }
+    }
+
     /// The audio of its first Ditado is kept, and the error is on the screen.
     fn failed() -> Session {
         let mut session = processing();
@@ -1721,7 +2034,7 @@ mod tests {
     fn record_another(session: &mut Session) {
         assert_eq!(session.gesture(STARTED), started(2));
         session.on_recording_started(2, OPENED);
-        session.on_origin(2, Err(Refusal::NoWindow));
+        session.on_origin(2, origin());
         session.gesture(finished(FinishedBy::Hold));
         assert_eq!(
             session.on_recorded(2, DURATION, VOICE),
@@ -1733,7 +2046,7 @@ mod tests {
     fn a_retry_sends_the_same_audio_and_inserts_into_the_field_of_origin() {
         let mut session = failed();
         assert_eq!(session.on_error_action(), [ask(2, 1, DURATION)]);
-        assert_eq!(session.widget(), WidgetState::Processing);
+        assert_eq!(session.widget(), PROCESSING);
         assert!(session.can_cancel());
         assert!(session.has_kept_audio());
         assert_eq!(
@@ -1832,7 +2145,7 @@ mod tests {
         session.on_retry();
         assert_eq!(session.answer(1, text("Tarde.")), []);
         assert_eq!(session.answer(1, Failure::Silence.into()), []);
-        assert_eq!(session.widget(), WidgetState::Processing);
+        assert_eq!(session.widget(), PROCESSING);
         assert_eq!(session.answer(2, text("Olá!")).len(), 1);
     }
 
@@ -1845,7 +2158,7 @@ mod tests {
         assert_eq!(session.on_discard(), []);
         assert_eq!(session.gesture(STARTED), []);
         assert_eq!(session.on_fab_click(WINDOW, || true), []);
-        assert_eq!(session.widget(), WidgetState::Processing);
+        assert_eq!(session.widget(), PROCESSING);
 
         let mut session = failed();
         session.gesture(STARTED);
@@ -1855,15 +2168,70 @@ mod tests {
     }
 
     #[test]
+    fn a_ditado_that_is_cancelled_over_an_error_goes_back_to_it() {
+        for cancel in [
+            // As Ctrl+Win with an arrow, which is a shortcut of Windows.
+            |session: &mut Session| session.gesture(cancelled(CancelledBy::OtherKey)),
+            CANCELS[0],
+            CANCELS[1],
+        ] {
+            let mut session = failed();
+            // As many times as the user does it.
+            for id in [2, 3] {
+                session.gesture(STARTED);
+                assert_eq!(session.widget(), WidgetState::Recording);
+                assert_eq!(
+                    cancel(&mut session),
+                    [Effect::DiscardRecording(id), Effect::TellCoreCancelled(id)]
+                );
+                assert_eq!(session.widget(), error(Problem::NoConnection));
+            }
+            assert_eq!(session.on_error_action(), [ask(4, 1, DURATION)]);
+        }
+
+        // Also one without an audio.
+        let mut session = Session::default();
+        session.gesture(STARTED);
+        session.on_recording_failed(1);
+        session.gesture(STARTED);
+        session.on_cancel();
+        assert_eq!(session.widget(), error(Problem::Microphone));
+        assert_eq!(session.on_error_action(), [Effect::OpenMicrophoneSettings]);
+        // It is no longer over an error.
+        session.gesture(STARTED);
+        session.on_cancel();
+        assert_eq!(session.widget(), WidgetState::Idle);
+    }
+
+    #[test]
+    fn the_time_in_an_error_goes_on_after_a_ditado_that_was_cancelled_over_it() {
+        let failure = Failure::RateLimited {
+            retry_after_seconds: Some(121),
+        };
+        let mut session = processing();
+        session.answer(1, failure.into());
+        session.gesture(STARTED);
+        let at = ANSWERED + Duration::from_secs(1);
+        assert_eq!(
+            session.on_cancel(),
+            [
+                Effect::DiscardRecording(2),
+                Effect::TellCoreCancelled(2),
+                Effect::WakeAt { id: 2, at }
+            ]
+        );
+        session.on_time(2, ANSWERED + Duration::from_secs(70));
+        let minutes = Some(1);
+        assert_eq!(session.widget(), error(Problem::RateLimited { minutes }));
+    }
+
+    #[test]
     fn a_new_ditado_that_is_not_concluded_leaves_the_kept_audio_for_a_retry() {
         type End = fn(&mut Session) -> Vec<Effect>;
         const ENDS: [End; 8] = [
             Session::on_cancel,
             |session| session.on_origin(2, Err(Refusal::Password)),
-            |session| {
-                session.on_recording_failed(2);
-                vec![]
-            },
+            |session| session.on_recording_failed(2),
             |session| {
                 session.on_finish();
                 session.on_cancel()
@@ -1895,7 +2263,6 @@ mod tests {
             session.gesture(STARTED);
             let effects = end(&mut session);
             assert!(!effects.contains(&Effect::DeleteAudio(1)), "{effects:?}");
-            assert_ne!(session.widget(), error(Problem::NoConnection));
             assert!(session.has_kept_audio());
             let retry = session.on_retry();
             assert_eq!(retry, [ask(3, 1, DURATION)]);
@@ -2070,7 +2437,7 @@ mod tests {
             (vec![inserted, unavailable], Notice::CleanupUnavailable),
         ] {
             let mut session = without_cleanup(&warnings);
-            assert_eq!(session.widget(), WidgetState::Processing);
+            assert_eq!(session.widget(), PROCESSING);
             assert_eq!(
                 session.on_inserted(1, Ok(Outcome::Inserted)),
                 [Effect::DeleteAudio(1), Effect::KeepNotice(1)]
@@ -2090,7 +2457,7 @@ mod tests {
         let mut session = without_cleanup(&[inserted]);
         session.on_inserted(1, Ok(refused.clone()));
         session.on_copied(1, true);
-        assert_eq!(session.widget(), notice(Notice::Copied));
+        assert_eq!(session.widget(), notice(Notice::CopiedWithoutCleanup));
         assert_eq!(session.on_notice_seen(1), []);
         assert_eq!(session.widget(), WidgetState::Idle);
 
