@@ -62,7 +62,9 @@ fn hidden<'a>(app: &'a App, label: &str, title: &str) -> WebviewWindowBuilder<'a
         .visible(false)
 }
 
+#[expect(clippy::disallowed_methods, reason = "these windows take the focus")]
 pub fn show(app: &AppHandle, label: &str) {
+    debug_assert_ne!(label, WIDGET, "it would take the focus");
     let Some(window) = app.get_webview_window(label) else {
         return;
     };

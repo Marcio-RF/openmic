@@ -1,0 +1,9 @@
+# They give the focus to the window. The Widget must never have it: the text goes
+# to the field in focus.
+disallowed-methods = [
+  { path = "tauri::webview::WebviewWindow::show", reason = "use `screens::show`, or `widget.rs` for the Widget" },
+  { path = "tauri::webview::WebviewWindow::set_focus", reason = "use `screens::show`" },
+  { path = "tauri::window::Window::show", reason = "use `screens::show`, or `widget.rs` for the Widget" },
+  { path = "tauri::window::Window::set_focus", reason = "use `screens::show`" },
+  { path = "tauri::webview::Webview::set_focus", reason = "use `screens::show`" },
+]

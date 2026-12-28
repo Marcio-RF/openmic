@@ -159,6 +159,10 @@ fn on_recorder(app: &AppHandle, event: recorder::Event) {
             if let Some(cause) = cut_by.clone() {
                 log_file::log(&Line::RecordingCut(cause));
             }
+            log_file::log(&Line::Recorded {
+                duration,
+                loudness_db,
+            });
             app.state::<Arc<Audios>>().keep(id, audio);
             advance(app, |session| {
                 if is_cut {
@@ -357,13 +361,7 @@ fn carry_out(app: &AppHandle, dictation: &State<'_, Dictation>, effect: Effect) 
         Effect::KeepNotice(id) => {
             advance_later(app, NOTICE_TIME, move |session| session.on_notice_seen(id));
         }
-        Effect::ReportNothingHeard {
-            duration,
-            loudness_db,
-        } => log_file::log(&Line::NothingHeard {
-            duration,
-            loudness_db,
-        }),
+        Effect::ReportNothingHeard => log_file::log(&Line::NothingHeard),
         Effect::PlaySound(sound) => sounds::play(sound),
         Effect::Warn(warning) => log_file::log(&Line::Warned(warning)),
         Effect::Report(failure) => log_file::log(&Line::DitadoFailed(failure)),

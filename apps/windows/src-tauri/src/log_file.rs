@@ -1,5 +1,5 @@
-//! The log: what goes wrong, in the terminal and in a file, because the
-//! released app has no terminal.
+//! The log: what goes wrong, and how loud each recording was. It is in the
+//! terminal and in a file, because the released app has no terminal.
 //!
 //! A `Line` is all that it takes. No variant has a `String`, so that it cannot
 //! have what the user said, the text of a field or the Groq key.
@@ -44,11 +44,13 @@ pub enum Line<'a> {
     MicrophoneFailed(Cause),
     AudioNotRead(Cause),
     AudioLeftBehind(Cause),
-    NothingHeard {
+    /// Each finished recording, to adjust `SILENCE_THRESHOLD_DB`.
+    Recorded {
         duration: Duration,
         /// In dBFS.
         loudness_db: i16,
     },
+    NothingHeard,
     Warned(Warning),
     DitadoFailed(Failure),
     InsertionPanicked(&'a Location<'a>),
@@ -93,14 +95,17 @@ impl fmt::Display for Line<'_> {
             Self::AudioLeftBehind(cause) => {
                 write!(f, "Could not delete an old recording: {cause}")
             }
-            Self::NothingHeard {
+            Self::Recorded {
                 duration,
                 loudness_db,
             } => write!(
                 f,
-                "Heard nothing in a recording of {} ms, at {loudness_db} dBFS",
+                "Recorded {} ms, at {loudness_db} dBFS",
                 duration.as_millis()
             ),
+            Self::NothingHeard => {
+                f.write_str("Discarded that recording, as too short or too quiet")
+            }
             Self::Warned(warning) => write!(f, "About the text of the Ditado: {warning:?}"),
             Self::DitadoFailed(failure) => write!(f, "The Ditado failed: {failure:?}"),
             Self::InsertionPanicked(place) => write!(f, "The insertion panicked at {place}"),
@@ -312,6 +317,11 @@ mod tests {
         fixture.log().write(&Line::AlreadyOpen).unwrap();
         let failure = Failure::Unavailable { status: 503 };
         fixture.log().write(&Line::DitadoFailed(failure)).unwrap();
+        let recorded = Line::Recorded {
+            duration: Duration::from_millis(4_200),
+            loudness_db: -51,
+        };
+        fixture.log().write(&recorded).unwrap();
 
         let written = fixture.read("openmic.log");
         let lines: Vec<_> = written
@@ -324,6 +334,7 @@ mod tests {
             [
                 "OpenMic is already open: showing its settings instead.",
                 "The Ditado failed: Unavailable { status: 503 }",
+                "Recorded 4200 ms, at -51 dBFS",
             ]
         );
         for (time, _) in lines {
@@ -442,6 +453,15 @@ mod tests {
         );
     }
 
+    /// The name of a line, and all the names. It does not compile while a variant
+    /// is not here. The test below then asks for a sample of it.
+    macro_rules! variants {
+        ($($name:ident)+) => {(
+            |line: &Line| match line { $(Line::$name { .. } => stringify!($name),)+ },
+            [$(stringify!($name)),+],
+        )};
+    }
+
     /// Everything that comes from outside has the three of them in its message.
     #[test]
     fn no_line_has_the_dictated_text_the_text_of_the_field_or_the_groq_key() {
@@ -476,6 +496,8 @@ mod tests {
             Line::KeyboardFailed(of_windows().into()),
             Line::RecordingFailed(io::Error::other(secret).into()),
             Line::RecordingFailed(hound::Error::IoError(io::Error::other(secret)).into()),
+            Line::RecordingCut(io::Error::other(secret).into()),
+            Line::RecordingLost(io::Error::other(secret).into()),
             Line::MicrophoneFailed(
                 cpal::Error::with_message(cpal::ErrorKind::DeviceBusy, secret.to_owned()).into(),
             ),
@@ -484,6 +506,11 @@ mod tests {
             Line::WindowsSettingsNotOpened(
                 tauri_plugin_opener::Error::UnknownProgramName(secret.into()).into(),
             ),
+            Line::Recorded {
+                duration: Duration::from_millis(4_200),
+                loudness_db: -51,
+            },
+            Line::NothingHeard,
             Line::Warned(Warning::CleanupUnavailable),
             Line::DitadoFailed(Failure::InsertionDied),
             Line::InsertionPanicked(place),
@@ -493,6 +520,8 @@ mod tests {
             Line::VaultFailed(Some(Cause::of_credential_manager(of_vault.as_ref()))),
             Line::VaultFailed(None),
             Line::SoundNotPlayed,
+            Line::WidgetNotMoved(of_windows().into()),
+            Line::AutostartNotChanged(of_windows().into()),
             Line::WindowNotShown(Label::of(secret), of_windows().into()),
         ];
         lines.extend(outcomes.iter().map(Line::MaybeNotInserted));
@@ -500,10 +529,24 @@ mod tests {
             of_tauri().map(|error| Line::MainWebviewNotReached(error.into())),
             of_tauri().map(|error| Line::DiagnosticsNotUpdated(error.into())),
             of_tauri().map(|error| Line::WidgetNotUpdated(error.into())),
+            of_tauri().map(|error| Line::TrayNotUpdated(error.into())),
             of_tauri().map(|error| Line::WindowNotShown(Label::of("settings"), error.into())),
             of_tauri().map(|error| Line::WindowNotHidden(Label::of("diagnostics"), error.into())),
         ] {
             lines.extend(of_tauri);
+        }
+        let (name_of, names) = variants!(
+            AlreadyOpen OpenCheckFailed KeyboardFailed RecordingFailed RecordingCut
+            RecordingLost MicrophoneFailed AudioNotRead AudioLeftBehind Recorded
+            NothingHeard Warned DitadoFailed InsertionPanicked MaybeNotInserted
+            TextNotCopied ClipboardNotGivenBack MainWebviewNotReached
+            DiagnosticsNotUpdated KeyNotKept VaultFailed WindowsSettingsNotOpened
+            WindowNotShown WindowNotHidden WidgetNotUpdated WidgetNotMoved
+            SoundNotPlayed TrayNotUpdated AutostartNotChanged
+        );
+        for name in names {
+            let has_sample = lines.iter().any(|line| name_of(line) == name);
+            assert!(has_sample, "{name} has no sample in `lines`");
         }
         let fixture = Fixture::new("secrets");
         for line in &lines {

@@ -71,11 +71,12 @@ Windows, and the sounds.
 
 The log file tells, with the date and time, when a dictation fails, when its
 text could not be cleaned or may not be in the field, and when the microphone,
-the keyboard hook, Credential Manager or a window has a problem. It does not
-have every error: a crash of the app outside the insertion does not go there,
-nor does most of what can stop the app from starting. Both the released app and
-the dev variant write it, and the dev variant also prints it in the terminal of
-`pnpm dev`. The file is `%LOCALAPPDATA%\<identifier of the app>\logs\openmic.log`:
+the keyboard hook, Credential Manager or a window has a problem. It also has the
+duration and the loudness of each finished recording, only as numbers, to adjust
+what counts as silent. It does not have every error: a crash of the app outside
+the insertion does not go there, nor does most of what can stop the app from
+starting. Both the released app and the dev variant write it, and the dev variant
+also prints it in the terminal of `pnpm dev`. The file is `%LOCALAPPDATA%\<identifier of the app>\logs\openmic.log`:
 `io.github.marciorf.openmic` is the identifier of the released app, and the dev
 variant adds `.dev` to it. When it reaches 1 MB it becomes `openmic.log.1`, in
 place of the previous one, and a new file starts. The log never has dictated
@@ -86,11 +87,13 @@ text, the text of a field or the Groq key: it only takes a `Line`
 prints the text of each window, checks that each one can call only its own
 commands, with calls that change nothing, and stops the app. It also shows each
 state of the Widget in its page, with the window hidden, and checks that the text
-fits, that the circle stays in place and that each button can be pressed. With a
-folder, it saves there the text and a screenshot of each window and of each state
-of the Widget: compare two runs with
+fits, that the circle stays in place, that each button can be pressed and that
+the window refuses the focus. With a folder, it saves there the text and a
+screenshot of each window and of each state of the Widget: compare two runs with
 `git diff --no-index`. A new command that changes nothing can join `CALLS` in
-`apps/windows/scripts/dev-check.ts`.
+`apps/windows/scripts/dev-check.ts`. With `--starts <n>` in place of the folder,
+it only opens and stops the app that many times, to find a crash that does not
+come every time.
 
 The Groq key goes to Windows Credential Manager. The dev variant has its own
 entry there, `groq-api-key.io.github.marciorf.openmic.dev`.

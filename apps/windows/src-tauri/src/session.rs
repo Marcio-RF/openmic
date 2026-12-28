@@ -27,9 +27,9 @@ const SHORTEST_RECORDING: Duration = Duration::from_millis(500);
 /// at -51 if only one of the two channels of the microphone works.
 ///
 /// Lower it if a Ditado of someone who speaks low ends in "nothing heard": the
-/// log has how loud each discarded recording was. Raise it only if silence gets
-/// to Groq, and never up to the low voices: a lost Ditado is worse than a
-/// request in vain.
+/// log has how loud each finished recording was, and which ones were discarded.
+/// Raise it only if silence gets to Groq, and never up to the low voices: a lost
+/// Ditado is worse than a request in vain.
 const SILENCE_THRESHOLD_DB: i16 = -55;
 
 /// Tells one Ditado from another, so that nothing late reaches the next one.
@@ -70,12 +70,8 @@ pub enum Effect {
         duration: Duration,
     },
     DeleteAudio(Id),
-    /// The recording was not worth asking the core. It goes to the log, to
-    /// adjust `SILENCE_THRESHOLD_DB`.
-    ReportNothingHeard {
-        duration: Duration,
-        loudness_db: i16,
-    },
+    /// The recording was not worth asking the core. It goes to the log.
+    ReportNothingHeard,
     /// Asks `on_pasting` before it changes anything, and comes back as
     /// `on_inserted`.
     Insert {
@@ -793,10 +789,7 @@ impl Session {
                     self.phase = Phase::Failed(Problem::RecordingFailed);
                     return effects;
                 }
-                effects.push(Effect::ReportNothingHeard {
-                    duration,
-                    loudness_db,
-                });
+                effects.push(Effect::ReportNothingHeard);
                 effects.push(self.notify(Notice::NothingHeard));
                 effects
             }
@@ -1693,10 +1686,7 @@ mod tests {
                 [
                     Effect::DeleteAudio(1),
                     Effect::TellCoreCancelled(1),
-                    Effect::ReportNothingHeard {
-                        duration,
-                        loudness_db
-                    },
+                    Effect::ReportNothingHeard,
                     Effect::KeepNotice(1)
                 ]
             );
