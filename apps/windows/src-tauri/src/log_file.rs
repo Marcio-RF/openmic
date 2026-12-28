@@ -28,7 +28,7 @@ use windows::{
 
 use crate::{
     cause::Cause,
-    insertion::Outcome,
+    insertion::{CopyError, Outcome},
     screens,
     session::{Failure, Warning},
 };
@@ -44,6 +44,8 @@ pub enum Line<'a> {
     DitadoFailed(Failure),
     InsertionPanicked(&'a Location<'a>),
     MaybeNotInserted(&'a Outcome),
+    TextNotCopied(&'a CopyError),
+    ClipboardNotGivenBack(&'a CopyError),
     MainWebviewNotReached(Cause),
     DiagnosticsNotUpdated(Cause),
     KeyNotKept,
@@ -76,6 +78,12 @@ impl fmt::Display for Line<'_> {
             Self::InsertionPanicked(place) => write!(f, "The insertion panicked at {place}"),
             Self::MaybeNotInserted(outcome) => {
                 write!(f, "The text may not be in the field: {outcome:?}")
+            }
+            Self::TextNotCopied(error) => {
+                write!(f, "Could not leave the text in the clipboard: {error:?}")
+            }
+            Self::ClipboardNotGivenBack(error) => {
+                write!(f, "Could not put back what was in the clipboard: {error:?}")
             }
             Self::MainWebviewNotReached(cause) => {
                 write!(f, "Could not reach the main webview: {cause}")
@@ -424,6 +432,7 @@ mod tests {
             Refusal::ClipboardFailed(of_windows().into()),
         ]
         .map(Outcome::Refused);
+        let copy_error = CopyError::Failed(of_windows().into());
 
         let mut lines = vec![
             Line::AlreadyOpen,
@@ -438,6 +447,8 @@ mod tests {
             Line::Warned(Warning::CleanupUnavailable),
             Line::DitadoFailed(Failure::InsertionDied),
             Line::InsertionPanicked(place),
+            Line::TextNotCopied(&copy_error),
+            Line::ClipboardNotGivenBack(&copy_error),
             Line::KeyNotKept,
             Line::VaultFailed(Some(Cause::of_credential_manager(of_vault.as_ref()))),
             Line::VaultFailed(None),

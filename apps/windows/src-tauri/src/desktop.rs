@@ -36,10 +36,13 @@ use crate::{
     clipboard, focused_field,
     insertion::{CopyError, Desktop, Field, FieldError, Key, Stroke, Target, Window},
     keyboard_hook::SYNTHESIZED,
+    log_file::{self, Line},
 };
 
 const FIELD_READ_LIMIT: Duration = Duration::from_millis(1500);
 const CLIPBOARD_LIMIT: Duration = Duration::from_millis(500);
+/// Longer, because the text has nowhere else to go.
+const COPY_LIMIT: Duration = Duration::from_secs(3);
 
 /// The integrity level of a program that runs as administrator.
 const HIGH_INTEGRITY: u32 = 0x3000;
@@ -68,6 +71,11 @@ pub fn foreground() -> Option<Window> {
     (!window.is_invalid()).then_some(Window(window.0 as isize))
 }
 
+/// Leaves a text in the clipboard for the user to paste.
+pub fn copy_for_the_user(text: &str) -> std::result::Result<(), CopyError> {
+    clipboard::write(text, COPY_LIMIT)
+}
+
 /// Shows a message, and returns once the user closes it. It needs no webview.
 pub fn warn(title: &str, text: &str) {
     // SAFETY: both texts live through the call.
@@ -84,12 +92,15 @@ pub fn warn(title: &str, text: &str) {
 
 pub struct WindowsDesktop {
     started: Instant,
+    /// What the clipboard had before `copy`.
+    previous: Option<clipboard::Previous>,
 }
 
 impl WindowsDesktop {
     pub fn new() -> Self {
         Self {
             started: Instant::now(),
+            previous: None,
         }
     }
 }
@@ -139,7 +150,16 @@ impl Desktop for WindowsDesktop {
     }
 
     fn copy(&mut self, text: &str) -> std::result::Result<(), CopyError> {
-        clipboard::write(text, CLIPBOARD_LIMIT)
+        self.previous = Some(clipboard::lend(text, CLIPBOARD_LIMIT)?);
+        Ok(())
+    }
+
+    fn give_back(&mut self) {
+        if let Some(previous) = self.previous.take()
+            && let Err(error) = clipboard::give_back(previous, CLIPBOARD_LIMIT)
+        {
+            log_file::log(&Line::ClipboardNotGivenBack(&error));
+        }
     }
 
     fn send(&mut self, strokes: &[Stroke]) -> bool {

@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { useStrings } from "../language";
+import type { Notice } from "../native";
 import { widgetStrings } from "./strings";
 import type { View } from "./view";
 
@@ -11,6 +12,17 @@ export function WidgetView(props: {
   const t = useStrings(widgetStrings);
   const { state, levels } = props.view;
   if (state.kind === "idle") return null;
+  if (state.kind === "notice")
+    return (
+      <>
+        <p className="balloon" role="status">
+          {t.notices[state.notice]}
+        </p>
+        <div className="circle notice">
+          <Icon>{noticeIcons[state.notice]}</Icon>
+        </div>
+      </>
+    );
 
   const cancel = (
     <RoundButton name="cancel" label={t.cancel} onClick={props.onCancel}>
@@ -48,6 +60,22 @@ export function WidgetView(props: {
     </>
   );
 }
+
+const noticeIcons: Record<Notice, ReactNode> = {
+  copied: (
+    <>
+      <rect x="5" y="5" width="14" height="16" rx="2" />
+      <path d="M9 5V3h6v2M9 12h6M9 16h4" />
+    </>
+  ),
+  notCopied: <path d="M12 5v9M12 18.5v.5" />,
+  passwordField: (
+    <>
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </>
+  ),
+};
 
 /** The newest level is in the middle, and moves to both sides. */
 function Wave({ levels }: { levels: readonly number[] }) {

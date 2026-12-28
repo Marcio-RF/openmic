@@ -52,6 +52,30 @@ const PRESS: &str = "widget-press";
 pub const WIDTH: f64 = 184.0;
 pub const HEIGHT: f64 = 96.0;
 
+/// Room for the text above the circle, only while there is one.
+const NOTICE_WIDTH: f64 = 280.0;
+const NOTICE_HEIGHT: f64 = 160.0;
+
+/// The center of the circle, from the bottom of the window and in the middle of
+/// its width. It is the same in every state, so that the circle stays in place.
+const CIRCLE_FROM_BOTTOM: f64 = HEIGHT / 2.0;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Size {
+    width: f64,
+    height: f64,
+}
+
+impl Size {
+    fn of(state: WidgetState) -> Self {
+        let (width, height) = match state {
+            WidgetState::Notice { .. } => (NOTICE_WIDTH, NOTICE_HEIGHT),
+            _ => (WIDTH, HEIGHT),
+        };
+        Self { width, height }
+    }
+}
+
 /// For the page to be drawn empty before its window hides. Otherwise the next
 /// Ditado would begin with a glimpse of how the last one ended.
 const TIME_TO_CLEAR: Duration = Duration::from_millis(100);
@@ -61,8 +85,9 @@ trait Surface {
     fn draw(&self, state: WidgetState);
     fn draw_level(&self, level: f32);
     fn press(&self, press: Press);
-    /// Never gives it the focus.
-    fn appear(&self);
+    /// Also changes the size of a window that is already there. Never gives it
+    /// the focus.
+    fn appear(&self, size: Size);
     fn vanish(&self);
 }
 
@@ -135,6 +160,7 @@ impl Widget {
 
 fn obey(orders: &Receiver<Order>, surface: &impl Surface) {
     let mut shown = WidgetState::Idle;
+    let mut size = Size::of(shown);
     let mut is_visible = false;
     loop {
         let order = if shown == WidgetState::Idle && is_visible {
@@ -158,8 +184,9 @@ fn obey(orders: &Receiver<Order>, surface: &impl Surface) {
             Some(Order::Show(state)) if state != shown => {
                 shown = state;
                 surface.draw(state);
-                if state != WidgetState::Idle && !is_visible {
-                    surface.appear();
+                if state != WidgetState::Idle && (!is_visible || size != Size::of(state)) {
+                    size = Size::of(state);
+                    surface.appear(size);
                     is_visible = true;
                 }
             }
@@ -222,9 +249,9 @@ impl Surface for WidgetWindow {
     }
 
     /// Not with `show` of Tauri, which gives the focus to the window.
-    fn appear(&self) {
+    fn appear(&self, size: Size) {
         let shown = handle(&self.0).map_err(Cause::from).and_then(|window| {
-            let placement = placement(&monitor_in_use());
+            let placement = placement(&monitor_in_use(), size);
             // Again, because Tauri changes the size of a window that gets to a
             // monitor of another scale.
             for _ in 0..2 {
@@ -325,19 +352,26 @@ struct Placement {
     height: i32,
 }
 
-/// Centered, right above the taskbar.
-fn placement(monitor: &Monitor) -> Placement {
+/// The circle is centered, right above the taskbar.
+fn placement(monitor: &Monitor, size: Size) -> Placement {
     let RECT {
         left,
         right,
         bottom,
         ..
     } = monitor.work_area;
-    let width = (WIDTH * monitor.scale).round() as i32;
-    let height = (HEIGHT * monitor.scale).round() as i32;
+    let pixels = |length: f64| (length * monitor.scale).round() as i32;
+    let center = (left + (right - left) / 2, bottom - pixels(HEIGHT / 2.0));
+    around(center, size, monitor.scale)
+}
+
+/// Where the window goes to have the center of its circle there.
+fn around((x, y): (i32, i32), size: Size, scale: f64) -> Placement {
+    let pixels = |length: f64| (length * scale).round() as i32;
+    let (width, height) = (pixels(size.width), pixels(size.height));
     Placement {
-        x: left + (right - left - width) / 2,
-        y: bottom - height,
+        x: x - width / 2,
+        y: y + pixels(CIRCLE_FROM_BOTTOM) - height,
         width,
         height,
     }
@@ -346,7 +380,7 @@ fn placement(monitor: &Monitor) -> Placement {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::wire::assert_same;
+    use crate::{session::Notice, wire::assert_same};
 
     #[derive(Debug, PartialEq)]
     enum Done {
@@ -354,9 +388,14 @@ mod tests {
         DrewLevel(f32),
         Pressed(Press),
         Appeared,
+        Resized(Size),
         Vanished,
     }
-    use Done::{Appeared, Drew, DrewLevel, Pressed, Vanished};
+    use Done::{Appeared, Drew, DrewLevel, Pressed, Resized, Vanished};
+
+    const NOTICE: WidgetState = WidgetState::Notice {
+        notice: Notice::Copied,
+    };
 
     struct FakeSurface(Sender<Done>);
 
@@ -373,8 +412,11 @@ mod tests {
             self.0.send(Pressed(press)).unwrap();
         }
 
-        fn appear(&self) {
-            self.0.send(Appeared).unwrap();
+        fn appear(&self, size: Size) {
+            let is_usual = size == Size::of(WidgetState::Recording);
+            self.0
+                .send(if is_usual { Appeared } else { Resized(size) })
+                .unwrap();
         }
 
         fn vanish(&self) {
@@ -417,6 +459,38 @@ mod tests {
             assert_eq!(next, Ok(expected));
         }
         assert_eq!(all(widget, done), []);
+    }
+
+    #[test]
+    fn a_notice_makes_room_for_its_text_and_the_next_ditado_takes_it_back() {
+        let (widget, done) = widget();
+        widget.show(WidgetState::Recording);
+        widget.show(NOTICE);
+        widget.show(WidgetState::Recording);
+        assert_eq!(
+            all(widget, done),
+            [
+                Drew(WidgetState::Recording),
+                Appeared,
+                Drew(NOTICE),
+                Resized(Size::of(NOTICE)),
+                Drew(WidgetState::Recording),
+                Appeared,
+            ]
+        );
+    }
+
+    #[test]
+    fn the_circle_of_a_notice_is_where_that_of_the_recording_was() {
+        for (scale, center) in [(1.0, (960, 992)), (1.25, (800, 980)), (1.5, (-1280, 1108))] {
+            let half = |length: f64| (length * scale / 2.0).round() as i32;
+            for state in [WidgetState::Recording, NOTICE] {
+                let window = around(center, Size::of(state), scale);
+                assert_eq!(window.x + window.width / 2, center.0);
+                // The bottom of the window is always as far from the circle.
+                assert_eq!(window.y + window.height, center.1 + half(96.0));
+            }
+        }
     }
 
     #[test]
@@ -502,7 +576,7 @@ mod tests {
             scale: 1.0,
         };
         assert_eq!(
-            placement(&main),
+            placement(&main, Size::of(WidgetState::Recording)),
             Placement {
                 x: 868,
                 y: 944,
@@ -520,7 +594,7 @@ mod tests {
             scale: 1.5,
         };
         assert_eq!(
-            placement(&on_the_left),
+            placement(&on_the_left, Size::of(WidgetState::Recording)),
             Placement {
                 x: -1418,
                 y: 1036,
