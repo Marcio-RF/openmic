@@ -20,7 +20,12 @@ use std::{
 use hound::{SampleFormat, WavSpec, WavWriter};
 use windows::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_TEMPORARY, FILE_FLAG_DELETE_ON_CLOSE};
 
-use crate::{resampler::Resampler, session::Id};
+use crate::{
+    cause::Cause,
+    log_file::{self, Line},
+    resampler::Resampler,
+    session::Id,
+};
 
 const SAMPLE_RATE: u32 = 16_000;
 
@@ -29,7 +34,7 @@ pub trait Microphone {
     type Capture;
     /// Sends what it hears, with the channels of each moment side by side. The
     /// error is for the log.
-    fn open(&self, samples: Sender<Vec<f32>>) -> Result<(Self::Capture, Format), String>;
+    fn open(&self, samples: Sender<Vec<f32>>) -> Result<(Self::Capture, Format), Cause>;
 }
 
 #[derive(Clone, Copy)]
@@ -41,7 +46,7 @@ pub struct Format {
 pub enum Event {
     Started(Id),
     Recorded(Id, Audio),
-    Failed(Id, String),
+    Failed(Id, Cause),
 }
 
 /// Opening a microphone takes a while, so it has a thread of its own. These
@@ -99,7 +104,7 @@ fn obey<M: Microphone>(orders: &Receiver<Order>, microphone: &M, on_event: impl 
                 if let Some((_, recording)) = current.take_if(|(current, _)| *current == id) {
                     on_event(match recording.stop() {
                         Ok(audio) => Event::Recorded(id, audio),
-                        Err(error) => Event::Failed(id, error.to_string()),
+                        Err(error) => Event::Failed(id, error),
                     });
                 }
             }
@@ -117,18 +122,19 @@ struct Recording<Capture> {
 }
 
 impl<Capture> Recording<Capture> {
-    fn start(microphone: &impl Microphone<Capture = Capture>) -> Result<Self, String> {
+    fn start(microphone: &impl Microphone<Capture = Capture>) -> Result<Self, Cause> {
         let (sender, samples) = channel();
         let (capture, format) = microphone.open(sender)?;
         let writer = thread::spawn(move || write(&samples, format));
         Ok(Self { capture, writer })
     }
 
-    fn stop(self) -> hound::Result<Audio> {
+    fn stop(self) -> Result<Audio, Cause> {
         drop(self.capture);
         self.writer
             .join()
-            .unwrap_or_else(|_| Err(io::Error::other("the writer panicked").into()))
+            .map_err(|_| Cause::WRITER_PANICKED)?
+            .map_err(Cause::from)
     }
 }
 
@@ -206,7 +212,7 @@ impl Audios {
     pub fn read(&self, reference: &str) -> Option<Vec<u8>> {
         let path = self.0.lock().unwrap().get(reference)?.path.clone();
         fs::read(path)
-            .inspect_err(|error| eprintln!("Could not read a recording: {error}"))
+            .map_err(|error| log_file::log(&Line::AudioNotRead(error.into())))
             .ok()
     }
 }
@@ -217,18 +223,18 @@ pub fn reference(id: Id) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use hound::WavReader;
 
     use super::*;
 
     /// Hears the same thing each time, at once.
-    struct FakeMicrophone(Result<Vec<f32>, String>);
+    struct FakeMicrophone(Result<Vec<f32>, Cause>);
 
     impl Microphone for FakeMicrophone {
         type Capture = Sender<Vec<f32>>;
 
-        fn open(&self, samples: Sender<Vec<f32>>) -> Result<(Self::Capture, Format), String> {
+        fn open(&self, samples: Sender<Vec<f32>>) -> Result<(Self::Capture, Format), Cause> {
             for piece in self.0.clone()?.chunks(960) {
                 samples.send(piece.to_vec()).unwrap();
             }
@@ -240,7 +246,7 @@ mod tests {
         }
     }
 
-    fn recorder(hears: Result<Vec<f32>, String>) -> (Recorder, Receiver<Event>) {
+    fn recorder(hears: Result<Vec<f32>, Cause>) -> (Recorder, Receiver<Event>) {
         let (sender, events) = channel();
         let recorder = Recorder::spawn(FakeMicrophone(hears), move |event| {
             sender.send(event).unwrap();
@@ -257,7 +263,7 @@ mod tests {
         [0.5, 0.0].repeat(24_000)
     }
 
-    fn recorded(id: Id) -> Audio {
+    pub fn recorded(id: Id) -> Audio {
         let (recorder, events) = recorder(Ok(half_a_second()));
         recorder.start(id);
         assert!(matches!(next(&events), Event::Started(started) if started == id));
@@ -329,8 +335,9 @@ mod tests {
 
     #[test]
     fn a_microphone_that_does_not_open_is_a_failure() {
-        let (recorder, events) = recorder(Err("denied".into()));
+        let denied = Cause::from(cpal::Error::new(cpal::ErrorKind::PermissionDenied));
+        let (recorder, events) = recorder(Err(denied.clone()));
         recorder.start(1);
-        assert!(matches!(next(&events), Event::Failed(1, error) if error == "denied"));
+        assert!(matches!(next(&events), Event::Failed(1, cause) if cause == denied));
     }
 }

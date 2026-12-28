@@ -27,7 +27,7 @@ const RETRY_INTERVAL: Duration = Duration::from_millis(20);
 /// Another app may have the clipboard open, usually for an instant. This tries
 /// again for as long as `limit`.
 pub fn write(text: &str, limit: Duration) -> Result<(), CopyError> {
-    let failed = |error: windows::core::Error| CopyError::Failed(error.to_string());
+    let failed = |error: windows::core::Error| CopyError::Failed(error.into());
     let owner = Owner::create().map_err(failed)?;
     let started = Instant::now();
     let _open = open_within(

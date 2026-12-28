@@ -1,13 +1,20 @@
 //! The default microphone of Windows.
 
-use std::sync::mpsc::Sender;
+use std::{
+    sync::mpsc::{Sender, channel},
+    thread,
+};
 
 use cpal::{
     Device, Error, ErrorKind, FromSample, SampleFormat, SizedSample, Stream, SupportedStreamConfig,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 
-use crate::recorder::{Format, Microphone};
+use crate::{
+    cause::Cause,
+    log_file::{self, Line},
+    recorder::{Format, Microphone},
+};
 
 pub struct DefaultMicrophone;
 
@@ -15,8 +22,8 @@ impl Microphone for DefaultMicrophone {
     /// Dropping it stops the capture and, with it, the sender of the samples.
     type Capture = Stream;
 
-    fn open(&self, samples: Sender<Vec<f32>>) -> Result<(Stream, Format), String> {
-        open(samples).map_err(|error| error.to_string())
+    fn open(&self, samples: Sender<Vec<f32>>) -> Result<(Stream, Format), Cause> {
+        open(samples).map_err(Cause::from)
     }
 }
 
@@ -50,6 +57,14 @@ where
     T: SizedSample,
     f32: FromSample<T>,
 {
+    // The log may wait for the disk, and the thread of the capture would lose
+    // audio meanwhile. This one ends when the capture is gone.
+    let (failed, causes) = channel();
+    thread::spawn(move || {
+        for cause in causes {
+            log_file::log(&Line::MicrophoneFailed(cause));
+        }
+    });
     device.build_input_stream(
         config.into(),
         move |data: &[T], _: &_| {
@@ -57,7 +72,9 @@ where
             let _ = samples.send(data.iter().map(|sample| sample.to_sample()).collect());
         },
         // What was heard until then is still used.
-        |error| eprintln!("The microphone had a problem: {error}"),
+        move |error| {
+            let _ = failed.send(Cause::from(error));
+        },
         None,
     )
 }

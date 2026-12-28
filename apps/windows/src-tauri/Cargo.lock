@@ -2472,6 +2472,7 @@ name = "openmic"
 version = "0.0.0"
 dependencies = [
  "cpal",
+ "dirs",
  "hound",
  "keyring-core",
  "log",

@@ -38,7 +38,7 @@ pub enum Effect {
     },
     /// The text goes in, but the user has to know this about it.
     Warn(Warning),
-    /// The Ditado ended without a text, for this reason. It goes to the log.
+    /// The Ditado ended badly, for this reason. It goes to the log.
     Report(Failure),
 }
 
@@ -77,8 +77,8 @@ pub enum Answer {
     Failure(Failure),
 }
 
-/// Why there is no text: `DictationError` in `packages/core/src/dictation.ts`,
-/// and what happens when the core gives no result. It never has what was said.
+/// Why a Ditado ended badly: `DictationError` in `packages/core/src/dictation.ts`,
+/// and what happens outside of the core. It never has what was said.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(
     tag = "type",
@@ -100,6 +100,10 @@ pub enum Failure {
     /// The webview did not answer. It never says so itself.
     #[serde(skip)]
     Silence,
+    /// The insertion panicked. The text may be in the field or not. The webview
+    /// never says so.
+    #[serde(skip)]
+    InsertionDied,
 }
 
 impl From<Failure> for Answer {
@@ -203,10 +207,14 @@ impl Session {
         effects
     }
 
-    pub fn on_inserted(&mut self, id: Id) {
-        if self.phase_of(id) == Phase::Inserting {
-            self.phase = Phase::Idle;
+    /// `end` is only a failure if the insertion died. What came of one that did
+    /// not is no matter of the session.
+    pub fn on_inserted(&mut self, id: Id, end: Result<(), Failure>) -> Vec<Effect> {
+        if self.phase_of(id) != Phase::Inserting {
+            return vec![];
         }
+        self.phase = Phase::Idle;
+        end.err().map(Effect::Report).into_iter().collect()
     }
 
     /// Idle for a Ditado that is not the current one.
@@ -306,7 +314,7 @@ mod tests {
                 }
             ]
         );
-        session.on_inserted(1);
+        assert_eq!(session.on_inserted(1, Ok(())), []);
         assert_eq!(session.gesture(STARTED), [Effect::StartRecording(2)]);
     }
 
@@ -443,7 +451,7 @@ mod tests {
         assert_eq!(session.on_answer(1, text("Tarde.")), []);
         assert_eq!(session.on_recorded(1, DURATION), [Effect::DeleteAudio(1)]);
         session.on_recording_failed(1);
-        session.on_inserted(1);
+        assert_eq!(session.on_inserted(1, Err(Failure::InsertionDied)), []);
         assert!(session.is_recording());
     }
 
