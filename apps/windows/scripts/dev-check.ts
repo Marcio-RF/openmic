@@ -81,6 +81,8 @@ const LARGER = {
 };
 /** From the center of the circle to the bottom, as `ROOM` in `widget.rs` has it. */
 const CIRCLE_FROM_BOTTOM = sizeOf("HEIGHT") / 2;
+/** The room of the balloon ends here, from the bottom of the window. */
+const BALLOON_FROM_BOTTOM = CIRCLE_FROM_BOTTOM + sizeOf("BALLOON_ABOVE_CENTER");
 const DEBUGGING_PORT = 9333;
 const LIMIT_MS = 15 * 60_000;
 // As in `src/settings/groq-key/strings.ts`.
@@ -297,8 +299,9 @@ async function checkWidget(widgetUrl: string, settingsUrl: string) {
     const isWhole = await evaluate(
       widgetUrl,
       `[...document.querySelectorAll("main .balloon")].every((balloon) => {
-        const { top, left, right } = balloon.getBoundingClientRect();
-        return top >= 0 && left >= 0 && right <= innerWidth;
+        const { top, left, right, bottom } = balloon.getBoundingClientRect();
+        return top >= 0 && left >= 0 && right <= innerWidth
+          && innerHeight - bottom >= ${String(BALLOON_FROM_BOTTOM)};
       })`,
     );
     if (!isWhole)
