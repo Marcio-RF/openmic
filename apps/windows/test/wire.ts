@@ -17,6 +17,8 @@ import type {
   SavedKey,
   Shortcut,
   Snapshot,
+  WidgetPress,
+  WidgetState,
 } from "../src/native.ts";
 import attempt from "../wire/attempt.json";
 import cancelledBy from "../wire/cancelled-by.json";
@@ -35,6 +37,8 @@ import refusal from "../wire/refusal.json";
 import savedKey from "../wire/saved-key.json";
 import shortcut from "../wire/shortcut.json";
 import snapshot from "../wire/snapshot.json";
+import widgetPress from "../wire/widget-press.json";
+import widgetState from "../wire/widget-state.json";
 
 /**
  * The fixtures in `wire/`, which the Rust tests compare with what Rust sends.
@@ -75,6 +79,10 @@ export const dictationEvents = variants<
   DictationEvent
 >()(dictationEvent);
 
+export const widgetStates = variants<WidgetState["kind"], WidgetState>()(
+  widgetState,
+);
+
 /** The results of the core are in its own `wire/`. */
 export const answersWithoutResult = variants<
   Exclude<DictationAnswer["type"], DictationResult["type"]>,
@@ -86,4 +94,6 @@ export const keyErrors = variants<KeyError>()(keyError);
 // These are not variants of a type, only examples of it.
 export const attempts = attempt as Record<keyof typeof attempt, Attempt>;
 export const snapshots = snapshot as Record<keyof typeof snapshot, Snapshot>;
+export const widgetPresses: Record<keyof typeof widgetPress, WidgetPress> =
+  widgetPress;
 export const savedKeys: Record<keyof typeof savedKey, SavedKey> = savedKey;

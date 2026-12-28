@@ -8,10 +8,12 @@ import { LanguageContext } from "./language";
 import { finishDictation, interfaceLanguage, onDictation } from "./native";
 import { Settings } from "./settings/Settings";
 import "./style.css";
+import { Widget } from "./widget/Widget";
 
 /** What each window shows, by the label that `screens.rs` gives it. */
 const screens: Record<string, ComponentType> = {
   settings: Settings,
+  widget: Widget,
   diagnostics: Diagnostics,
 };
 

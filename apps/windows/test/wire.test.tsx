@@ -6,6 +6,8 @@ import { type Language, LanguageContext } from "../src/language.tsx";
 import type { Attempt, Gesture, Outcome, Snapshot } from "../src/native.ts";
 import { GroqKeySection } from "../src/settings/groq-key/GroqKeySection.tsx";
 import { createGroqKey } from "../src/settings/groq-key/key.ts";
+import { emptyView } from "../src/widget/view.ts";
+import { WidgetView } from "../src/widget/WidgetView.tsx";
 import {
   attempts,
   contents,
@@ -22,6 +24,7 @@ import {
   snapshots,
   waysToCancel,
   waysToFinish,
+  widgetStates,
 } from "./wire.ts";
 
 const nothing = () => undefined;
@@ -103,6 +106,13 @@ const entries = [
   ...each("attempt", attempts, withAttempt),
   ...each("insertion", insertions, (insertion) => diagnostics({ insertion })),
   ...each("snapshot", snapshots, diagnostics),
+  ...each("widget-state", widgetStates, (state) => (
+    <WidgetView
+      view={{ ...emptyView, state }}
+      onCancel={nothing}
+      onFinish={nothing}
+    />
+  )),
   ...each("saved-key", savedKeys, (key) =>
     settings(() => Promise.resolve(key)),
   ),

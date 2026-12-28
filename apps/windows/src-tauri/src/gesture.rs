@@ -16,7 +16,11 @@ pub enum Key {
     RightCtrl,
     LeftWin,
     RightWin,
-    Esc,
+    /// Only a press, and not its repeats or its release: see `escape.rs`.
+    Esc {
+        /// It was kept from the app in focus, because there was a Ditado.
+        taken: bool,
+    },
     /// Any other key. Which one is deliberately not known here.
     Other,
 }
@@ -45,7 +49,6 @@ pub struct HeldKeys {
     pub right_ctrl: bool,
     pub left_win: bool,
     pub right_win: bool,
-    pub esc: bool,
     pub shift_or_alt: bool,
 }
 
@@ -130,7 +133,7 @@ impl Recognizer {
         gestures.extend(match event.key {
             Key::LeftCtrl | Key::RightCtrl => self.on_modifier(event, Modifier::Ctrl),
             Key::LeftWin | Key::RightWin => self.on_modifier(event, Modifier::Win),
-            Key::Esc => self.on_esc(event),
+            Key::Esc { taken } => Some(self.on_esc(taken, event.at)),
             Key::Other if event.pressed && self.shortcut_held() => {
                 Some(self.cancel(CancelledBy::OtherKey, event.at))
             }
@@ -148,7 +151,6 @@ impl Recognizer {
         self.down.right_ctrl &= held.right_ctrl;
         self.down.left_win &= held.left_win;
         self.down.right_win &= held.right_win;
-        self.down.esc &= held.esc;
         if self.down.has_shortcut() || self.shortcut.take().is_none() {
             return vec![];
         }
@@ -203,15 +205,13 @@ impl Recognizer {
         })
     }
 
-    fn on_esc(&mut self, event: KeyEvent) -> Option<Gesture> {
-        let repeated = self.down.esc;
-        self.down.esc = event.pressed;
-        if !event.pressed || repeated {
-            None
-        } else if self.dictating {
-            Some(self.cancel(CancelledBy::Esc, event.at))
+    /// The Ditado may still be there to cancel after the last gesture of it,
+    /// while its text is made. It may also be so new that Esc was not taken.
+    fn on_esc(&mut self, taken: bool, at: Duration) -> Gesture {
+        if taken || self.dictating {
+            self.cancel(CancelledBy::Esc, at)
         } else {
-            Some(Gesture::EscPassed)
+            Gesture::EscPassed
         }
     }
 
@@ -276,6 +276,9 @@ mod tests {
         });
     }
 
+    const ESC: Key = Key::Esc { taken: true };
+    const PASSED_ESC: Key = Key::Esc { taken: false };
+
     /// A keyboard under the test's control, with its own clock.
     #[derive(Default)]
     struct Keyboard {
@@ -331,8 +334,7 @@ mod tests {
                 Key::RightCtrl => self.held.right_ctrl = held,
                 Key::LeftWin => self.held.left_win = held,
                 Key::RightWin => self.held.right_win = held,
-                Key::Esc => self.held.esc = held,
-                Key::Other => {}
+                Key::Esc { .. } | Key::Other => {}
             }
         }
     }
@@ -537,8 +539,7 @@ mod tests {
         let mut keyboard = Keyboard::default();
 
         keyboard.hold_shortcut();
-        keyboard.press(Key::Esc);
-        keyboard.release(Key::Esc);
+        keyboard.press(ESC);
         assert_eq!(keyboard.press(Key::LeftWin), []);
         assert_eq!(keyboard.release_shortcut(), []);
     }
@@ -549,10 +550,29 @@ mod tests {
         keyboard.hold_shortcut();
         keyboard.release_shortcut();
 
-        assert_eq!(keyboard.press(Key::Esc), cancelled(CancelledBy::Esc, None));
+        assert_eq!(keyboard.press(ESC), cancelled(CancelledBy::Esc, None));
         assert!(!keyboard.recognizer.dictating);
-        // Still the same press, repeating.
-        assert_eq!(keyboard.press(Key::Esc), []);
+    }
+
+    #[test]
+    fn esc_cancels_a_ditado_after_its_last_gesture() {
+        let mut keyboard = Keyboard::default();
+        keyboard.hold_shortcut();
+        keyboard.wait(500);
+        keyboard.release_shortcut();
+
+        assert_eq!(keyboard.press(ESC), cancelled(CancelledBy::Esc, None));
+    }
+
+    #[test]
+    fn esc_cancels_a_ditado_that_the_hook_did_not_know_of_yet() {
+        let mut keyboard = Keyboard::default();
+        keyboard.hold_shortcut();
+
+        assert_eq!(
+            keyboard.press(PASSED_ESC),
+            cancelled(CancelledBy::Esc, Some(0))
+        );
     }
 
     #[test]
@@ -561,10 +581,7 @@ mod tests {
         keyboard.hold_shortcut();
         keyboard.wait(900);
 
-        assert_eq!(
-            keyboard.press(Key::Esc),
-            cancelled(CancelledBy::Esc, Some(900))
-        );
+        assert_eq!(keyboard.press(ESC), cancelled(CancelledBy::Esc, Some(900)));
         assert_eq!(keyboard.release_shortcut(), []);
     }
 
@@ -572,14 +589,12 @@ mod tests {
     fn esc_outside_a_ditado_is_passed_over() {
         let mut keyboard = Keyboard::default();
 
-        assert_eq!(keyboard.press(Key::Esc), [Gesture::EscPassed]);
-        assert_eq!(keyboard.press(Key::Esc), []);
-        assert_eq!(keyboard.release(Key::Esc), []);
+        assert_eq!(keyboard.press(PASSED_ESC), [Gesture::EscPassed]);
 
         keyboard.hold_shortcut();
         keyboard.wait(500);
         keyboard.release_shortcut();
-        assert_eq!(keyboard.press(Key::Esc), [Gesture::EscPassed]);
+        assert_eq!(keyboard.press(PASSED_ESC), [Gesture::EscPassed]);
     }
 
     #[test]
@@ -590,19 +605,6 @@ mod tests {
         keyboard.lose_release(Key::LeftWin);
 
         assert_eq!(keyboard.press(Key::LeftCtrl), []);
-        assert_eq!(keyboard.press(Key::LeftWin), started(Modifier::Win));
-    }
-
-    #[test]
-    fn a_key_whose_release_was_lost_counts_as_a_new_press() {
-        let mut keyboard = Keyboard::default();
-        keyboard.press(Key::LeftWin);
-        keyboard.press(Key::Esc);
-        keyboard.lose_release(Key::LeftWin);
-        keyboard.lose_release(Key::Esc);
-
-        assert_eq!(keyboard.press(Key::Esc), [Gesture::EscPassed]);
-        keyboard.press(Key::LeftCtrl);
         assert_eq!(keyboard.press(Key::LeftWin), started(Modifier::Win));
     }
 

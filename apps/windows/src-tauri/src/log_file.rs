@@ -51,6 +51,8 @@ pub enum Line<'a> {
     VaultFailed(Option<Cause>),
     WindowNotShown(Label, Cause),
     WindowNotHidden(Label, Cause),
+    WidgetNotUpdated(Cause),
+    SoundNotPlayed,
 }
 
 impl fmt::Display for Line<'_> {
@@ -92,6 +94,8 @@ impl fmt::Display for Line<'_> {
             Self::WindowNotHidden(Label(label), cause) => {
                 write!(f, "Could not hide the {label} window: {cause}")
             }
+            Self::WidgetNotUpdated(cause) => write!(f, "Could not update the Widget: {cause}"),
+            Self::SoundNotPlayed => f.write_str("Windows did not play a sound"),
         }
     }
 }
@@ -101,7 +105,7 @@ pub struct Label(&'static str);
 
 impl Label {
     pub fn of(label: &str) -> Self {
-        let known = [screens::SETTINGS, screens::DIAGNOSTICS];
+        let known = [screens::SETTINGS, screens::WIDGET, screens::DIAGNOSTICS];
         Self(
             known
                 .into_iter()
@@ -437,12 +441,14 @@ mod tests {
             Line::KeyNotKept,
             Line::VaultFailed(Some(Cause::of_credential_manager(of_vault.as_ref()))),
             Line::VaultFailed(None),
+            Line::SoundNotPlayed,
             Line::WindowNotShown(Label::of(secret), of_windows().into()),
         ];
         lines.extend(outcomes.iter().map(Line::MaybeNotInserted));
         for of_tauri in [
             of_tauri().map(|error| Line::MainWebviewNotReached(error.into())),
             of_tauri().map(|error| Line::DiagnosticsNotUpdated(error.into())),
+            of_tauri().map(|error| Line::WidgetNotUpdated(error.into())),
             of_tauri().map(|error| Line::WindowNotShown(Label::of("settings"), error.into())),
             of_tauri().map(|error| Line::WindowNotHidden(Label::of("diagnostics"), error.into())),
         ] {

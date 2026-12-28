@@ -25,10 +25,11 @@ use windows::{
             },
             WindowsAndMessaging::{
                 FindWindowExW, GetClassNameW, GetForegroundWindow, GetWindowThreadProcessId,
+                MB_ICONWARNING, MB_OK, MB_SETFOREGROUND, MB_TOPMOST, MessageBoxW,
             },
         },
     },
-    core::{PCWSTR, PWSTR, Result, w},
+    core::{HSTRING, PCWSTR, PWSTR, Result, w},
 };
 
 use crate::{
@@ -65,6 +66,20 @@ pub fn foreground() -> Option<Window> {
     // SAFETY: no memory is involved.
     let window = unsafe { GetForegroundWindow() };
     (!window.is_invalid()).then_some(Window(window.0 as isize))
+}
+
+/// Shows a message, and returns once the user closes it. It needs no webview.
+pub fn warn(title: &str, text: &str) {
+    // SAFETY: both texts live through the call.
+    unsafe {
+        MessageBoxW(
+            None,
+            &HSTRING::from(text),
+            &HSTRING::from(title),
+            // On top, because Windows may not give it the focus.
+            MB_OK | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST,
+        );
+    }
 }
 
 pub struct WindowsDesktop {

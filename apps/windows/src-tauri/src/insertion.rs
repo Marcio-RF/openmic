@@ -186,10 +186,18 @@ pub enum Refusal {
     FocusChanged,
     /// Windows did not take the keys.
     InputBlocked,
+    /// By the user, before anything was changed.
+    Cancelled,
 }
 
-/// `window` is the one where the user wants the text.
-pub fn insert(desktop: &mut impl Desktop, window: Option<Window>, text: &str) -> Attempt {
+/// `window` is the one where the user wants the text. `may_paste` is asked once,
+/// before anything is changed, and `false` gives up.
+pub fn insert(
+    desktop: &mut impl Desktop,
+    window: Option<Window>,
+    text: &str,
+    may_paste: impl FnOnce() -> bool,
+) -> Attempt {
     let mut attempt = Attempt {
         target: window.and_then(|window| desktop.target(window)),
         field: None,
@@ -197,7 +205,7 @@ pub fn insert(desktop: &mut impl Desktop, window: Option<Window>, text: &str) ->
         outcome: Outcome::Refused(Refusal::NoWindow),
     };
     if let (Some(window), Some(target)) = (window, attempt.target.clone()) {
-        attempt.outcome = match paste(desktop, window, &target, text, &mut attempt) {
+        attempt.outcome = match paste(desktop, window, &target, text, may_paste, &mut attempt) {
             Ok(()) => confirm(desktop, window, text, &mut attempt),
             Err(refusal) => Outcome::Refused(refusal),
         };
@@ -211,6 +219,7 @@ fn paste(
     window: Window,
     target: &Target,
     text: &str,
+    may_paste: impl FnOnce() -> bool,
     attempt: &mut Attempt,
 ) -> Result<(), Refusal> {
     match target.elevated {
@@ -220,6 +229,9 @@ fn paste(
     }
     wait_for_release(desktop)?;
     let found = find_field(desktop, window, &mut attempt.field)?;
+    if !may_paste() {
+        return Err(Refusal::Cancelled);
+    }
     desktop.copy(text).map_err(|error| match error {
         CopyError::Busy => Refusal::ClipboardBusy,
         CopyError::Failed(cause) => Refusal::ClipboardFailed(cause),
@@ -614,7 +626,7 @@ pub mod tests {
     }
 
     fn insert_into(desktop: &mut FakeDesktop) -> Attempt {
-        insert(desktop, Some(WINDOW), TEXT)
+        insert(desktop, Some(WINDOW), TEXT, || true)
     }
 
     fn down(key: Key) -> Stroke {
@@ -720,6 +732,7 @@ pub mod tests {
             Refusal::ClipboardFailed(_) => "clipboardFailed": Refusal::ClipboardFailed(cause(0xA000_0002)),
             Refusal::FocusChanged => "focusChanged": Refusal::FocusChanged,
             Refusal::InputBlocked => "inputBlocked": Refusal::InputBlocked,
+            Refusal::Cancelled => "cancelled": Refusal::Cancelled,
         });
     }
 
@@ -787,10 +800,17 @@ pub mod tests {
     #[test]
     fn without_a_window_there_is_nowhere_to_insert() {
         let mut desktop = FakeDesktop::default();
-        let attempt = insert(&mut desktop, None, TEXT);
+        let attempt = insert(&mut desktop, None, TEXT, || true);
         assert_untouched(&desktop, &attempt, Refusal::NoWindow);
-        let attempt = insert(&mut desktop, Some(Window(8)), TEXT);
+        let attempt = insert(&mut desktop, Some(Window(8)), TEXT, || true);
         assert_untouched(&desktop, &attempt, Refusal::NoWindow);
+    }
+
+    #[test]
+    fn a_ditado_cancelled_until_the_paste_changes_nothing() {
+        let mut desktop = FakeDesktop::default();
+        let attempt = insert(&mut desktop, Some(WINDOW), TEXT, || false);
+        assert_untouched(&desktop, &attempt, Refusal::Cancelled);
     }
 
     #[test]

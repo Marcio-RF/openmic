@@ -1,13 +1,13 @@
 //! The low-level keyboard hook: the system side of `gesture.rs`.
 //!
-//! It only observes. Every event goes on to the next hook and to the app in
-//! focus. Windows silently removes a hook whose callback is slow, so the
+//! It only observes: every event goes on to the next hook and to the app in
+//! focus, but for the Esc that cancels a Ditado (`escape.rs`). Windows silently removes a hook whose callback is slow, so the
 //! callback only reads the state of a few keys and queues the event.
 
 use std::{
-    cell::OnceCell,
+    cell::{OnceCell, RefCell},
     sync::{
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::Sender,
     },
     time::Instant,
@@ -31,7 +31,10 @@ use windows::Win32::{
     },
 };
 
-use crate::gesture::{HeldKeys, Key, KeyEvent};
+use crate::{
+    escape::Escape,
+    gesture::{HeldKeys, Key, KeyEvent},
+};
 
 /// Set in the scan code of the left Ctrl that Windows makes up when AltGr is
 /// pressed, on layouts that have it, such as ABNT2.
@@ -43,6 +46,8 @@ pub const SYNTHESIZED: usize = 0x4F70_4D69;
 
 static SLOWEST_CALLBACK_MICROS: AtomicU64 = AtomicU64::new(0);
 
+static TAKES_ESC: AtomicBool = AtomicBool::new(false);
+
 thread_local! {
     /// Windows runs the callback on the thread that installed the hook.
     static LISTENER: OnceCell<Listener> = const { OnceCell::new() };
@@ -51,6 +56,12 @@ thread_local! {
 struct Listener {
     started: Instant,
     events: Sender<KeyEvent>,
+    escape: RefCell<Escape>,
+}
+
+/// While there is a Ditado to cancel, Esc is only for this app.
+pub fn take_esc(takes: bool) {
+    TAKES_ESC.store(takes, Ordering::Relaxed);
 }
 
 /// Installs the hook on a thread of its own and sends it every key event.
@@ -64,6 +75,7 @@ pub fn spawn(
             let _ = listener.set(Listener {
                 started: Instant::now(),
                 events,
+                escape: RefCell::default(),
             });
         });
         match install() {
@@ -92,7 +104,6 @@ pub fn held_keys() -> HeldKeys {
         right_ctrl: is_down(VK_RCONTROL),
         left_win: is_down(VK_LWIN),
         right_win: is_down(VK_RWIN),
-        esc: is_down(VK_ESCAPE),
         shift_or_alt: is_down(VK_SHIFT) || is_down(VK_MENU),
     }
 }
@@ -119,29 +130,49 @@ unsafe extern "system" fn on_keyboard(code: i32, wparam: WPARAM, lparam: LPARAM)
         let now = Instant::now();
         // SAFETY: with HC_ACTION, Windows passes a valid KBDLLHOOKSTRUCT.
         let info = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
-        queue(info, now);
+        let taken = queue(info, now);
         let micros = u64::try_from(now.elapsed().as_micros()).unwrap_or(u64::MAX);
         SLOWEST_CALLBACK_MICROS.fetch_max(micros, Ordering::Relaxed);
+        if taken {
+            return LRESULT(1);
+        }
     }
     // SAFETY: the arguments go on exactly as they came.
     unsafe { CallNextHookEx(None, code, wparam, lparam) }
 }
 
-fn queue(info: &KBDLLHOOKSTRUCT, now: Instant) {
-    let Some(key) = key_of(info) else {
-        return;
+/// Gives whether the event is not to reach the app in focus.
+fn queue(info: &KBDLLHOOKSTRUCT, now: Instant) -> bool {
+    let Some(mut key) = key_of(info) else {
+        return false;
     };
     LISTENER.with(|listener| {
-        if let Some(listener) = listener.get() {
-            // It only fails if the receiving thread is gone, with the app.
-            let _ = listener.events.send(KeyEvent {
-                key,
-                pressed: !info.flags.contains(LLKHF_UP),
-                at: now.duration_since(listener.started),
-                held: held_keys(),
-            });
+        let Some(listener) = listener.get() else {
+            return false;
+        };
+        let pressed = !info.flags.contains(LLKHF_UP);
+        let at = now.duration_since(listener.started);
+        if let Key::Esc { taken } = &mut key {
+            let decision = listener.escape.borrow_mut().on_event(
+                pressed,
+                at,
+                is_down(VK_ESCAPE),
+                TAKES_ESC.load(Ordering::Relaxed),
+            );
+            *taken = decision.taken;
+            if !decision.is_new {
+                return decision.taken;
+            }
         }
-    });
+        // It only fails if the receiving thread is gone, with the app.
+        let _ = listener.events.send(KeyEvent {
+            key,
+            pressed,
+            at,
+            held: held_keys(),
+        });
+        matches!(key, Key::Esc { taken: true })
+    })
 }
 
 /// `None` for what the user did not press.
@@ -162,7 +193,7 @@ fn classify(virtual_key: u32, scan_code: u32) -> Option<Key> {
         VK_RCONTROL => Key::RightCtrl,
         VK_LWIN => Key::LeftWin,
         VK_RWIN => Key::RightWin,
-        VK_ESCAPE => Key::Esc,
+        VK_ESCAPE => Key::Esc { taken: false },
         _ => Key::Other,
     })
 }
@@ -182,7 +213,7 @@ mod tests {
         assert_eq!(classify(0xA3, 0x1D), Some(Key::RightCtrl));
         assert_eq!(classify(0x5B, 0x5B), Some(Key::LeftWin));
         assert_eq!(classify(0x5C, 0x5C), Some(Key::RightWin));
-        assert_eq!(classify(0x1B, 0x01), Some(Key::Esc));
+        assert_eq!(classify(0x1B, 0x01), Some(Key::Esc { taken: false }));
         assert_eq!(classify(0x44, 0x20), Some(Key::Other));
     }
 

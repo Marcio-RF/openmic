@@ -1,0 +1,118 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, test } from "vitest";
+import { type Language, LanguageContext } from "../src/language.tsx";
+import type { WidgetState } from "../src/native.ts";
+import { createClicker } from "../src/widget/clicker.ts";
+import { emptyView, nextView, type View } from "../src/widget/view.ts";
+import { WidgetView } from "../src/widget/WidgetView.tsx";
+import { widgetPresses, widgetStates } from "./wire.ts";
+
+function render(view: View, language: Language = "en"): string {
+  return renderToStaticMarkup(
+    <LanguageContext value={language}>
+      <WidgetView
+        view={view}
+        onCancel={() => undefined}
+        onFinish={() => undefined}
+      />
+    </LanguageContext>,
+  );
+}
+
+const renderState = (state: WidgetState, language?: Language) =>
+  render(nextView(emptyView, { state }), language);
+
+/** The buttons and the circle, from left to right. */
+const parts = (html: string) =>
+  [...html.matchAll(/aria-label="([^"]*)"|class="(circle \w+)"/g)].map(
+    ([, button, circle]) => button ?? circle,
+  );
+
+const recording = nextView(emptyView, { state: widgetStates.recording });
+
+describe("the Widget", () => {
+  test("a recording has the ✕ on the left and the ✓ on the right", () => {
+    const html = renderState(widgetStates.recording);
+    expect(parts(html)).toEqual(["Cancel (Esc)", "circle recording", "Finish"]);
+    expect(html).toContain("Recording");
+  });
+
+  test("the processing can only be cancelled", () => {
+    const html = renderState(widgetStates.processing);
+    expect(parts(html)).toEqual(["Cancel (Esc)", "circle processing"]);
+  });
+
+  test("once the text is in, there is nothing to press", () => {
+    const html = renderState(widgetStates.done);
+    expect(parts(html)).toEqual(["circle done"]);
+    expect(html).toContain("Text inserted");
+  });
+
+  test("at rest it shows nothing", () => {
+    expect(renderState(widgetStates.idle)).toBe("");
+  });
+
+  test("the texts follow the interface language", () => {
+    const html = renderState(widgetStates.recording, "pt-BR");
+    expect(parts(html)).toEqual([
+      "Cancelar (Esc)",
+      "circle recording",
+      "Concluir",
+    ]);
+    expect(html).toContain("Gravando");
+  });
+
+  test("the wave has the newest level in the middle, and the circle follows it", () => {
+    const view = [0.2, 0.4, 0.6, 0.8].reduce(
+      (view, level) => nextView(view, { level }),
+      recording,
+    );
+    const levels = [...render(view).matchAll(/--level:([\d.]+)/g)];
+    expect(levels.map(([, level]) => level)).toEqual([
+      "0.8",
+      ...["0.4", "0.6", "0.8", "0.6", "0.4"],
+    ]);
+  });
+
+  test("a new recording does not begin with the wave of the last one", () => {
+    const loud = nextView(recording, { level: 1 });
+    const next = nextView(loud, { state: widgetStates.recording });
+    expect(next).toEqual(recording);
+  });
+});
+
+describe("a click on the Widget", () => {
+  /** A page with a button at each x, from 0 to 99 and from 100 to 199. */
+  function page() {
+    const clicked: string[] = [];
+    const button = (name: string) => ({ click: () => clicked.push(name) });
+    const [cancel, finish] = [button("cancel"), button("finish")];
+    const press = createClicker((x) => {
+      if (x < 0 || x >= 200) return null;
+      return x < 100 ? cancel : finish;
+    });
+    return { clicked, press };
+  }
+  const { down, up } = widgetPresses;
+
+  test("begins and ends on the same button", () => {
+    const { clicked, press } = page();
+    press({ ...down, x: 20 });
+    expect(clicked).toEqual([]);
+    press({ ...up, x: 60 });
+    expect(clicked).toEqual(["cancel"]);
+    press({ ...up, x: 60 });
+    expect(clicked).toEqual(["cancel"]);
+  });
+
+  test("does nothing if it ends elsewhere", () => {
+    const { clicked, press } = page();
+    press(down);
+    press(up);
+    press(down);
+    press({ ...up, x: 150 });
+    press({ ...down, x: 250 });
+    press({ ...up, x: 250 });
+    expect(clicked).toEqual([]);
+  });
+});
