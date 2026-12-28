@@ -57,7 +57,28 @@ const WIDGET_STATES = {
       { kind: "notice", notice },
     ]),
   ),
+  ...Object.fromEntries(
+    Object.entries(wire("problem")).map(([name, problem]) => [
+      `error-${name}`,
+      { kind: "error", problem },
+    ]),
+  ),
 } as Record<string, unknown>;
+const widgetSource = readFileSync(
+  join(import.meta.dirname, "..", "src-tauri", "src", "widget.rs"),
+  "utf8",
+);
+/** A number of `widget.rs`, by the name of its constant. */
+const sizeOf = (name: string) => {
+  const size = new RegExp(`const ${name}: f64 = ([\\d.]+);`).exec(widgetSource);
+  if (!size) throw new Error(`There is no ${name} in widget.rs.`);
+  return Number(size[1]);
+};
+/** The states with a window of another size, as `reach` in `widget.rs` has it. */
+const LARGER = {
+  notice: { width: sizeOf("NOTICE_WIDTH"), height: sizeOf("NOTICE_HEIGHT") },
+  error: { width: sizeOf("NOTICE_WIDTH"), height: sizeOf("ERROR_HEIGHT") },
+};
 const DEBUGGING_PORT = 9333;
 const LIMIT_MS = 15 * 60_000;
 // As in `src/settings/groq-key/strings.ts`.
@@ -98,6 +119,31 @@ async function ask(url: string, method: string, params: object) {
   return answer.finally(() => {
     socket.close();
   });
+}
+
+/**
+ * Lays the page out as in a window of that size, until it is stopped. The real
+ * window stays hidden, in the size of a recording.
+ */
+async function resize(url: string, size: { width: number; height: number }) {
+  const socket = new WebSocket(url);
+  await new Promise<void>((resolve, reject) => {
+    socket.onopen = () => {
+      const params = { ...size, deviceScaleFactor: 0, mobile: false };
+      const method = "Emulation.setDeviceMetricsOverride";
+      socket.send(JSON.stringify({ id: 1, method, params }));
+    };
+    socket.onmessage = () => {
+      resolve();
+    };
+    socket.onerror = socket.onclose = () => {
+      reject(new Error("The page did not take another size."));
+    };
+  });
+  // The size goes away with the connection.
+  return () => {
+    socket.close();
+  };
 }
 
 /** The value of an expression in the page. Waits for a promise. */
@@ -175,7 +221,7 @@ async function checkPresses(
     url,
     `window.pressed = [];
     [...document.querySelectorAll("main button, main .circle")].map((button) => {
-      const label = button.ariaLabel ?? button.className;
+      const label = button.ariaLabel || button.className || button.innerText;
       // Once, because a button may stay from one state to the next.
       button.addEventListener("click", () => pressed.push(label), { once: true });
       const { x, y, width, height } = button.getBoundingClientRect();
@@ -216,6 +262,11 @@ async function checkWidget(widgetUrl: string, settingsUrl: string) {
   // At rest at the end, as it was.
   const { idle, ...others } = WIDGET_STATES;
   for (const [name, state] of Object.entries({ ...others, idle })) {
+    const { kind } = state as { kind: string };
+    const restore =
+      kind in LARGER
+        ? await resize(widgetUrl, LARGER[kind as keyof typeof LARGER])
+        : undefined;
     await send("widget-state", state);
     if (name === "recording") {
       for (const level of [0.3, 0.8, 0.6]) await send("audio-level", level);
@@ -241,8 +292,18 @@ async function checkWidget(widgetUrl: string, settingsUrl: string) {
       throw new Error(
         `In the state ${name}, the circle is ${String(fromBottom)} pixels from the bottom, and not 48.`,
       );
+    const isWhole = await evaluate(
+      widgetUrl,
+      `[...document.querySelectorAll("main .balloon")].every((balloon) => {
+        const { top, left, right } = balloon.getBoundingClientRect();
+        return top >= 0 && left >= 0 && right <= innerWidth;
+      })`,
+    );
+    if (!isWhole)
+      throw new Error(`The text of ${name} does not fit in its window.`);
     await save(`widget-${name}`, text, widgetUrl);
     await checkPresses(widgetUrl, send);
+    restore?.();
   }
 }
 
