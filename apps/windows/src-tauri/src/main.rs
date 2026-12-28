@@ -15,6 +15,7 @@ mod gesture;
 mod groq_key;
 mod hotkey;
 mod http;
+mod in_front;
 mod insertion;
 mod keyboard_hook;
 mod language;
@@ -117,6 +118,7 @@ fn set_up(app: &App, instance: SingleInstance) -> Result<(), Box<dyn std::error:
     let strings = Language::of_system().strings();
     screens::create(app, &strings)?;
     widget.take_mouse(app.handle())?;
+    in_front::follow();
     tray::create(app, &strings)?;
     screens::create_main(app, &strings)?;
 
