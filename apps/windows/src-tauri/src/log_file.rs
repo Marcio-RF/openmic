@@ -55,6 +55,8 @@ pub enum Line<'a> {
     WindowNotHidden(Label, Cause),
     WidgetNotUpdated(Cause),
     SoundNotPlayed,
+    TrayNotUpdated(Cause),
+    AutostartNotChanged(Cause),
 }
 
 impl fmt::Display for Line<'_> {
@@ -104,6 +106,10 @@ impl fmt::Display for Line<'_> {
             }
             Self::WidgetNotUpdated(cause) => write!(f, "Could not update the Widget: {cause}"),
             Self::SoundNotPlayed => f.write_str("Windows did not play a sound"),
+            Self::TrayNotUpdated(cause) => write!(f, "Could not update the tray menu: {cause}"),
+            Self::AutostartNotChanged(cause) => {
+                write!(f, "Could not change the start with Windows: {cause}")
+            }
         }
     }
 }

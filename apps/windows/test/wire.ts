@@ -1,4 +1,4 @@
-import type { DictationResult } from "@openmic/core";
+import type { DictationResult, Settings, WindowsSettings } from "@openmic/core";
 import type {
   Attempt,
   CancelledBy,
@@ -37,6 +37,8 @@ import notice from "../wire/notice.json";
 import outcome from "../wire/outcome.json";
 import refusal from "../wire/refusal.json";
 import savedKey from "../wire/saved-key.json";
+import settings from "../wire/settings.json";
+import settingsChange from "../wire/settings-change.json";
 import shortcut from "../wire/shortcut.json";
 import snapshot from "../wire/snapshot.json";
 import widgetPress from "../wire/widget-press.json";
@@ -101,3 +103,10 @@ export const snapshots = snapshot as Record<keyof typeof snapshot, Snapshot>;
 export const widgetPresses: Record<keyof typeof widgetPress, WidgetPress> =
   widgetPress;
 export const savedKeys: Record<keyof typeof savedKey, SavedKey> = savedKey;
+export const settingsExamples: Record<keyof typeof settings, Settings> =
+  settings;
+/** Each one is the part of a `SettingsChange` that is of Windows. */
+export const windowsChanges: Record<
+  keyof typeof settingsChange,
+  Partial<WindowsSettings>
+> = settingsChange;

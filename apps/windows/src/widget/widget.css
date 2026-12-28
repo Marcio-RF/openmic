@@ -5,7 +5,7 @@
 }
 
 /* The size of the window is in `widget.rs`. The center of the circle is always
-   3rem above its bottom, so that it stays in place when the size changes. */
+   48px above its bottom, so that it stays in place when the size changes. */
 .widget {
   --surface: #17211e;
   --edge: #ffffff40;
@@ -21,7 +21,8 @@
   place-items: center;
   max-width: none;
   height: 100vh;
-  padding: 0 0 1rem;
+  /* Half of the row is 2rem. */
+  padding: 0 0 calc(48px - 2rem);
   font-size: 16px;
   color: #fff;
   user-select: none;
@@ -74,6 +75,25 @@
 
 .widget .circle svg {
   width: 45%;
+}
+
+/* The window of the FAB is hardly larger than it: see `reach` in `widget.rs`.
+   While the window still has another size, the circle is where it always is. */
+@media (max-height: 4rem) {
+  .widget {
+    place-content: center;
+    padding: 0;
+  }
+}
+
+.widget .fab {
+  width: 3rem;
+  height: 3rem;
+  color: var(--wave);
+}
+
+.widget .fab svg {
+  width: 50%;
 }
 
 /* A level comes every 50 ms. */

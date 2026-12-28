@@ -14,6 +14,7 @@ const COMMANDS: &[&str] = &[
     "system_language",
     "read_document",
     "write_document",
+    "apply_settings",
     "finish_dictation",
     // Widget
     "widget_state",

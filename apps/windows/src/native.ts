@@ -13,6 +13,8 @@ import type {
   HttpResult,
   JsonValue,
   Recording,
+  Settings,
+  SettingsChange,
 } from "@openmic/core";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -59,6 +61,22 @@ export const writeDocument = (
 ): Promise<void> => invoke("write_document", { name, document });
 
 /**
+ * Makes the app follow the settings. Resolves with whether it starts with
+ * Windows now.
+ */
+export const applySettings = (settings: Settings) =>
+  invoke<boolean>("apply_settings", { settings });
+
+/**
+ * The user changed something in the tray, or moved the FAB. Rust waits for an
+ * `applySettings` with it. Resolves with how to stop.
+ */
+export const onSettingsChange = (onChange: (change: SettingsChange) => void) =>
+  listen<SettingsChange>("settings-change", (event) => {
+    onChange(event.payload);
+  });
+
+/**
  * What the core hears about a Ditado. The ids only grow. `cancelled` may come
  * in any order with the others, or alone.
  */
@@ -93,6 +111,8 @@ export const onGroqKeyNeeded = (onNeeded: () => void) =>
 export type WidgetState =
   /** Nothing, for now. */
   | { kind: "idle" }
+  /** At rest, on the screen. Its clicks and its drag stay in Rust. */
+  | { kind: "fab" }
   | { kind: "recording" }
   | { kind: "processing" }
   /** The text is in the field. */

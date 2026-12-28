@@ -25,8 +25,9 @@ use crate::{
     recorder::{self, Audios, Recorder},
     screens::{self, SETTINGS},
     session::{Answer, DictatedText, Effect, Failure, Id, Session, WidgetState},
+    settings::Settings,
     sounds,
-    widget::Widget,
+    widget::{Place, Widget},
 };
 
 /// Carries a `ToCore`. `onDictation` in `src/native.ts` listens to it.
@@ -111,6 +112,24 @@ pub fn on_gesture(app: &AppHandle, gesture: Gesture) {
     let window = desktop::foreground();
     let has_key = || app.state::<Arc<Vault>>().has_key().unwrap_or(false);
     advance(app, |session| session.on_gesture(gesture, window, has_key));
+}
+
+/// The FAB was clicked, and not dragged.
+pub fn on_fab_click(app: &AppHandle) {
+    let window = desktop::foreground();
+    let has_key = || app.state::<Arc<Vault>>().has_key().unwrap_or(false);
+    advance(app, |session| session.on_fab_click(window, has_key));
+}
+
+pub fn on_settings(app: &AppHandle, Settings { sounds, windows }: Settings) {
+    let has_fab = windows.show_fab;
+    advance(app, |session| session.on_settings(has_fab, sounds));
+    // After the state, so that a FAB that is no longer wanted does not move.
+    app.state::<Dictation>().widget.place(if has_fab {
+        Place::Fab(windows.fab_position)
+    } else {
+        Place::AboveTaskbar
+    });
 }
 
 fn on_recorder(app: &AppHandle, event: recorder::Event) {
@@ -266,7 +285,7 @@ fn recording_ref(id: Id, duration: Duration) -> RecordingRef {
 }
 
 /// The settings window is the main webview, where the core runs.
-fn tell_main_webview(app: &AppHandle, event: &str, payload: impl Serialize + Clone) {
+pub fn tell_main_webview(app: &AppHandle, event: &str, payload: impl Serialize + Clone) {
     if let Err(error) = app.emit_to(SETTINGS, event, payload) {
         log_file::log(&Line::MainWebviewNotReached(error.into()));
     }

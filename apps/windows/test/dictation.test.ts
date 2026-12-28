@@ -102,7 +102,7 @@ test("a core that fails is still an answer, without what it says", async () => {
   expect(answers).toEqual([[7, answersWithoutResult.failed]]);
 });
 
-test("the main webview asks for the models once it can answer, and does not wait for them", async () => {
+test("the main webview reads the options and asks for the models once it can answer, and does not wait for them", async () => {
   const steps: string[] = [];
   await startMainWebview({
     core: {
@@ -117,6 +117,12 @@ test("the main webview asks for the models once it can answer, and does not wait
       return Promise.resolve(() => undefined);
     },
     finishDictation: () => Promise.resolve(),
+    options: {
+      start: () => {
+        steps.push("options");
+        return new Promise(() => undefined);
+      },
+    },
   });
-  expect(steps).toEqual(["listening", "models"]);
+  expect(steps).toEqual(["listening", "options", "models"]);
 });

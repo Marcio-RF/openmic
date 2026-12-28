@@ -30,7 +30,9 @@ const CALLS = [
     command: "widget_state",
     windows: ["widget"],
     isExpected: (answer: unknown) =>
-      (answer as { kind?: unknown } | null)?.kind === "idle",
+      ["idle", "fab"].includes(
+        String((answer as { kind?: unknown } | null)?.kind),
+      ),
   },
   {
     command: "diagnostics",
@@ -164,7 +166,7 @@ async function save(name: string, text: string, url: string) {
   );
 }
 
-/** Presses each button as `widget.rs` does. With no Ditado, they do nothing. */
+/** Presses each button and the circle as `widget.rs` does. With no Ditado, they do nothing. */
 async function checkPresses(
   url: string,
   send: (event: string, payload: unknown) => Promise<unknown>,
@@ -172,12 +174,13 @@ async function checkPresses(
   const places = (await evaluate(
     url,
     `window.pressed = [];
-    [...document.querySelectorAll("main button")].map((button) => {
+    [...document.querySelectorAll("main button, main .circle")].map((button) => {
+      const label = button.ariaLabel ?? button.className;
       // Once, because a button may stay from one state to the next.
-      button.addEventListener("click", () => pressed.push(button.ariaLabel), { once: true });
+      button.addEventListener("click", () => pressed.push(label), { once: true });
       const { x, y, width, height } = button.getBoundingClientRect();
       return {
-        label: button.ariaLabel,
+        label,
         x: (x + width / 2) * devicePixelRatio,
         y: (y + height / 2) * devicePixelRatio,
       };
@@ -226,6 +229,18 @@ async function checkWidget(widgetUrl: string, settingsUrl: string) {
     console.log(`\n=== widget, ${name} ===\n${text}`);
     if ((text === "") !== (name === "idle"))
       throw new Error(`The Widget did not show the state ${name}.`);
+    // As `ROOM` in `widget.rs` has it. The FAB would jump at each Ditado.
+    const fromBottom = await evaluate(
+      widgetUrl,
+      `(() => {
+        const circle = document.querySelector("main .circle")?.getBoundingClientRect();
+        return circle ? innerHeight - (circle.top + circle.bottom) / 2 : 48;
+      })()`,
+    );
+    if (Math.abs(Number(fromBottom) - 48) > 0.5)
+      throw new Error(
+        `In the state ${name}, the circle is ${String(fromBottom)} pixels from the bottom, and not 48.`,
+      );
     await save(`widget-${name}`, text, widgetUrl);
     await checkPresses(widgetUrl, send);
   }

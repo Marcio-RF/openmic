@@ -1,0 +1,65 @@
+{
+  "description": "The place of the FAB is stored with the other options of Windows",
+  "documents": {
+    "settings": {
+      "version": 1,
+      "data": {
+        "sounds": false,
+        "windows": {
+          "showFab": true,
+          "startWithWindows": false,
+          "fabPosition": {
+            "x": -1200,
+            "y": 640
+          }
+        }
+      }
+    }
+  },
+  "clock": "2026-01-02T03:04:05.000Z",
+  "systemLanguage": "pt-BR",
+  "http": [],
+  "call": {
+    "operation": "changeSettings",
+    "input": {
+      "windows": {
+        "fabPosition": {
+          "x": 10,
+          "y": 20
+        }
+      }
+    }
+  },
+  "expect": {
+    "result": {
+      "value": {
+        "sounds": false,
+        "windows": {
+          "showFab": true,
+          "startWithWindows": false,
+          "fabPosition": {
+            "x": 10,
+            "y": 20
+          }
+        }
+      }
+    },
+    "requests": [],
+    "documents": {
+      "settings": {
+        "version": 1,
+        "data": {
+          "sounds": false,
+          "windows": {
+            "showFab": true,
+            "startWithWindows": false,
+            "fabPosition": {
+              "x": 10,
+              "y": 20
+            }
+          }
+        }
+      }
+    }
+  }
+}

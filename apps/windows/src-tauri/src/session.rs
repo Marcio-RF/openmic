@@ -80,6 +80,8 @@ pub enum WidgetState {
     /// Nothing, for now.
     #[default]
     Idle,
+    /// At rest, for the user to click.
+    Fab,
     Recording,
     Processing,
     /// The text is in the field.
@@ -177,6 +179,9 @@ pub struct Session {
     /// Of the current Ditado, or of the last one.
     id: Id,
     phase: Phase,
+    /// Whether the Widget is on the screen even at rest.
+    has_fab: bool,
+    is_silent: bool,
     /// `None` while it is still being looked for.
     origin: Option<Origin>,
     /// The end of a recording that waits for `origin`: that of a password field
@@ -224,6 +229,7 @@ impl Session {
 
     pub fn widget(&self) -> WidgetState {
         match self.phase {
+            Phase::Idle if self.has_fab => WidgetState::Fab,
             Phase::Idle => WidgetState::Idle,
             Phase::Recording { .. } => WidgetState::Recording,
             Phase::Processing { .. } | Phase::Inserting | Phase::Pasting | Phase::Copying => {
@@ -232,6 +238,47 @@ impl Session {
             Phase::Done => WidgetState::Done,
             Phase::Notice(notice) => WidgetState::Notice { notice },
         }
+    }
+
+    /// What the user chose in the settings, from now on.
+    pub fn on_settings(&mut self, has_fab: bool, has_sounds: bool) -> Vec<Effect> {
+        self.has_fab = has_fab;
+        self.is_silent = !has_sounds;
+        vec![]
+    }
+
+    /// `window` and `has_key` are as in `on_gesture`. Another click falls on the
+    /// Widget, which then calls `on_finish`.
+    pub fn on_fab_click(
+        &mut self,
+        window: Option<Window>,
+        has_key: impl FnOnce() -> bool,
+    ) -> Vec<Effect> {
+        match self.phase {
+            Phase::Idle => self.start(window, has_key),
+            _ => vec![],
+        }
+    }
+
+    fn start(&mut self, window: Option<Window>, has_key: impl FnOnce() -> bool) -> Vec<Effect> {
+        if !has_key() {
+            return vec![Effect::OpenKeySettings];
+        }
+        self.id += 1;
+        self.phase = Phase::Recording { window };
+        self.origin = None;
+        self.recorded = None;
+        let id = self.id;
+        // The recording does not wait, or the first word could be lost.
+        vec![
+            Effect::StartRecording(id),
+            Effect::FindOrigin { id, window },
+        ]
+    }
+
+    /// Nothing, if the user does not want the sounds.
+    fn play(&self, sound: Sound) -> Option<Effect> {
+        (!self.is_silent).then_some(Effect::PlaySound(sound))
     }
 
     /// `window` is the one in front now. `has_key` is only asked when a Ditado
@@ -244,20 +291,11 @@ impl Session {
     ) -> Vec<Effect> {
         match (gesture, self.phase) {
             (Gesture::Started { .. }, Phase::Idle | Phase::Done | Phase::Notice(_)) => {
-                if !has_key() {
-                    return vec![Effect::OpenKeySettings];
-                }
-                self.id += 1;
-                self.phase = Phase::Recording { window };
-                self.origin = None;
-                self.recorded = None;
-                let id = self.id;
-                // The recording does not wait, or the first word could be lost.
-                vec![
-                    Effect::StartRecording(id),
-                    Effect::FindOrigin { id, window },
-                ]
+                self.start(window, has_key)
             }
+            // Only the FAB started it: the shortcut knows of its own Ditados,
+            // and finishes them with another gesture.
+            (Gesture::Started { .. }, Phase::Recording { .. }) => self.on_finish(),
             (Gesture::Finished { .. }, _) => self.on_finish(),
             // The other ways to cancel are of the shortcut, which only has to do
             // with the recording.
@@ -276,10 +314,9 @@ impl Session {
             return vec![];
         };
         self.phase = Phase::Processing { window };
-        vec![
-            Effect::StopRecording(self.id),
-            Effect::PlaySound(Sound::RecordingFinished),
-        ]
+        let mut effects = vec![Effect::StopRecording(self.id)];
+        effects.extend(self.play(Sound::RecordingFinished));
+        effects
     }
 
     /// The ✕ of the Widget.
@@ -304,10 +341,11 @@ impl Session {
 
     pub fn on_recording_started(&mut self, id: Id) -> Vec<Effect> {
         match self.phase_of(id) {
-            Phase::Recording { .. } => vec![
-                Effect::TellCoreStarted(id),
-                Effect::PlaySound(Sound::RecordingStarted),
-            ],
+            Phase::Recording { .. } => {
+                let mut effects = vec![Effect::TellCoreStarted(id)];
+                effects.extend(self.play(Sound::RecordingStarted));
+                effects
+            }
             // It finished before the microphone opened.
             Phase::Processing { .. } => vec![Effect::TellCoreStarted(id)],
             _ => vec![],
@@ -885,6 +923,90 @@ mod tests {
     }
 
     #[test]
+    fn a_click_on_the_fab_starts_a_ditado_and_another_finishes_it() {
+        let mut session = Session::default();
+        session.on_settings(true, true);
+        assert_eq!(session.widget(), WidgetState::Fab);
+
+        assert_eq!(session.on_fab_click(WINDOW, || true), started(1));
+        assert_eq!(session.widget(), WidgetState::Recording);
+        session.on_origin(1, origin());
+        assert_eq!(session.on_finish(), STOP);
+        session.on_recorded(1, DURATION);
+        assert_eq!(session.on_fab_click(WINDOW, || true), []);
+        assert_eq!(
+            session.on_answer(1, text("Olá!"))[1],
+            Effect::Insert {
+                id: 1,
+                window: WINDOW,
+                origin: origin(),
+                text: DictatedText("Olá!".into())
+            }
+        );
+        session.on_inserted(1, Ok(Outcome::Inserted));
+        assert_eq!(session.widget(), WidgetState::Done);
+        session.on_done_seen(1);
+        assert_eq!(session.widget(), WidgetState::Fab);
+    }
+
+    #[test]
+    fn after_a_notice_the_fab_is_back() {
+        let mut session = Session::default();
+        session.on_settings(true, true);
+        session.on_fab_click(WINDOW, || true);
+        session.on_origin(1, Err(Refusal::Password));
+        assert_eq!(session.widget(), notice(Notice::PasswordField));
+        session.on_notice_seen(1);
+        assert_eq!(session.widget(), WidgetState::Fab);
+    }
+
+    #[test]
+    fn without_a_key_the_fab_opens_the_settings() {
+        let mut session = Session::default();
+        session.on_settings(true, true);
+        assert_eq!(
+            session.on_fab_click(WINDOW, || false),
+            [Effect::OpenKeySettings]
+        );
+        assert_eq!(session.widget(), WidgetState::Fab);
+    }
+
+    #[test]
+    fn a_tap_of_the_shortcut_finishes_what_the_fab_started() {
+        let mut session = Session::default();
+        session.on_fab_click(WINDOW, || true);
+
+        assert_eq!(session.gesture(STARTED), STOP);
+        assert_eq!(session.gesture(HANDS_FREE), []);
+        assert_eq!(session.widget(), WidgetState::Processing);
+    }
+
+    #[test]
+    fn a_fab_that_is_switched_off_during_a_ditado_is_not_there_after_it() {
+        let mut session = processing();
+        session.on_settings(true, true);
+        assert_eq!(session.widget(), WidgetState::Processing);
+        session.on_settings(false, true);
+        session.on_cancel();
+        assert_eq!(session.widget(), WidgetState::Idle);
+    }
+
+    #[test]
+    fn without_the_sounds_a_ditado_begins_and_ends_in_silence() {
+        let mut session = Session::default();
+        session.on_settings(false, false);
+        session.gesture(STARTED);
+        assert_eq!(
+            session.on_recording_started(1),
+            [Effect::TellCoreStarted(1)]
+        );
+        assert_eq!(
+            session.gesture(finished(FinishedBy::Hold)),
+            [Effect::StopRecording(1)]
+        );
+    }
+
+    #[test]
     fn a_microphone_that_opens_after_the_end_of_the_recording_makes_no_sound() {
         let mut session = Session::default();
         session.gesture(STARTED);
@@ -899,6 +1021,7 @@ mod tests {
     fn the_states_of_the_widget_have_the_shape_that_its_window_reads() {
         assert_variants!(include_str!("../../wire/widget-state.json"), WidgetState, {
             WidgetState::Idle => "idle": WidgetState::Idle,
+            WidgetState::Fab => "fab": WidgetState::Fab,
             WidgetState::Recording => "recording": WidgetState::Recording,
             WidgetState::Processing => "processing": WidgetState::Processing,
             WidgetState::Done => "done": WidgetState::Done,
