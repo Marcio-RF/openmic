@@ -115,6 +115,7 @@ fn set_up(app: &App, instance: SingleInstance) -> Result<(), Box<dyn std::error:
     screens::create(app, &strings)?;
     widget.take_mouse(app.handle())?;
     tray::create(app, &strings)?;
+    screens::create_main(app, &strings)?;
 
     let handle = app.handle().clone();
     instance.on_second_launch(move || screens::show(&handle, screens::SETTINGS));

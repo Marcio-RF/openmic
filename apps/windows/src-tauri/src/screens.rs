@@ -16,11 +16,19 @@ pub const DIAGNOSTICS: &str = "diagnostics";
 /// Only `widget.rs` shows and hides it: `show` would give it the focus.
 pub const WIDGET: &str = "widget";
 
-pub fn create(app: &App, strings: &Strings) -> tauri::Result<()> {
-    let name = app.package_info().name.clone();
+/// Its page calls the commands as soon as it loads, even before this returns. So
+/// all that they use has to exist already.
+pub fn create_main(app: &App, strings: &Strings) -> tauri::Result<()> {
+    let name = &app.package_info().name;
     hidden(app, SETTINGS, &format!("{name}: {}", strings.settings))
         .inner_size(760.0, 640.0)
         .build()?;
+    Ok(())
+}
+
+/// The other windows.
+pub fn create(app: &App, strings: &Strings) -> tauri::Result<()> {
+    let name = app.package_info().name.clone();
     hidden(app, WIDGET, &format!("{name}: {}", strings.widget))
         .inner_size(widget::WIDTH, widget::HEIGHT)
         // See `widget.rs` for how a click leaves the focus in the app in use.
