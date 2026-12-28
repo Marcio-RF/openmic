@@ -54,10 +54,20 @@ variant also has Diagnostics, which lists the recognized Ctrl+Win gestures.
 
 To dictate, save your Groq key in the settings, put the cursor in a field and
 use Ctrl+Win: tap it to start and again to finish, or hold it while you speak.
-The text goes in through the clipboard: it replaces what you had there and stays
-in the Windows clipboard history. Diagnostics shows what came of the last
-insertion, without the text. When a dictation gives no text, or a text that
-could not be cleaned, the log says so.
+The text only goes into the field where you started, through the clipboard, which
+then gets back what you had there. The text does not stay in the clipboard
+history (Win+V). If it cannot go in, or if nobody can tell whether it did, it is
+left in the clipboard for you to paste, and then it is in the history, but never
+in the sync with other devices. In a password field there is no dictation.
+Diagnostics shows what came of the last insertion, without the text.
+
+The Widget, above the taskbar, shows the dictation: ✓ finishes it, and ✕ or Esc
+cancels it. A recording lasts up to 5 minutes, with a countdown in the last 30
+seconds, and one that is too short or silent is discarded. If a dictation fails,
+its audio is kept until the app closes, only the last one, to try again from the
+Widget or from the tray menu. The General section of the settings has the FAB, a
+button that is always on the screen to dictate with the mouse, the start with
+Windows, and the sounds.
 
 The log file tells, with the date and time, when a dictation fails, when its
 text could not be cleaned or may not be in the field, and when the microphone,
@@ -74,8 +84,11 @@ text, the text of a field or the Groq key: it only takes a `Line`
 
 `pnpm --filter @openmic/windows dev-check [absolute folder]` starts the dev app,
 prints the text of each window, checks that each one can call only its own
-commands, with calls that change nothing, and stops the app. With a folder, it
-saves there the text and a screenshot of each window: compare two runs with
+commands, with calls that change nothing, and stops the app. It also shows each
+state of the Widget in its page, with the window hidden, and checks that the text
+fits, that the circle stays in place and that each button can be pressed. With a
+folder, it saves there the text and a screenshot of each window and of each state
+of the Widget: compare two runs with
 `git diff --no-index`. A new command that changes nothing can join `CALLS` in
 `apps/windows/scripts/dev-check.ts`.
 
