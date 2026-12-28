@@ -2,8 +2,11 @@
 
 /// The Widget gets a level this often.
 const LEVELS_PER_SECOND: u32 = 20;
-/// In dBFS: a quiet room is about the first, and a voice near the microphone
-/// about the second.
+/// A voice lasts at least this many periods. A click of a key or of the mouse
+/// does not, and must not pass for one.
+const VOICE_PERIODS: usize = 3;
+/// In dBFS, and only for the wave: a quiet room is about the first, and a voice
+/// near the microphone about the second.
 const SILENCE_DB: f32 = -55.0;
 const LOUD_DB: f32 = -15.0;
 
@@ -12,6 +15,8 @@ pub struct Meter {
     period: u32,
     heard: u32,
     sum_of_squares: f32,
+    /// The loudest periods until now, from the loudest on.
+    loudest: [f32; VOICE_PERIODS],
 }
 
 impl Meter {
@@ -20,7 +25,19 @@ impl Meter {
             period: (sample_rate / LEVELS_PER_SECOND).max(1),
             heard: 0,
             sum_of_squares: 0.0,
+            loudest: [0.0; VOICE_PERIODS],
         }
+    }
+
+    fn keep_if_loud(&mut self, rms: f32) {
+        let quietest = &mut self.loudest[VOICE_PERIODS - 1];
+        *quietest = quietest.max(rms);
+        self.loudest.sort_by(|one, other| other.total_cmp(one));
+    }
+
+    /// How loud the voice got in all that was heard, in dBFS.
+    pub fn loudness_db(&self) -> i16 {
+        decibels(self.loudest[VOICE_PERIODS - 1]).round() as i16
     }
 
     /// Gives the level of each period that these samples complete, from 0
@@ -30,7 +47,9 @@ impl Meter {
             self.sum_of_squares += sample * sample;
             self.heard += 1;
             if self.heard == self.period {
-                on_level(level((self.sum_of_squares / self.period as f32).sqrt()));
+                let rms = (self.sum_of_squares / self.period as f32).sqrt();
+                on_level(level(rms));
+                self.keep_if_loud(rms);
                 self.heard = 0;
                 self.sum_of_squares = 0.0;
             }
@@ -40,8 +59,11 @@ impl Meter {
 
 /// The ear hears ratios, so the scale is in decibels.
 fn level(rms: f32) -> f32 {
-    let db = 20.0 * rms.max(f32::MIN_POSITIVE).log10();
-    ((db - SILENCE_DB) / (LOUD_DB - SILENCE_DB)).clamp(0.0, 1.0)
+    ((decibels(rms) - SILENCE_DB) / (LOUD_DB - SILENCE_DB)).clamp(0.0, 1.0)
+}
+
+fn decibels(rms: f32) -> f32 {
+    20.0 * rms.max(f32::MIN_POSITIVE).log10()
 }
 
 #[cfg(test)]
@@ -64,6 +86,26 @@ mod tests {
             .sum();
         assert_eq!(count, 20);
         assert_eq!(levels(&mut Meter::new(48_000), &second).len(), 20);
+    }
+
+    #[test]
+    fn the_loudness_is_that_of_the_voice_and_not_of_the_silence_around_it_nor_of_a_click() {
+        // One period of each amplitude: 0.01 is -40 dBFS, and 0.001 is -60.
+        let loudness = |amplitudes: &[f32]| {
+            let mut meter = Meter::new(48_000);
+            for amplitude in amplitudes {
+                levels(&mut meter, &[*amplitude, -amplitude].repeat(1_200));
+            }
+            meter.loudness_db()
+        };
+        let quiet = [0.001; 40];
+        assert_eq!(loudness(&quiet), -60);
+        assert_eq!(loudness(&[&quiet[..], &[0.01; 3], &quiet].concat()), -40);
+        // It is not all in one piece, nor always as loud.
+        assert_eq!(loudness(&[0.01, 0.001, 0.1, 0.001, 0.01]), -40);
+        assert_eq!(loudness(&[&quiet[..], &[0.5; 2], &quiet].concat()), -60);
+        assert!(loudness(&[0.0; 40]) <= -100);
+        assert!(loudness(&[]) <= -100);
     }
 
     #[test]

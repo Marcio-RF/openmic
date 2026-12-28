@@ -13,6 +13,23 @@ use crate::{
     insertion::{Origin, Outcome, Refusal, Window},
 };
 
+/// The longest recording. The Ditado goes on with what was said until then.
+const LONGEST_RECORDING: Duration = Duration::from_secs(5 * 60);
+/// How long before that the Widget begins to count down.
+const COUNTDOWN: Duration = Duration::from_secs(30);
+
+/// A shorter recording has no word in it.
+const SHORTEST_RECORDING: Duration = Duration::from_millis(500);
+/// A recording that is not even this loud, in dBFS, is taken as silence. The
+/// noise of a quiet room is at about -60, and someone who speaks low at -45, or
+/// at -51 if only one of the two channels of the microphone works.
+///
+/// Lower it if a Ditado of someone who speaks low ends in "nothing heard": the
+/// log has how loud each discarded recording was. Raise it only if silence gets
+/// to Groq, and never up to the low voices: a lost Ditado is worse than a
+/// request in vain.
+const SILENCE_THRESHOLD_DB: i16 = -55;
+
 /// Tells one Ditado from another, so that nothing late reaches the next one.
 pub type Id = u64;
 
@@ -40,6 +57,12 @@ pub enum Effect {
         duration: Duration,
     },
     DeleteAudio(Id),
+    /// The recording was not worth asking the core. It goes to the log, to
+    /// adjust `SILENCE_THRESHOLD_DB`.
+    ReportNothingHeard {
+        duration: Duration,
+        loudness_db: i16,
+    },
     /// Asks `on_pasting` before it changes anything, and comes back as
     /// `on_inserted`.
     Insert {
@@ -55,6 +78,11 @@ pub enum Effect {
     Copy {
         id: Id,
         text: DictatedText,
+    },
+    /// Comes back as `on_time` when the clock of the app is at `at`.
+    WakeAt {
+        id: Id,
+        at: Duration,
     },
     /// Comes back as `on_done_seen`, when the user had the time to see it.
     KeepDone(Id),
@@ -75,7 +103,11 @@ pub enum Sound {
 
 /// What the Widget shows: `WidgetState` in `src/native.ts`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum WidgetState {
     /// Nothing, for now.
     #[default]
@@ -83,6 +115,10 @@ pub enum WidgetState {
     /// At rest, for the user to click.
     Fab,
     Recording,
+    /// The last seconds of the longest recording.
+    Ending {
+        seconds_left: u64,
+    },
     Processing,
     /// The text is in the field.
     Done,
@@ -102,6 +138,8 @@ pub enum Notice {
     NotCopied,
     /// There is no Ditado in a password field.
     PasswordField,
+    /// The recording was too short, or had no voice.
+    NothingHeard,
 }
 
 /// What the user said. Not even `Debug` shows it, so that no log has it.
@@ -182,6 +220,8 @@ pub struct Session {
     /// Whether the Widget is on the screen even at rest.
     has_fab: bool,
     is_silent: bool,
+    /// When the recording gets to `LONGEST_RECORDING`, in the clock of the app.
+    limit: Duration,
     /// `None` while it is still being looked for.
     origin: Option<Origin>,
     /// The end of a recording that waits for `origin`: that of a password field
@@ -197,6 +237,8 @@ enum Phase {
     Idle,
     Recording {
         window: Option<Window>,
+        /// Only during the `COUNTDOWN`.
+        seconds_left: Option<u64>,
     },
     /// From the end of the recording to the answer of the core.
     Processing {
@@ -231,6 +273,10 @@ impl Session {
         match self.phase {
             Phase::Idle if self.has_fab => WidgetState::Fab,
             Phase::Idle => WidgetState::Idle,
+            Phase::Recording {
+                seconds_left: Some(seconds_left),
+                ..
+            } => WidgetState::Ending { seconds_left },
             Phase::Recording { .. } => WidgetState::Recording,
             Phase::Processing { .. } | Phase::Inserting | Phase::Pasting | Phase::Copying => {
                 WidgetState::Processing
@@ -265,7 +311,10 @@ impl Session {
             return vec![Effect::OpenKeySettings];
         }
         self.id += 1;
-        self.phase = Phase::Recording { window };
+        self.phase = Phase::Recording {
+            window,
+            seconds_left: None,
+        };
         self.origin = None;
         self.recorded = None;
         let id = self.id;
@@ -310,7 +359,7 @@ impl Session {
 
     /// The ✓ of the Widget.
     pub fn on_finish(&mut self) -> Vec<Effect> {
-        let Phase::Recording { window } = self.phase else {
+        let Phase::Recording { window, .. } = self.phase else {
             return vec![];
         };
         self.phase = Phase::Processing { window };
@@ -339,11 +388,38 @@ impl Session {
         }
     }
 
-    pub fn on_recording_started(&mut self, id: Id) -> Vec<Effect> {
+    /// `now` is the time since any fixed moment, always the same one.
+    pub fn on_time(&mut self, id: Id, now: Duration) -> Vec<Effect> {
+        let Phase::Recording { window, .. } = self.phase_of(id) else {
+            return vec![];
+        };
+        let left = self.limit.saturating_sub(now);
+        if left.is_zero() {
+            return self.on_finish();
+        }
+        // Rounded up, so that the last second does not show a zero.
+        let seconds = left.as_nanos().div_ceil(1_000_000_000) as u64;
+        let (seconds_left, next) = if left > COUNTDOWN {
+            (None, COUNTDOWN)
+        } else {
+            (Some(seconds), Duration::from_secs(seconds - 1))
+        };
+        self.phase = Phase::Recording {
+            window,
+            seconds_left,
+        };
+        let at = self.limit - next;
+        vec![Effect::WakeAt { id, at }]
+    }
+
+    /// `now` is as in `on_time`.
+    pub fn on_recording_started(&mut self, id: Id, now: Duration) -> Vec<Effect> {
         match self.phase_of(id) {
             Phase::Recording { .. } => {
                 let mut effects = vec![Effect::TellCoreStarted(id)];
                 effects.extend(self.play(Sound::RecordingStarted));
+                self.limit = now + LONGEST_RECORDING;
+                effects.extend(self.on_time(id, now));
                 effects
             }
             // It finished before the microphone opened.
@@ -374,8 +450,20 @@ impl Session {
         }
     }
 
-    pub fn on_recorded(&mut self, id: Id, duration: Duration) -> Vec<Effect> {
+    /// `loudness_db` is that of `Audio`.
+    pub fn on_recorded(&mut self, id: Id, duration: Duration, loudness_db: i16) -> Vec<Effect> {
         match self.phase_of(id) {
+            Phase::Processing { .. }
+                if duration < SHORTEST_RECORDING || loudness_db < SILENCE_THRESHOLD_DB =>
+            {
+                let mut effects = self.on_cancel();
+                effects.push(Effect::ReportNothingHeard {
+                    duration,
+                    loudness_db,
+                });
+                effects.push(self.notify(Notice::NothingHeard));
+                effects
+            }
             Phase::Processing { .. } if self.origin.is_none() => {
                 self.recorded = Some(duration);
                 vec![]
@@ -392,7 +480,10 @@ impl Session {
         self.phase = Phase::Idle;
         let mut effects = vec![Effect::DeleteAudio(id)];
         match answer {
-            Answer::Text { text, .. } if text.0.is_empty() => {}
+            // There was a sound, but no words.
+            Answer::Text { text, .. } if text.0.is_empty() => {
+                effects.push(self.notify(Notice::NothingHeard));
+            }
             Answer::Text { text, warnings } => {
                 self.phase = Phase::Inserting;
                 effects.extend(warnings.into_iter().map(Effect::Warn));
@@ -490,6 +581,10 @@ mod tests {
 
     const WINDOW: Option<Window> = Some(Window(7));
     const DURATION: Duration = Duration::from_millis(4200);
+    /// How loud a normal voice is, in dBFS.
+    const VOICE: i16 = -30;
+    /// When the microphone opened, in the clock of the app.
+    const OPENED: Duration = Duration::from_secs(1_000);
     const STARTED: Gesture = Gesture::Started {
         pressed_last: Modifier::Win,
     };
@@ -508,6 +603,15 @@ mod tests {
 
     fn origin() -> Origin {
         Ok(vec![4, 2])
+    }
+
+    /// The clock of the app, that long after the microphone opened.
+    fn after(ms: u64) -> Duration {
+        OPENED + Duration::from_millis(ms)
+    }
+
+    fn wake(at: Duration) -> Effect {
+        Effect::WakeAt { id: 1, at }
     }
 
     fn started(id: Id) -> [Effect; 2] {
@@ -550,10 +654,10 @@ mod tests {
     fn processing() -> Session {
         let mut session = Session::default();
         session.gesture(STARTED);
-        session.on_recording_started(1);
+        session.on_recording_started(1, OPENED);
         session.on_origin(1, origin());
         session.gesture(finished(FinishedBy::Hold));
-        session.on_recorded(1, DURATION);
+        session.on_recorded(1, DURATION, VOICE);
         session
     }
 
@@ -576,10 +680,11 @@ mod tests {
         assert_eq!(session.gesture(STARTED), started(1));
         assert!(session.is_recording());
         assert_eq!(
-            session.on_recording_started(1),
+            session.on_recording_started(1, OPENED),
             [
                 Effect::TellCoreStarted(1),
-                Effect::PlaySound(Sound::RecordingStarted)
+                Effect::PlaySound(Sound::RecordingStarted),
+                wake(after(270_000))
             ]
         );
         assert_eq!(session.on_origin(1, origin()), []);
@@ -590,7 +695,7 @@ mod tests {
         );
         assert!(!session.is_recording());
         assert_eq!(
-            session.on_recorded(1, DURATION),
+            session.on_recorded(1, DURATION, VOICE),
             [Effect::AskCore {
                 id: 1,
                 duration: DURATION
@@ -642,7 +747,7 @@ mod tests {
                 [Effect::DiscardRecording(1), Effect::TellCoreCancelled(1)]
             );
             // It was still starting.
-            assert_eq!(session.on_recording_started(1), []);
+            assert_eq!(session.on_recording_started(1, OPENED), []);
             assert_eq!(session.gesture(finished(FinishedBy::Hold)), []);
             assert_eq!(session.gesture(STARTED), started(2));
         }
@@ -655,14 +760,14 @@ mod tests {
         session.gesture(STARTED);
         // Before the microphone is open: the user is already talking.
         assert_eq!(session.widget(), WidgetState::Recording);
-        session.on_recording_started(1);
+        session.on_recording_started(1, OPENED);
         session.on_origin(1, origin());
         session.gesture(HANDS_FREE);
         assert_eq!(session.widget(), WidgetState::Recording);
 
         session.gesture(finished(FinishedBy::Tap));
         assert_eq!(session.widget(), WidgetState::Processing);
-        session.on_recorded(1, DURATION);
+        session.on_recorded(1, DURATION, VOICE);
         session.on_answer(1, text("Olá!"));
         assert_eq!(session.widget(), WidgetState::Processing);
         session.on_pasting(1);
@@ -751,7 +856,7 @@ mod tests {
         assert_eq!(session.widget(), notice(Notice::PasswordField));
         assert!(!session.is_recording());
         // The keys are still down, and the microphone was still opening.
-        assert_eq!(session.on_recording_started(1), []);
+        assert_eq!(session.on_recording_started(1, OPENED), []);
         assert_eq!(session.gesture(finished(FinishedBy::Hold)), []);
         assert_eq!(session.widget(), notice(Notice::PasswordField));
     }
@@ -762,7 +867,7 @@ mod tests {
             let mut session = Session::default();
             session.gesture(STARTED);
             session.gesture(finished(FinishedBy::Hold));
-            assert_eq!(session.on_recorded(1, DURATION), []);
+            assert_eq!(session.on_recorded(1, DURATION, VOICE), []);
             session
         };
         let (id, duration) = (1, DURATION);
@@ -788,7 +893,10 @@ mod tests {
         session.gesture(STARTED);
         session.gesture(finished(FinishedBy::Hold));
         session.on_origin(1, Err(Refusal::Password));
-        assert_eq!(session.on_recorded(1, DURATION), [Effect::DeleteAudio(1)]);
+        assert_eq!(
+            session.on_recorded(1, DURATION, VOICE),
+            [Effect::DeleteAudio(1)]
+        );
         assert_eq!(session.widget(), notice(Notice::PasswordField));
     }
 
@@ -799,7 +907,7 @@ mod tests {
         assert_eq!(session.on_origin(1, Err(Refusal::NotEditable)), []);
         assert!(session.is_recording());
         session.gesture(finished(FinishedBy::Hold));
-        session.on_recorded(1, DURATION);
+        session.on_recorded(1, DURATION, VOICE);
         let effects = session.on_answer(1, text("Olá!"));
         let Some(Effect::Insert { origin, .. }) = effects.last() else {
             panic!("{effects:?}");
@@ -819,7 +927,7 @@ mod tests {
         assert_eq!(session.widget(), WidgetState::Recording);
         // The field of the first one says nothing about this one.
         session.gesture(finished(FinishedBy::Hold));
-        assert_eq!(session.on_recorded(2, DURATION), []);
+        assert_eq!(session.on_recorded(2, DURATION, VOICE), []);
     }
 
     #[test]
@@ -855,7 +963,7 @@ mod tests {
         for cancel in CANCELS {
             let mut session = Session::default();
             session.gesture(STARTED);
-            session.on_recording_started(1);
+            session.on_recording_started(1, OPENED);
             assert!(session.can_cancel());
 
             assert_eq!(
@@ -891,7 +999,10 @@ mod tests {
         session.gesture(finished(FinishedBy::Hold));
         session.on_cancel();
 
-        assert_eq!(session.on_recorded(1, DURATION), [Effect::DeleteAudio(1)]);
+        assert_eq!(
+            session.on_recorded(1, DURATION, VOICE),
+            [Effect::DeleteAudio(1)]
+        );
     }
 
     #[test]
@@ -932,7 +1043,7 @@ mod tests {
         assert_eq!(session.widget(), WidgetState::Recording);
         session.on_origin(1, origin());
         assert_eq!(session.on_finish(), STOP);
-        session.on_recorded(1, DURATION);
+        session.on_recorded(1, DURATION, VOICE);
         assert_eq!(session.on_fab_click(WINDOW, || true), []);
         assert_eq!(
             session.on_answer(1, text("Olá!"))[1],
@@ -997,8 +1108,8 @@ mod tests {
         session.on_settings(false, false);
         session.gesture(STARTED);
         assert_eq!(
-            session.on_recording_started(1),
-            [Effect::TellCoreStarted(1)]
+            session.on_recording_started(1, OPENED),
+            [Effect::TellCoreStarted(1), wake(after(270_000))]
         );
         assert_eq!(
             session.gesture(finished(FinishedBy::Hold)),
@@ -1012,7 +1123,7 @@ mod tests {
         session.gesture(STARTED);
         session.gesture(finished(FinishedBy::Hold));
         assert_eq!(
-            session.on_recording_started(1),
+            session.on_recording_started(1, OPENED),
             [Effect::TellCoreStarted(1)]
         );
     }
@@ -1023,6 +1134,7 @@ mod tests {
             WidgetState::Idle => "idle": WidgetState::Idle,
             WidgetState::Fab => "fab": WidgetState::Fab,
             WidgetState::Recording => "recording": WidgetState::Recording,
+            WidgetState::Ending { .. } => "ending": WidgetState::Ending { seconds_left: 30 },
             WidgetState::Processing => "processing": WidgetState::Processing,
             WidgetState::Done => "done": WidgetState::Done,
             WidgetState::Notice { .. } => "notice": notice(Notice::Copied),
@@ -1031,6 +1143,7 @@ mod tests {
             Notice::Copied => "copied": Notice::Copied,
             Notice::NotCopied => "notCopied": Notice::NotCopied,
             Notice::PasswordField => "passwordField": Notice::PasswordField,
+            Notice::NothingHeard => "nothingHeard": Notice::NothingHeard,
         });
     }
 
@@ -1046,6 +1159,179 @@ mod tests {
         assert_eq!(session.gesture(HANDS_FREE), []);
         assert_eq!(session.gesture(finished(FinishedBy::Hold)), []);
         assert_eq!(session.gesture(STARTED), started(1));
+    }
+
+    #[test]
+    fn a_recording_too_short_or_too_quiet_is_deleted_with_a_notice_that_goes_away() {
+        for (ms, loudness_db, is_heard) in [
+            (499, VOICE, false),
+            (500, VOICE, true),
+            (0, -100, false),
+            // The noise of a quiet room.
+            (4_200, -60, false),
+            // Someone who speaks low.
+            (4_200, -45, true),
+            // The same, in a microphone with a dead channel.
+            (4_200, -51, true),
+            (300_000, -60, false),
+        ] {
+            let mut session = recording();
+            session.on_settings(true, true);
+            session.on_finish();
+            let duration = Duration::from_millis(ms);
+            let effects = session.on_recorded(1, duration, loudness_db);
+            if is_heard {
+                assert_eq!(effects, [Effect::AskCore { id: 1, duration }]);
+                continue;
+            }
+            assert_eq!(
+                effects,
+                [
+                    Effect::DeleteAudio(1),
+                    Effect::TellCoreCancelled(1),
+                    Effect::ReportNothingHeard {
+                        duration,
+                        loudness_db
+                    },
+                    Effect::KeepNotice(1)
+                ]
+            );
+            assert_eq!(session.widget(), notice(Notice::NothingHeard));
+            assert!(!session.can_cancel());
+            session.on_notice_seen(1);
+            assert_eq!(session.widget(), WidgetState::Fab);
+        }
+    }
+
+    #[test]
+    fn a_recording_without_a_voice_does_not_wait_for_the_field() {
+        let mut session = Session::default();
+        session.gesture(STARTED);
+        session.gesture(finished(FinishedBy::Hold));
+        session.on_recorded(1, DURATION, -100);
+        assert_eq!(session.widget(), notice(Notice::NothingHeard));
+        assert_eq!(session.on_origin(1, origin()), []);
+        assert_eq!(session.widget(), notice(Notice::NothingHeard));
+    }
+
+    #[test]
+    fn a_new_activation_during_the_processing_is_ignored_and_the_ditado_goes_on() {
+        type Activation = fn(&mut Session) -> Vec<Effect>;
+        const ACTIVATIONS: [Activation; 2] = [
+            |session| session.gesture(STARTED),
+            |session| session.on_fab_click(WINDOW, || true),
+        ];
+        for activate in ACTIVATIONS {
+            let mut session = recording();
+            session.on_finish();
+            assert_eq!(activate(&mut session), []);
+            assert_eq!(session.on_recorded(1, DURATION, VOICE).len(), 1);
+            assert_eq!(activate(&mut session), []);
+            session.on_answer(1, text("Olá!"));
+            assert_eq!(activate(&mut session), []);
+            assert!(session.on_pasting(1));
+            assert_eq!(activate(&mut session), []);
+            assert_eq!(session.widget(), WidgetState::Processing);
+            assert_eq!(
+                session.on_inserted(1, Ok(Outcome::Inserted)),
+                [Effect::KeepDone(1)]
+            );
+        }
+    }
+
+    /// Its first Ditado is being recorded, with no key held.
+    fn recording() -> Session {
+        let mut session = Session::default();
+        session.gesture(STARTED);
+        session.on_recording_started(1, OPENED);
+        session.on_origin(1, origin());
+        session.gesture(HANDS_FREE);
+        session
+    }
+
+    #[test]
+    fn the_last_30_seconds_of_the_5_minutes_are_counted_down() {
+        let mut session = recording();
+        assert_eq!(session.on_time(1, after(269_999)), [wake(after(270_000))]);
+        assert_eq!(session.widget(), WidgetState::Recording);
+
+        for (now, seconds_left, next) in [
+            (270_000, 30, 271_000),
+            // A timer is always a little late.
+            (271_012, 29, 272_000),
+            // The PC may have been asleep.
+            (290_500, 10, 291_000),
+            (299_000, 1, 300_000),
+        ] {
+            assert_eq!(session.on_time(1, after(now)), [wake(after(next))]);
+            assert_eq!(session.widget(), WidgetState::Ending { seconds_left });
+            assert!(session.is_recording());
+            assert!(session.can_cancel());
+        }
+    }
+
+    #[test]
+    fn at_5_minutes_the_recording_stops_and_the_ditado_is_processed() {
+        let mut session = recording();
+        session.on_time(1, after(299_000));
+        assert_eq!(session.on_time(1, after(300_000)), STOP);
+        assert_eq!(session.widget(), WidgetState::Processing);
+        let (id, duration) = (1, Duration::from_secs(300));
+        assert_eq!(
+            session.on_recorded(1, duration, VOICE),
+            [Effect::AskCore { id, duration }]
+        );
+    }
+
+    #[test]
+    fn a_ditado_ends_once_whatever_else_comes_with_the_limit() {
+        type End = fn(&mut Session) -> Vec<Effect>;
+        const ENDS: [End; 4] = [
+            |session| session.on_time(1, after(300_000)),
+            Session::on_finish,
+            |session| session.gesture(finished(FinishedBy::Hold)),
+            |session| session.gesture(finished(FinishedBy::Tap)),
+        ];
+        for first in ENDS {
+            let mut session = recording();
+            session.on_time(1, after(299_000));
+            assert_eq!(first(&mut session), STOP);
+            for late in ENDS {
+                assert_eq!(late(&mut session), []);
+            }
+            assert_eq!(session.widget(), WidgetState::Processing);
+        }
+    }
+
+    #[test]
+    fn the_time_of_a_ditado_that_is_over_does_not_reach_the_next_one() {
+        let mut session = recording();
+        session.on_cancel();
+        assert_eq!(session.on_time(1, after(270_000)), []);
+        assert_eq!(session.widget(), WidgetState::Idle);
+
+        assert_eq!(session.gesture(STARTED), started(2));
+        session.on_recording_started(2, after(200_000));
+        for now in [270_000, 300_000] {
+            assert_eq!(session.on_time(1, after(now)), []);
+            assert_eq!(session.widget(), WidgetState::Recording);
+        }
+        // It has its own 5 minutes.
+        session.on_time(2, after(470_000));
+        let seconds_left = 30;
+        assert_eq!(session.widget(), WidgetState::Ending { seconds_left });
+    }
+
+    #[test]
+    fn the_last_seconds_can_be_cancelled() {
+        let mut session = recording();
+        session.on_time(1, after(280_000));
+        assert_eq!(
+            session.on_cancel(),
+            [Effect::DiscardRecording(1), Effect::TellCoreCancelled(1)]
+        );
+        assert_eq!(session.on_time(1, after(281_000)), []);
+        assert_eq!(session.widget(), WidgetState::Idle);
     }
 
     #[test]
@@ -1105,9 +1391,13 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_text_is_not_inserted() {
+    fn an_empty_text_is_not_inserted_and_says_that_nothing_was_heard() {
         let mut session = processing();
-        assert_eq!(session.on_answer(1, text("")), [Effect::DeleteAudio(1)]);
+        assert_eq!(
+            session.on_answer(1, text("")),
+            [Effect::DeleteAudio(1), Effect::KeepNotice(1)]
+        );
+        assert_eq!(session.widget(), notice(Notice::NothingHeard));
         assert_eq!(session.gesture(STARTED), started(2));
     }
 
@@ -1132,7 +1422,10 @@ mod tests {
         session.gesture(STARTED);
 
         assert_eq!(session.on_answer(1, text("Tarde.")), []);
-        assert_eq!(session.on_recorded(1, DURATION), [Effect::DeleteAudio(1)]);
+        assert_eq!(
+            session.on_recorded(1, DURATION, VOICE),
+            [Effect::DeleteAudio(1)]
+        );
         session.on_recording_failed(1);
         assert_eq!(session.on_inserted(1, Err(Failure::InsertionDied)), []);
         assert!(!session.on_pasting(1));

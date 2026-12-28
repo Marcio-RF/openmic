@@ -11,6 +11,7 @@
   --edge: #ffffff40;
   --wave: #6fe0c2;
   --done: #23935a;
+  --ending: #ffd43b;
   box-sizing: border-box;
   display: grid;
   grid-template:
@@ -104,6 +105,12 @@
   transition:
     box-shadow 80ms linear,
     transform 80ms linear;
+}
+
+.widget .ending {
+  border: 2px solid var(--ending);
+  font-variant-numeric: tabular-nums;
+  color: var(--ending);
 }
 
 .widget .wave {

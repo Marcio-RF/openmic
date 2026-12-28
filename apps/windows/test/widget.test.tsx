@@ -37,6 +37,30 @@ describe("the Widget", () => {
     expect(html).toContain("Recording");
   });
 
+  test.each([
+    [30, "0:30"],
+    [9, "0:09"],
+  ])(
+    "with %i seconds left, the time is in the place of the wave",
+    (secondsLeft, time) => {
+      const state = { ...widgetStates.ending, secondsLeft } as WidgetState;
+      const html = renderState(state);
+      expect(parts(html)).toEqual(["Cancel (Esc)", "circle ending", "Finish"]);
+      expect(html).toContain(`>${time}<`);
+      expect(html).not.toContain("wave");
+    },
+  );
+
+  test("a screen reader hears of the last seconds once, and not each of them", () => {
+    const spoken = (secondsLeft: number, language: Language) =>
+      /role="status">([^<]*)</.exec(
+        renderState({ kind: "ending", secondsLeft }, language),
+      )?.[1];
+    expect(spoken(30, "en")).toBe("Recording: it stops in 30 seconds");
+    expect(spoken(12, "en")).toBe(spoken(30, "en"));
+    expect(spoken(30, "pt-BR")).toBe("Gravando: para em 30 segundos");
+  });
+
   test("the processing can only be cancelled", () => {
     const html = renderState(widgetStates.processing);
     expect(parts(html)).toEqual(["Cancel (Esc)", "circle processing"]);
@@ -64,6 +88,7 @@ describe("the Widget", () => {
       "O texto se perdeu: não deu para copiá-lo",
       "The text was lost: it could not be copied",
     ],
+    ["nothingHeard", "Nada ouvido", "Nothing heard"],
   ] satisfies [Notice, string, string][])(
     "the notice %s is a text above a circle, with nothing to press",
     (notice, portuguese, english) => {
