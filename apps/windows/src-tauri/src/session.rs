@@ -1082,6 +1082,7 @@ mod tests {
             Outcome::Refused(Refusal::InputBlocked),
             Outcome::Refused(Refusal::NoShortcut),
             Outcome::Unconfirmed(Doubt::NotSeen),
+            Outcome::Unconfirmed(Doubt::NoLongerReadable),
             Outcome::Unconfirmed(Doubt::UnreadableTerminal),
         ] {
             let mut session = inserting();

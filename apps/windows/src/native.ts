@@ -286,6 +286,7 @@ export type Outcome =
 
 export type Doubt =
   | "unreadable"
+  | "noLongerReadable"
   | "notSeen"
   | "focusChanged"
   | "notResponding"

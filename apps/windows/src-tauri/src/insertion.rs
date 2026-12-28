@@ -18,6 +18,9 @@ const FIELD_LIMIT: Duration = Duration::from_millis(1500);
 /// How long to wait for the text to show up in the field.
 const CONFIRMATION_LIMIT: Duration = Duration::from_secs(2);
 const RETRY_INTERVAL: Duration = Duration::from_millis(50);
+/// How much of the end of a long text is enough to know it by, in bytes and
+/// without spaces. What is read before the cursor is longer.
+const ENOUGH_TO_KNOW: usize = 1_000;
 
 /// The window class of Windows Terminal.
 const WINDOWS_TERMINAL: &str = "CASCADIA_HOSTING_WINDOW_CLASS";
@@ -89,7 +92,22 @@ pub enum Content {
 /// What the user has in a field. It stays in memory: it is not to be logged,
 /// so not even `Debug` shows it.
 #[derive(Clone, PartialEq, Eq)]
-pub struct FieldText(pub String);
+pub struct FieldText {
+    /// All of it, or only what is around the cursor.
+    pub text: String,
+    /// The end of what is before the cursor. Only for a field that is too long
+    /// to be read whole.
+    pub before_cursor: Option<String>,
+}
+
+impl FieldText {
+    pub fn whole(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            before_cursor: None,
+        }
+    }
+}
 
 fn is_some<S: Serializer>(text: &Option<FieldText>, serializer: S) -> Result<S::Ok, S::Error> {
     serializer.serialize_bool(text.is_some())
@@ -97,7 +115,7 @@ fn is_some<S: Serializer>(text: &Option<FieldText>, serializer: S) -> Result<S::
 
 impl fmt::Debug for FieldText {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "FieldText({} bytes)", self.0.len())
+        write!(formatter, "FieldText({} bytes)", self.text.len())
     }
 }
 
@@ -172,6 +190,8 @@ pub enum Outcome {
 pub enum Doubt {
     /// The app does not let the text of the field be read.
     Unreadable,
+    /// The field could be read before the paste, and no longer after it.
+    NoLongerReadable,
     /// The field can be read, and the text did not show up in it.
     NotSeen,
     /// The focus went elsewhere before the text was seen.
@@ -433,6 +453,11 @@ fn confirm(
         return Outcome::Unconfirmed(Doubt::Unreadable);
     };
     let times_before = before.times(text);
+    let lost = if times_before.is_some() {
+        Doubt::NoLongerReadable
+    } else {
+        Doubt::Unreadable
+    };
     let deadline = desktop.now() + CONFIRMATION_LIMIT;
     loop {
         desktop.wait(RETRY_INTERVAL);
@@ -444,11 +469,14 @@ fn confirm(
             }
             Ok(field) => {
                 let times = field.times(text);
+                let is_before_cursor = field.has_new_before_cursor(text, &before);
                 attempt.field = Some(field);
                 match (times_before, times) {
-                    (Some(before), Some(now)) if now > before => return Outcome::Inserted,
+                    (Some(before), Some(now)) if now > before || is_before_cursor => {
+                        return Outcome::Inserted;
+                    }
                     (Some(_), Some(_)) => Doubt::NotSeen,
-                    _ => Doubt::Unreadable,
+                    _ => lost.clone(),
                 }
             }
             Err(ReadError::FocusChanged) => {
@@ -457,7 +485,7 @@ fn confirm(
             Err(ReadError::Field(FieldError::NotResponding)) => {
                 return Outcome::Unconfirmed(Doubt::NotResponding);
             }
-            Err(ReadError::Field(FieldError::Failed(_))) => Doubt::Unreadable,
+            Err(ReadError::Field(FieldError::Failed(_))) => lost.clone(),
         };
         if desktop.now() >= deadline {
             return Outcome::Unconfirmed(doubt);
@@ -468,17 +496,34 @@ fn confirm(
 impl Field {
     /// How many times `text` is in it. `None` if it cannot be read.
     fn times(&self, text: &str) -> Option<usize> {
-        // Terminals break lines and web pages change spaces.
-        let without_spaces = |text: &str| text.split_whitespace().collect::<String>();
+        let all = without_spaces(&self.text()?.text);
+        Some(all.matches(&without_spaces(text)).count())
+    }
+
+    /// Whether `text` ends at the cursor, and did not in `before`. A field that
+    /// is not read whole may only show the end of a long text.
+    fn has_new_before_cursor(&self, text: &str, before: &Self) -> bool {
+        let before_cursor =
+            |field: &Self| Some(without_spaces(field.text()?.before_cursor.as_ref()?));
+        let Some(now) = before_cursor(self) else {
+            return false;
+        };
+        let text = without_spaces(text);
+        let is_end_of_text = now.len() >= ENOUGH_TO_KNOW && text.ends_with(&now);
+        (now.ends_with(&text) || is_end_of_text) && before_cursor(before) != Some(now)
+    }
+
+    fn text(&self) -> Option<&FieldText> {
         match &self.content {
-            Content::Editable { text: Some(all) } => Some(
-                without_spaces(&all.0)
-                    .matches(&without_spaces(text))
-                    .count(),
-            ),
+            Content::Editable { text } => text.as_ref(),
             _ => None,
         }
     }
+}
+
+/// Terminals break lines and web pages change spaces.
+fn without_spaces(text: &str) -> String {
+    text.split_whitespace().collect()
 }
 
 impl Shortcut {
@@ -567,6 +612,8 @@ pub mod tests {
         error_after_copy: Option<FieldError>,
         /// Where the focus goes after the paste.
         after_paste: Option<(Vec<i32>, Content)>,
+        /// What the read of the field gives after the paste.
+        error_after_paste: Option<FieldError>,
         /// The read, counted from 1, during which another app comes to front.
         other_app_at_read: Option<usize>,
         now: Duration,
@@ -599,6 +646,7 @@ pub mod tests {
                 after_copy: None,
                 error_after_copy: None,
                 after_paste: None,
+                error_after_paste: None,
                 other_app_at_read: None,
                 now: Duration::ZERO,
                 clipboard: None,
@@ -632,7 +680,7 @@ pub mod tests {
             if let Some((_, pasted)) = self.pending.take_if(|(at, _)| *at <= self.now)
                 && let Content::Editable { text: Some(text) } = &mut self.content
             {
-                text.0.push_str(&pasted);
+                text.text.push_str(&pasted);
             }
             Ok(Field {
                 identity: self.identity.clone(),
@@ -685,6 +733,9 @@ pub mod tests {
                 self.identity = identity;
                 self.content = content;
             }
+            if let Some(error) = self.error_after_paste.take() {
+                self.field_error = Some(error);
+            }
             self.takes_input
         }
 
@@ -699,7 +750,7 @@ pub mod tests {
 
     fn editable(text: &str) -> Content {
         Content::Editable {
-            text: Some(FieldText(text.into())),
+            text: Some(FieldText::whole(text)),
         }
     }
 
@@ -794,6 +845,7 @@ pub mod tests {
         });
         assert_variants!(include_str!("../../wire/doubt.json"), Doubt, {
             Doubt::Unreadable => "unreadable": Doubt::Unreadable,
+            Doubt::NoLongerReadable => "noLongerReadable": Doubt::NoLongerReadable,
             Doubt::NotSeen => "notSeen": Doubt::NotSeen,
             Doubt::FocusChanged => "focusChanged": Doubt::FocusChanged,
             Doubt::NotResponding => "notResponding": Doubt::NotResponding,
@@ -1149,6 +1201,7 @@ pub mod tests {
         assert!(Outcome::Inserted.went_in());
         assert!(Outcome::Unconfirmed(Doubt::Unreadable).went_in());
         for doubt in [
+            Doubt::NoLongerReadable,
             Doubt::NotSeen,
             Doubt::FocusChanged,
             Doubt::NotResponding,
@@ -1311,6 +1364,87 @@ pub mod tests {
             insert_into(&mut desktop).outcome,
             Outcome::Unconfirmed(Doubt::Unreadable)
         );
+    }
+
+    #[test]
+    fn a_field_that_could_be_read_and_no_longer_can_does_not_count_as_inserted() {
+        let failed = || Some(FieldError::Failed(cause(0xA000_0004)));
+        let unreadable = || Content::Editable { text: None };
+        for (content, error) in [
+            (unreadable(), None),
+            (Content::NotEditable, None),
+            (editable("Antes. "), failed()),
+        ] {
+            let mut desktop = FakeDesktop {
+                pastes: false,
+                after_paste: Some((vec![1], content)),
+                error_after_paste: error,
+                ..FakeDesktop::default()
+            };
+            let outcome = insert_into(&mut desktop).outcome;
+            assert_eq!(outcome, Outcome::Unconfirmed(Doubt::NoLongerReadable));
+            assert!(!desktop.given_back);
+        }
+
+        // One that never could stays as good as it gets.
+        let mut never = FakeDesktop {
+            content: unreadable(),
+            error_after_paste: failed(),
+            ..FakeDesktop::default()
+        };
+        let outcome = insert_into(&mut never).outcome;
+        assert_eq!(outcome, Outcome::Unconfirmed(Doubt::Unreadable));
+    }
+
+    /// A field too long to be read whole, with the cursor between these two.
+    fn around_cursor(before: &str, after: &str) -> Content {
+        let characters: Vec<char> = before.chars().collect();
+        let start = characters.len().saturating_sub(2_000);
+        let before: String = characters[start..].iter().collect();
+        Content::Editable {
+            text: Some(FieldText {
+                text: format!("{before}{after}"),
+                before_cursor: Some(before),
+            }),
+        }
+    }
+
+    #[test]
+    fn a_long_text_in_a_long_field_is_known_by_what_is_before_the_cursor() {
+        let long: String = (0..600)
+            .map(|number| format!("palavra {number} "))
+            .collect();
+        let antes = "Antes. ".repeat(3_000);
+        let pasted = |text: &str| around_cursor(&format!("{antes}{text}"), "Depois.");
+        let not_seen = Outcome::Unconfirmed(Doubt::NotSeen);
+        for (before, text, after, expected) in [
+            (pasted(""), &long, pasted(&long), Outcome::Inserted),
+            (pasted(""), &long, pasted(""), not_seen.clone()),
+            // It got too long with the paste.
+            (editable("Antes. "), &long, pasted(&long), Outcome::Inserted),
+            // The end of another text.
+            (pasted(""), &long, pasted("palavra 599 "), not_seen.clone()),
+            (pasted(""), &long, pasted("599 "), not_seen.clone()),
+            // The cursor went to the beginning.
+            (
+                pasted(""),
+                &long,
+                around_cursor("", &antes),
+                not_seen.clone(),
+            ),
+            // It was already there, and the paste did nothing.
+            (pasted(&long), &long, pasted(&long), not_seen),
+        ] {
+            let mut desktop = FakeDesktop {
+                content: before,
+                pastes: false,
+                after_paste: Some((vec![1], after)),
+                ..FakeDesktop::default()
+            };
+            let origin = Ok(vec![1]);
+            let attempt = insert(&mut desktop, Some(WINDOW), &origin, text, || true);
+            assert_eq!(attempt.outcome, expected);
+        }
     }
 
     #[test]
