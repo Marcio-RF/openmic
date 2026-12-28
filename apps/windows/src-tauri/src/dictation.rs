@@ -7,7 +7,7 @@ use std::{
     panic::{self, AssertUnwindSafe},
     sync::{Arc, Mutex},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use serde::Serialize;
@@ -22,7 +22,7 @@ use crate::{
     keyboard_hook,
     log_file::{self, Line},
     microphone::DefaultMicrophone,
-    recorder::{self, Audios, Recorder},
+    recorder::{self, Audio, Audios, Recorder},
     screens::{self, SETTINGS},
     session::{Answer, DictatedText, Effect, Failure, Id, Session, WidgetState},
     settings::Settings,
@@ -79,6 +79,8 @@ pub struct Dictation {
     session: Mutex<Session>,
     recorder: Recorder,
     widget: Widget,
+    /// The clock of the session starts here.
+    opened: Instant,
 }
 
 /// Gives the Widget, which still has to `take_mouse` once its window exists.
@@ -98,6 +100,7 @@ pub fn set_up(app: &AppHandle) -> Widget {
         session: Mutex::default(),
         recorder,
         widget: widget.clone(),
+        opened: Instant::now(),
     });
     widget
 }
@@ -134,11 +137,20 @@ pub fn on_settings(app: &AppHandle, Settings { sounds, windows }: Settings) {
 
 fn on_recorder(app: &AppHandle, event: recorder::Event) {
     match event {
-        recorder::Event::Started(id) => advance(app, |session| session.on_recording_started(id)),
+        recorder::Event::Started(id) => {
+            let now = app.state::<Dictation>().opened.elapsed();
+            advance(app, |session| session.on_recording_started(id, now));
+        }
         recorder::Event::Recorded(id, audio) => {
-            let duration = audio.duration;
+            let Audio {
+                duration,
+                loudness_db,
+                ..
+            } = audio;
             app.state::<Arc<Audios>>().keep(id, audio);
-            advance(app, |session| session.on_recorded(id, duration));
+            advance(app, |session| {
+                session.on_recorded(id, duration, loudness_db)
+            });
         }
         recorder::Event::Failed(id, cause) => {
             log_file::log(&Line::RecordingFailed(cause));
@@ -265,12 +277,26 @@ fn carry_out(app: &AppHandle, dictation: &State<'_, Dictation>, effect: Effect) 
                 },
             );
         }
+        Effect::WakeAt { id, at } => {
+            let opened = dictation.opened;
+            let time = at.saturating_sub(opened.elapsed());
+            advance_later(app, time, move |session| {
+                session.on_time(id, opened.elapsed())
+            });
+        }
         Effect::KeepDone(id) => {
             advance_later(app, DONE_TIME, move |session| session.on_done_seen(id));
         }
         Effect::KeepNotice(id) => {
             advance_later(app, NOTICE_TIME, move |session| session.on_notice_seen(id));
         }
+        Effect::ReportNothingHeard {
+            duration,
+            loudness_db,
+        } => log_file::log(&Line::NothingHeard {
+            duration,
+            loudness_db,
+        }),
         Effect::PlaySound(sound) => sounds::play(sound),
         Effect::Warn(warning) => log_file::log(&Line::Warned(warning)),
         Effect::Report(failure) => log_file::log(&Line::DitadoFailed(failure)),
@@ -480,13 +506,13 @@ mod tests {
         let window = Some(Window(7));
         let audios = Audios::default();
         let audio = recorder::tests::recorded(1);
-        let duration = audio.duration;
+        let (duration, loudness_db) = (audio.duration, audio.loudness_db);
         audios.keep(1, audio);
         let mut session = Session::default();
         session.on_gesture(STARTED, window, || true);
         session.on_origin(1, Ok(vec![1]));
         session.on_gesture(FINISHED, window, || true);
-        session.on_recorded(1, duration);
+        session.on_recorded(1, duration, loudness_db);
         let answer = Answer::Text {
             text: DictatedText(TEXT.into()),
             warnings: vec![],

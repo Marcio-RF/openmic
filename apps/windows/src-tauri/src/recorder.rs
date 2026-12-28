@@ -180,6 +180,7 @@ fn write(
     Ok(Audio {
         path,
         duration,
+        loudness_db: meter.loudness_db(),
         _file: file,
     })
 }
@@ -210,6 +211,8 @@ fn temporary_file() -> io::Result<(PathBuf, File)> {
 pub struct Audio {
     path: PathBuf,
     pub duration: Duration,
+    /// How loud the voice in it is, in dBFS.
+    pub loudness_db: i16,
     _file: File,
 }
 
@@ -310,6 +313,8 @@ pub mod tests {
         let audios = Audios::default();
         let audio = recorded(7);
         assert_eq!(audio.duration, Duration::from_millis(500));
+        // 0.25 in mono.
+        assert_eq!(audio.loudness_db, -12);
 
         audios.keep(7, audio);
         let bytes = audios.read("recording-7").unwrap();

@@ -24,7 +24,7 @@ export function WidgetView(props: {
       </>
     );
 
-  const isRecording = state.kind === "recording";
+  const isRecording = state.kind === "recording" || state.kind === "ending";
   const isProcessing = state.kind === "processing";
   const cancel = (
     <RoundButton name="cancel" label={t.cancel} onClick={props.onCancel}>
@@ -40,7 +40,11 @@ export function WidgetView(props: {
         // It is where the FAB was, so another click there finishes the Ditado.
         onClick={isRecording ? props.onFinish : undefined}
       >
-        {isRecording && <Wave levels={levels} />}
+        {state.kind === "recording" && <Wave levels={levels} />}
+        {/* A screen reader would say each second. */}
+        {state.kind === "ending" && (
+          <b aria-hidden="true">{minutes(state.secondsLeft)}</b>
+        )}
         {(isProcessing || state.kind === "fab") && (
           <Icon>
             <rect x="9" y="3" width="6" height="11" rx="3" />
@@ -79,7 +83,19 @@ const noticeIcons: Record<Notice, ReactNode> = {
       <path d="M8 11V7a4 4 0 0 1 8 0v4" />
     </>
   ),
+  nothingHeard: (
+    <>
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3M4 3l16 18" />
+    </>
+  ),
 };
+
+/** Such as `0:30`. */
+function minutes(seconds: number): string {
+  const rest = String(seconds % 60).padStart(2, "0");
+  return `${String(Math.floor(seconds / 60))}:${rest}`;
+}
 
 /** The newest level is in the middle, and moves to both sides. */
 function Wave({ levels }: { levels: readonly number[] }) {

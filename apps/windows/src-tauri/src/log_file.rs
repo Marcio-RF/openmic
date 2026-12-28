@@ -13,6 +13,7 @@ use std::{
     panic::Location,
     path::{Path, PathBuf},
     sync::OnceLock,
+    time::Duration,
 };
 
 use windows::{
@@ -40,6 +41,11 @@ pub enum Line<'a> {
     RecordingFailed(Cause),
     MicrophoneFailed(Cause),
     AudioNotRead(Cause),
+    NothingHeard {
+        duration: Duration,
+        /// In dBFS.
+        loudness_db: i16,
+    },
     Warned(Warning),
     DitadoFailed(Failure),
     InsertionPanicked(&'a Location<'a>),
@@ -75,6 +81,14 @@ impl fmt::Display for Line<'_> {
             Self::RecordingFailed(cause) => write!(f, "Could not record: {cause}"),
             Self::MicrophoneFailed(cause) => write!(f, "The microphone had a problem: {cause}"),
             Self::AudioNotRead(cause) => write!(f, "Could not read a recording: {cause}"),
+            Self::NothingHeard {
+                duration,
+                loudness_db,
+            } => write!(
+                f,
+                "Heard nothing in a recording of {} ms, at {loudness_db} dBFS",
+                duration.as_millis()
+            ),
             Self::Warned(warning) => write!(f, "About the text of the Ditado: {warning:?}"),
             Self::DitadoFailed(failure) => write!(f, "The Ditado failed: {failure:?}"),
             Self::InsertionPanicked(place) => write!(f, "The insertion panicked at {place}"),

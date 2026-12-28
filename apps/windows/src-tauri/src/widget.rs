@@ -809,6 +809,28 @@ mod tests {
     }
 
     #[test]
+    fn the_countdown_is_drawn_in_the_place_of_the_recording() {
+        let (widget, done) = widget();
+        let ending = |seconds_left| WidgetState::Ending { seconds_left };
+        widget.show(WidgetState::Recording);
+        widget.show(ending(30));
+        // The wave is not there.
+        widget.show_level(0.4);
+        widget.show(ending(29));
+        widget.show(WidgetState::Processing);
+        assert_eq!(
+            all(widget, done),
+            [
+                Drew(WidgetState::Recording),
+                Appeared(WidgetState::Recording, AboveTaskbar),
+                Drew(ending(30)),
+                Drew(ending(29)),
+                Drew(WidgetState::Processing),
+            ]
+        );
+    }
+
+    #[test]
     fn a_press_is_for_what_is_on_the_screen() {
         let (widget, done) = widget();
         let press = press(true, LPARAM(0x0030_0014));

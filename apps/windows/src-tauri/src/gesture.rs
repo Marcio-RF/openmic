@@ -118,9 +118,11 @@ struct Shortcut {
 
 impl Recognizer {
     /// For a Ditado that did not start after all, or that ended without a
-    /// gesture. Otherwise the next tap would finish it instead of starting one.
+    /// gesture. Otherwise the next tap would finish it instead of starting one,
+    /// and the release of the keys could finish a Ditado of the FAB.
     pub fn end_dictation(&mut self) {
         self.dictating = false;
+        self.shortcut = None;
     }
 
     /// While this is true, call `on_held_keys` from time to time.
@@ -405,6 +407,22 @@ mod tests {
         keyboard.recognizer.end_dictation();
         keyboard.press(Key::LeftCtrl);
         assert_eq!(keyboard.press(Key::LeftWin), started(Modifier::Win));
+    }
+
+    #[test]
+    fn the_release_of_a_shortcut_whose_ditado_already_ended_means_nothing() {
+        for held_ms in [100, 5_000] {
+            let mut keyboard = Keyboard::default();
+            keyboard.hold_shortcut();
+            keyboard.wait(held_ms);
+            // As at the longest duration, or in a tap during the processing.
+            keyboard.recognizer.end_dictation();
+            assert_eq!(keyboard.press(Key::LeftWin), [], "a repeat");
+            assert_eq!(keyboard.release_shortcut(), []);
+
+            keyboard.press(Key::LeftCtrl);
+            assert_eq!(keyboard.press(Key::LeftWin), started(Modifier::Win));
+        }
     }
 
     #[test]

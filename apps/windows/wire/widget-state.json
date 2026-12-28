@@ -2,6 +2,7 @@
   "idle": { "kind": "idle" },
   "fab": { "kind": "fab" },
   "recording": { "kind": "recording" },
+  "ending": { "kind": "ending", "secondsLeft": 30 },
   "processing": { "kind": "processing" },
   "done": { "kind": "done" },
   "notice": { "kind": "notice", "notice": "copied" }

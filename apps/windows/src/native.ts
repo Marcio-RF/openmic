@@ -114,6 +114,8 @@ export type WidgetState =
   /** At rest, on the screen. Its clicks and its drag stay in Rust. */
   | { kind: "fab" }
   | { kind: "recording" }
+  /** The last seconds of the longest recording. */
+  | { kind: "ending"; secondsLeft: number }
   | { kind: "processing" }
   /** The text is in the field. */
   | { kind: "done" }
@@ -126,7 +128,9 @@ export type Notice =
   /** Not even in the clipboard. */
   | "notCopied"
   /** There is no Ditado in a password field. */
-  | "passwordField";
+  | "passwordField"
+  /** The recording was too short, or had no voice. */
+  | "nothingHeard";
 
 export const widgetState = () => invoke<WidgetState>("widget_state");
 
