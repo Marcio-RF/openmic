@@ -39,5 +39,8 @@
   },
   "cancelled": {
     "reason": "cancelled"
+  },
+  "noShortcut": {
+    "reason": "noShortcut"
   }
 }

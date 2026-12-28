@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import { type Language, LanguageContext } from "../src/language.tsx";
-import type { WidgetState } from "../src/native.ts";
+import type { Notice, WidgetState } from "../src/native.ts";
 import { createClicker } from "../src/widget/clicker.ts";
 import { emptyView, nextView, type View } from "../src/widget/view.ts";
 import { WidgetView } from "../src/widget/WidgetView.tsx";
@@ -47,6 +47,32 @@ describe("the Widget", () => {
     expect(parts(html)).toEqual(["circle done"]);
     expect(html).toContain("Text inserted");
   });
+
+  test.each([
+    [
+      "copied",
+      "Texto copiado: cole com Ctrl+V",
+      "Text copied: paste with Ctrl+V",
+    ],
+    [
+      "passwordField",
+      "Ditado desativado em campo de senha",
+      "Dictation is off in password fields",
+    ],
+    [
+      "notCopied",
+      "O texto se perdeu: não deu para copiá-lo",
+      "The text was lost: it could not be copied",
+    ],
+  ] satisfies [Notice, string, string][])(
+    "the notice %s is a text above a circle, with nothing to press",
+    (notice, portuguese, english) => {
+      const state = { kind: "notice", notice } as const;
+      expect(parts(renderState(state))).toEqual(["circle notice"]);
+      expect(renderState(state)).toContain(`role="status">${english}</p>`);
+      expect(renderState(state, "pt-BR")).toContain(`>${portuguese}</p>`);
+    },
+  );
 
   test("at rest it shows nothing", () => {
     expect(renderState(widgetStates.idle)).toBe("");

@@ -17,6 +17,7 @@ import {
   insertions,
   keyErrors,
   modifiers,
+  notices,
   outcomes,
   refusals,
   savedKeys,
@@ -109,6 +110,13 @@ const entries = [
   ...each("widget-state", widgetStates, (state) => (
     <WidgetView
       view={{ ...emptyView, state }}
+      onCancel={nothing}
+      onFinish={nothing}
+    />
+  )),
+  ...each("notice", notices, (notice) => (
+    <WidgetView
+      view={{ ...emptyView, state: { kind: "notice", notice } }}
       onCancel={nothing}
       onFinish={nothing}
     />

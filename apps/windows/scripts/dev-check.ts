@@ -39,13 +39,23 @@ const CALLS = [
       Array.isArray((answer as { gestures?: unknown } | null)?.gestures),
   },
 ];
+const wire = (name: string) =>
+  JSON.parse(
+    readFileSync(
+      join(import.meta.dirname, "..", "wire", `${name}.json`),
+      "utf8",
+    ),
+  ) as Record<string, unknown>;
 /** Every state of the Widget, by name, as Rust sends it. */
-const WIDGET_STATES = JSON.parse(
-  readFileSync(
-    join(import.meta.dirname, "..", "wire", "widget-state.json"),
-    "utf8",
+const WIDGET_STATES = {
+  ...wire("widget-state"),
+  ...Object.fromEntries(
+    Object.entries(wire("notice")).map(([name, notice]) => [
+      `notice-${name}`,
+      { kind: "notice", notice },
+    ]),
   ),
-) as Record<string, unknown>;
+} as Record<string, unknown>;
 const DEBUGGING_PORT = 9333;
 const LIMIT_MS = 15 * 60_000;
 // As in `src/settings/groq-key/strings.ts`.

@@ -96,7 +96,17 @@ export type WidgetState =
   | { kind: "recording" }
   | { kind: "processing" }
   /** The text is in the field. */
-  | { kind: "done" };
+  | { kind: "done" }
+  | { kind: "notice"; notice: Notice };
+
+/** Something to know, but not to act on. It goes away by itself. */
+export type Notice =
+  /** The text is in the clipboard, and not in a field. */
+  | "copied"
+  /** Not even in the clipboard. */
+  | "notCopied"
+  /** There is no Ditado in a password field. */
+  | "passwordField";
 
 export const widgetState = () => invoke<WidgetState>("widget_state");
 
@@ -220,7 +230,12 @@ export type Outcome =
   | { kind: "unconfirmed"; because: { reason: Doubt } }
   | { kind: "refused"; because: { reason: Refusal; message?: string } };
 
-export type Doubt = "unreadable" | "notSeen" | "focusChanged" | "notResponding";
+export type Doubt =
+  | "unreadable"
+  | "notSeen"
+  | "focusChanged"
+  | "notResponding"
+  | "unreadableTerminal";
 
 export type Refusal =
   | "noWindow"
@@ -235,7 +250,8 @@ export type Refusal =
   | "clipboardFailed"
   | "focusChanged"
   | "inputBlocked"
-  | "cancelled";
+  | "cancelled"
+  | "noShortcut";
 
 export const diagnostics = () => invoke<Snapshot>("diagnostics");
 
