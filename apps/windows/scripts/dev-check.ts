@@ -30,7 +30,9 @@ const CALLS = [
     command: "widget_state",
     windows: ["widget"],
     isExpected: (answer: unknown) =>
-      (answer as { kind?: unknown } | null)?.kind === "idle",
+      ["idle", "fab"].includes(
+        String((answer as { kind?: unknown } | null)?.kind),
+      ),
   },
   {
     command: "diagnostics",
@@ -154,7 +156,7 @@ async function save(name: string, text: string, url: string) {
   );
 }
 
-/** Presses each button as `widget.rs` does. With no Ditado, they do nothing. */
+/** Presses each button and the circle as `widget.rs` does. With no Ditado, they do nothing. */
 async function checkPresses(
   url: string,
   send: (event: string, payload: unknown) => Promise<unknown>,
@@ -162,12 +164,13 @@ async function checkPresses(
   const places = (await evaluate(
     url,
     `window.pressed = [];
-    [...document.querySelectorAll("main button")].map((button) => {
+    [...document.querySelectorAll("main button, main .circle")].map((button) => {
+      const label = button.ariaLabel ?? button.className;
       // Once, because a button may stay from one state to the next.
-      button.addEventListener("click", () => pressed.push(button.ariaLabel), { once: true });
+      button.addEventListener("click", () => pressed.push(label), { once: true });
       const { x, y, width, height } = button.getBoundingClientRect();
       return {
-        label: button.ariaLabel,
+        label,
         x: (x + width / 2) * devicePixelRatio,
         y: (y + height / 2) * devicePixelRatio,
       };

@@ -1,16 +1,20 @@
 import type { Core, Recording } from "@openmic/core";
 import type { DictationAnswer, finishDictation, onDictation } from "./native";
+import type { Options } from "./settings/general/options";
 
 /** The work of the main webview, even while its window is hidden. */
 export async function startMainWebview({
   core,
+  options,
   ...native
 }: {
   core: Pick<Core, "processDictation" | "refreshModels">;
   onDictation: typeof onDictation;
   finishDictation: typeof finishDictation;
+  options: Pick<Options, "start">;
 }): Promise<void> {
   await answerDictations({ ...core, ...native });
+  void options.start();
   // A Ditado does not wait for it.
   void core.refreshModels();
 }

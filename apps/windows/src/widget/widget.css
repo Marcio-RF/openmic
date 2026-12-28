@@ -75,6 +75,17 @@
   width: 45%;
 }
 
+/* Its window is hardly larger: see `reach` in `widget.rs`. */
+.widget .fab {
+  width: 3rem;
+  height: 3rem;
+  color: var(--wave);
+}
+
+.widget .fab svg {
+  width: 50%;
+}
+
 /* A level comes every 50 ms. */
 .widget .recording {
   box-shadow: 0 0 0 calc(2px + var(--level) * 8px)

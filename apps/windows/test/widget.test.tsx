@@ -52,6 +52,12 @@ describe("the Widget", () => {
     expect(renderState(widgetStates.idle)).toBe("");
   });
 
+  test("the FAB has nothing beside it", () => {
+    const html = renderState(widgetStates.fab);
+    expect(parts(html)).toEqual(["circle fab"]);
+    expect(html).toContain("Ready to dictate");
+  });
+
   test("the texts follow the interface language", () => {
     const html = renderState(widgetStates.recording, "pt-BR");
     expect(parts(html)).toEqual([

@@ -2,6 +2,7 @@ import { defineStrings } from "../language";
 
 export const widgetStrings = defineStrings({
   "pt-BR": {
+    fab: "Pronto para ditar",
     recording: "Gravando",
     processing: "Processando",
     done: "Texto inserido",
@@ -9,6 +10,7 @@ export const widgetStrings = defineStrings({
     finish: "Concluir",
   },
   en: {
+    fab: "Ready to dictate",
     recording: "Recording",
     processing: "Processing",
     done: "Text inserted",

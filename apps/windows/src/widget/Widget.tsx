@@ -12,7 +12,7 @@ import { emptyView, nextView } from "./view";
 import { WidgetView } from "./WidgetView";
 import "./widget.css";
 
-/** Its window is in `widget.rs`, which shows it only while there is a state. */
+/** Its window is in `widget.rs`, which shows it except at `idle`. */
 export function Widget() {
   const [view, change] = useReducer(nextView, emptyView);
   useEffect(() => {
@@ -46,11 +46,14 @@ export function Widget() {
   );
 }
 
-/** The place is in the pixels of the monitor, and the page has its own. */
-function buttonAt(x: number, y: number): HTMLButtonElement | null {
+/**
+ * A button, or the circle. The place is in the pixels of the monitor, and the
+ * page has its own.
+ */
+function buttonAt(x: number, y: number): HTMLElement | null {
   const element = document.elementFromPoint(
     x / devicePixelRatio,
     y / devicePixelRatio,
   );
-  return element?.closest("button") ?? null;
+  return element?.closest<HTMLElement>("button, .circle") ?? null;
 }

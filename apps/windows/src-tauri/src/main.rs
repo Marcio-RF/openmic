@@ -3,6 +3,7 @@
 
 #[cfg(test)]
 mod access;
+mod autostart;
 mod cause;
 mod clipboard;
 mod desktop;
@@ -24,6 +25,7 @@ mod recorder;
 mod resampler;
 mod screens;
 mod session;
+mod settings;
 mod single_instance;
 mod sounds;
 mod storage;
@@ -75,6 +77,7 @@ fn run(instance: SingleInstance, context: Context) {
             language::system_language,
             storage::read_document,
             storage::write_document,
+            settings::apply_settings,
             dictation::finish_dictation,
             // Widget
             dictation::widget_state,

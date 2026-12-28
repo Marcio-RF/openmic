@@ -1,0 +1,18 @@
+{
+  "initial": {
+    "sounds": true,
+    "windows": {
+      "showFab": false,
+      "startWithWindows": null,
+      "fabPosition": null
+    }
+  },
+  "changed": {
+    "sounds": false,
+    "windows": {
+      "showFab": true,
+      "startWithWindows": false,
+      "fabPosition": { "x": -1200, "y": 640 }
+    }
+  }
+}
