@@ -5,5 +5,6 @@
   "ending": { "kind": "ending", "secondsLeft": 30 },
   "processing": { "kind": "processing" },
   "done": { "kind": "done" },
-  "notice": { "kind": "notice", "notice": "copied" }
+  "notice": { "kind": "notice", "notice": "copied" },
+  "error": { "kind": "error", "problem": { "kind": "noConnection" } }
 }

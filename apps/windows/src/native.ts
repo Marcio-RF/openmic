@@ -119,18 +119,39 @@ export type WidgetState =
   | { kind: "processing" }
   /** The text is in the field. */
   | { kind: "done" }
-  | { kind: "notice"; notice: Notice };
+  | { kind: "notice"; notice: Notice }
+  /** It stays until the user does something about it. */
+  | { kind: "error"; problem: Problem };
 
 /** Something to know, but not to act on. It goes away by itself. */
 export type Notice =
   /** The text is in the clipboard, and not in a field. */
   | "copied"
-  /** Not even in the clipboard. */
-  | "notCopied"
   /** There is no Ditado in a password field. */
   | "passwordField"
   /** The recording was too short, or had no voice. */
-  | "nothingHeard";
+  | "nothingHeard"
+  /** The Limpeza failed, and the text went in as it was heard. */
+  | "insertedWithoutCleanup"
+  /** The same, because Groq has no model of the Limpeza any more. */
+  | "cleanupUnavailable";
+
+/** What went wrong. The audio is kept, except when there is none. */
+export type Problem =
+  | { kind: "noConnection" }
+  /**
+   * The minutes until Groq takes requests again. Null if it did not say, or if
+   * it already does.
+   */
+  | { kind: "rateLimited"; minutes: number | null }
+  /** There is no key, or Groq does not take it. */
+  | { kind: "keyRefused" }
+  /** There is no text, for any other reason. */
+  | { kind: "unavailable" }
+  /** There was a text, but it is not in the field nor in the clipboard. */
+  | { kind: "textLost" }
+  /** Nothing was recorded. */
+  | { kind: "microphone" };
 
 export const widgetState = () => invoke<WidgetState>("widget_state");
 
@@ -170,6 +191,15 @@ export const finishRecording = (): Promise<void> => invoke("finish_recording");
 
 /** It does nothing if there is no Ditado, or if the text already went. */
 export const cancelDictation = (): Promise<void> => invoke("cancel_dictation");
+
+/**
+ * Tries again, or opens the settings that solve it. It does nothing if there is
+ * no error.
+ */
+export const actOnError = (): Promise<void> => invoke("act_on_error");
+
+/** Deletes the kept audio too. It does nothing if there is no error. */
+export const discardError = (): Promise<void> => invoke("discard_error");
 
 // Diagnostics window
 

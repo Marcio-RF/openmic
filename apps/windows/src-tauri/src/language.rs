@@ -29,6 +29,7 @@ pub struct Strings {
     pub settings: &'static str,
     pub diagnostics: &'static str,
     pub show_fab: &'static str,
+    pub retry: &'static str,
     pub quit: &'static str,
     pub widget: &'static str,
     /// Windows does not let the app listen to the keyboard.
@@ -42,6 +43,7 @@ impl Language {
                 settings: "Configurações",
                 diagnostics: "Diagnóstico",
                 show_fab: "Mostrar FAB",
+                retry: "Tentar de novo o último Ditado",
                 quit: "Sair",
                 widget: "Ditado",
                 keyboard_failed: "O Windows não deixou o OpenMic escutar o teclado, então Ctrl+Win não funciona agora.\n\nSaia do OpenMic pelo ícone perto do relógio e abra de novo. Se o aviso voltar, reinicie o computador.",
@@ -50,6 +52,7 @@ impl Language {
                 settings: "Settings",
                 diagnostics: "Diagnostics",
                 show_fab: "Show FAB",
+                retry: "Retry the last dictation",
                 quit: "Quit",
                 widget: "Dictation",
                 keyboard_failed: "Windows did not let OpenMic listen to the keyboard, so Ctrl+Win does not work now.\n\nQuit OpenMic from its icon near the clock and open it again. If this message comes back, restart the computer.",

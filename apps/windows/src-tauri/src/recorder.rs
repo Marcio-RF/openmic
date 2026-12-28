@@ -3,10 +3,11 @@
 use std::{
     collections::HashMap,
     env,
+    ffi::OsStr,
     fs::{self, File, OpenOptions},
     io::{self, BufWriter},
     os::windows::fs::OpenOptionsExt,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process,
     sync::{
         Mutex,
@@ -18,7 +19,10 @@ use std::{
 };
 
 use hound::{SampleFormat, WavSpec, WavWriter};
-use windows::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_TEMPORARY, FILE_FLAG_DELETE_ON_CLOSE};
+use windows::Win32::{
+    Foundation::ERROR_SHARING_VIOLATION,
+    Storage::FileSystem::{FILE_ATTRIBUTE_TEMPORARY, FILE_FLAG_DELETE_ON_CLOSE},
+};
 
 use crate::{
     cause::Cause,
@@ -196,6 +200,7 @@ fn mono(samples: &[f32], channels: u16) -> Vec<f32> {
 fn temporary_file() -> io::Result<(PathBuf, File)> {
     static CREATED: AtomicU64 = AtomicU64::new(0);
     let number = CREATED.fetch_add(1, Ordering::Relaxed);
+    // `is_of_recording` knows it by this name.
     let path = env::temp_dir().join(format!("openmic-{}-{number}.wav", process::id()));
     let file = OpenOptions::new()
         .read(true)
@@ -205,6 +210,41 @@ fn temporary_file() -> io::Result<(PathBuf, File)> {
         .attributes(FILE_ATTRIBUTE_TEMPORARY.0)
         .open(&path)?;
     Ok((path, file))
+}
+
+/// Deletes the recordings that nobody can try again: those of a PC that was
+/// switched off with the app open. In any other end, Windows deletes them.
+pub fn delete_left_behind() {
+    // The folder may have many files, and the app does not wait for them.
+    thread::spawn(|| delete_left_behind_in(&env::temp_dir()));
+}
+
+fn delete_left_behind_in(folder: &Path) {
+    let files = fs::read_dir(folder).into_iter().flatten().flatten();
+    for file in files.filter(|file| is_of_recording(&file.file_name())) {
+        // Without sharing, it does not open while an OpenMic has it open: this
+        // one, or the other variant. Once open, closing it deletes it.
+        let deleted = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .share_mode(0)
+            .custom_flags(FILE_FLAG_DELETE_ON_CLOSE.0)
+            .open(file.path());
+        if let Err(error) = deleted
+            && error.raw_os_error() != Some(ERROR_SHARING_VIOLATION.0.cast_signed())
+        {
+            log_file::log(&Line::AudioLeftBehind(error.into()));
+        }
+    }
+}
+
+/// Whether it is a name that `temporary_file` gives.
+fn is_of_recording(name: &OsStr) -> bool {
+    let is_number = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
+    name.to_str()
+        .and_then(|name| name.strip_prefix("openmic-")?.strip_suffix(".wav"))
+        .and_then(|numbers| numbers.split_once('-'))
+        .is_some_and(|(process, number)| is_number(process) && is_number(number))
 }
 
 /// A finished recording. Its file goes away with it.
@@ -362,6 +402,46 @@ pub mod tests {
 
         assert!(!path.exists());
         assert_eq!(audios.read("recording-7"), None);
+    }
+
+    #[test]
+    fn a_recording_left_behind_is_deleted_and_one_in_use_is_not() {
+        let folder = env::temp_dir().join(format!("openmic-left-behind-{}", process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let others = [
+            "openmic-12.wav",
+            "openmic-12-a.wav",
+            "openmic--1.wav",
+            "openmic-12-0.txt",
+            "my-openmic-12-0.wav",
+        ];
+        for name in others
+            .iter()
+            .chain(&["openmic-12-0.wav", "openmic-12-1.wav"])
+        {
+            fs::write(folder.join(name), "a voice").unwrap();
+        }
+        // As in `temporary_file`, which shares it to be read.
+        let in_use = File::open(folder.join("openmic-12-1.wav")).unwrap();
+
+        delete_left_behind_in(&folder);
+
+        assert!(!folder.join("openmic-12-0.wav").exists());
+        assert!(folder.join("openmic-12-1.wav").exists());
+        for name in others {
+            assert!(folder.join(name).exists(), "{name}");
+        }
+        drop(in_use);
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn the_file_of_a_recording_has_a_name_that_is_known_when_the_app_opens() {
+        let audio = recorded(7);
+        assert!(is_of_recording(audio.path.file_name().unwrap()));
+        // With the audio in use.
+        delete_left_behind_in(audio.path.parent().unwrap());
+        assert!(audio.path.exists());
     }
 
     #[test]

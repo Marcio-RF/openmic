@@ -20,6 +20,8 @@ const COMMANDS: &[&str] = &[
     "widget_state",
     "finish_recording",
     "cancel_dictation",
+    "act_on_error",
+    "discard_error",
     // Diagnostics window
     "diagnostics",
     "clear_diagnostics",

@@ -14,6 +14,7 @@ import type {
   Modifier,
   Notice,
   Outcome,
+  Problem,
   Refusal,
   SavedKey,
   Shortcut,
@@ -35,6 +36,7 @@ import keyError from "../wire/key-error.json";
 import modifier from "../wire/modifier.json";
 import notice from "../wire/notice.json";
 import outcome from "../wire/outcome.json";
+import problem from "../wire/problem.json";
 import refusal from "../wire/refusal.json";
 import savedKey from "../wire/saved-key.json";
 import settings from "../wire/settings.json";
@@ -88,6 +90,8 @@ export const widgetStates = variants<WidgetState["kind"], WidgetState>()(
 );
 
 export const notices = variants<Notice>()(notice);
+
+export const problems = variants<Problem["kind"], Problem>()(problem);
 
 /** The results of the core are in its own `wire/`. */
 export const answersWithoutResult = variants<

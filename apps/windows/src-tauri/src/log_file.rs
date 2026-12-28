@@ -41,6 +41,7 @@ pub enum Line<'a> {
     RecordingFailed(Cause),
     MicrophoneFailed(Cause),
     AudioNotRead(Cause),
+    AudioLeftBehind(Cause),
     NothingHeard {
         duration: Duration,
         /// In dBFS.
@@ -57,6 +58,7 @@ pub enum Line<'a> {
     KeyNotKept,
     /// Without a cause, it is an error that may have a part of the key.
     VaultFailed(Option<Cause>),
+    WindowsSettingsNotOpened(Cause),
     WindowNotShown(Label, Cause),
     WindowNotHidden(Label, Cause),
     WidgetNotUpdated(Cause),
@@ -81,6 +83,9 @@ impl fmt::Display for Line<'_> {
             Self::RecordingFailed(cause) => write!(f, "Could not record: {cause}"),
             Self::MicrophoneFailed(cause) => write!(f, "The microphone had a problem: {cause}"),
             Self::AudioNotRead(cause) => write!(f, "Could not read a recording: {cause}"),
+            Self::AudioLeftBehind(cause) => {
+                write!(f, "Could not delete an old recording: {cause}")
+            }
             Self::NothingHeard {
                 duration,
                 loudness_db,
@@ -112,6 +117,9 @@ impl fmt::Display for Line<'_> {
             }
             Self::VaultFailed(Some(cause)) => write!(f, "Credential Manager failed: {cause}"),
             Self::VaultFailed(None) => f.write_str("Credential Manager failed"),
+            Self::WindowsSettingsNotOpened(cause) => {
+                write!(f, "Could not open the settings of Windows: {cause}")
+            }
             Self::WindowNotShown(Label(label), cause) => {
                 write!(f, "Could not show the {label} window: {cause}")
             }
@@ -464,6 +472,10 @@ mod tests {
                 cpal::Error::with_message(cpal::ErrorKind::DeviceBusy, secret.to_owned()).into(),
             ),
             Line::AudioNotRead(io::Error::other(secret).into()),
+            Line::AudioLeftBehind(io::Error::other(secret).into()),
+            Line::WindowsSettingsNotOpened(
+                tauri_plugin_opener::Error::UnknownProgramName(secret.into()).into(),
+            ),
             Line::Warned(Warning::CleanupUnavailable),
             Line::DitadoFailed(Failure::InsertionDied),
             Line::InsertionPanicked(place),

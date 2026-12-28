@@ -1,6 +1,8 @@
 import { useEffect, useReducer } from "react";
 import {
+  actOnError,
   cancelDictation,
+  discardError,
   finishRecording,
   onAudioLevel,
   onWidgetPress,
@@ -41,6 +43,8 @@ export function Widget() {
         view={view}
         onCancel={() => void cancelDictation()}
         onFinish={() => void finishRecording()}
+        onAct={() => void actOnError()}
+        onDiscard={() => void discardError()}
       />
     </main>
   );
