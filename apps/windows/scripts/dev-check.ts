@@ -229,6 +229,18 @@ async function checkWidget(widgetUrl: string, settingsUrl: string) {
     console.log(`\n=== widget, ${name} ===\n${text}`);
     if ((text === "") !== (name === "idle"))
       throw new Error(`The Widget did not show the state ${name}.`);
+    // As `ROOM` in `widget.rs` has it. The FAB would jump at each Ditado.
+    const fromBottom = await evaluate(
+      widgetUrl,
+      `(() => {
+        const circle = document.querySelector("main .circle")?.getBoundingClientRect();
+        return circle ? innerHeight - (circle.top + circle.bottom) / 2 : 48;
+      })()`,
+    );
+    if (Math.abs(Number(fromBottom) - 48) > 0.5)
+      throw new Error(
+        `In the state ${name}, the circle is ${String(fromBottom)} pixels from the bottom, and not 48.`,
+      );
     await save(`widget-${name}`, text, widgetUrl);
     await checkPresses(widgetUrl, send);
   }
