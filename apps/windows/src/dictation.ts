@@ -1,10 +1,5 @@
-import type { Core } from "@openmic/core";
-import type {
-  DictationAnswer,
-  DictationEvent,
-  finishDictation,
-  onDictation,
-} from "./native";
+import type { Core, Recording } from "@openmic/core";
+import type { DictationAnswer, finishDictation, onDictation } from "./native";
 
 /** The work of the main webview, even while its window is hidden. */
 export async function startMainWebview({
@@ -32,15 +27,24 @@ export async function answerDictations({
   onDictation: typeof onDictation;
   finishDictation: typeof finishDictation;
 }): Promise<void> {
-  async function answer(event: DictationEvent) {
-    if (event.kind !== "stopped") return;
+  let lastCancelled = 0;
+  async function answer(id: number, recording: Recording) {
+    const isCancelled = () => id <= lastCancelled;
+    if (isCancelled()) return;
     let result: DictationAnswer;
     try {
-      result = await processDictation(event.recording);
+      result = await processDictation(recording, {
+        get cancelled() {
+          return isCancelled();
+        },
+      });
     } catch {
       result = { type: "failed" };
     }
-    await finish(event.id, result);
+    if (!isCancelled()) await finish(id, result);
   }
-  await listen((event) => void answer(event));
+  await listen((event) => {
+    if (event.kind === "cancelled") lastCancelled = event.id;
+    if (event.kind === "stopped") void answer(event.id, event.recording);
+  });
 }

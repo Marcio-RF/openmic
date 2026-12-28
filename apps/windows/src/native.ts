@@ -58,12 +58,19 @@ export const writeDocument = (
   document: JsonValue,
 ): Promise<void> => invoke("write_document", { name, document });
 
-/** What the core hears about a Ditado. One that is cancelled never stops. */
+/**
+ * What the core hears about a Ditado. The ids only grow. `cancelled` may come
+ * in any order with the others, or alone.
+ */
 export type DictationEvent =
   | { kind: "started"; id: number }
-  | { kind: "stopped"; id: number; recording: Recording };
+  | { kind: "stopped"; id: number; recording: Recording }
+  | { kind: "cancelled"; id: number };
 
-/** Each `stopped` waits for a `finishDictation`. Resolves with how to stop. */
+/**
+ * Each `stopped` waits for a `finishDictation`, unless it is cancelled. Resolves
+ * with how to stop.
+ */
 export const onDictation = (onEvent: (event: DictationEvent) => void) =>
   listen<DictationEvent>("dictation", (event) => {
     onEvent(event.payload);
@@ -80,6 +87,55 @@ export const finishDictation = (
 /** The user tried to dictate without a key. Resolves with how to stop. */
 export const onGroqKeyNeeded = (onNeeded: () => void) =>
   listen("groq-key-needed", onNeeded);
+
+// Widget
+
+export type WidgetState =
+  /** Nothing, for now. */
+  | { kind: "idle" }
+  | { kind: "recording" }
+  | { kind: "processing" }
+  /** The text is in the field. */
+  | { kind: "done" };
+
+export const widgetState = () => invoke<WidgetState>("widget_state");
+
+/** Calls `onChange` with each new state. Resolves with how to stop. */
+export const onWidgetState = (onChange: (state: WidgetState) => void) =>
+  listen<WidgetState>("widget-state", (event) => {
+    onChange(event.payload);
+  });
+
+/**
+ * How loud the user is speaking, from 0 to 1, many times a second during a
+ * recording. Resolves with how to stop.
+ */
+export const onAudioLevel = (onLevel: (level: number) => void) =>
+  listen<number>("audio-level", (event) => {
+    onLevel(event.payload);
+  });
+
+/** Half of a click on the Widget, in the pixels of the monitor. */
+export interface WidgetPress {
+  down: boolean;
+  x: number;
+  y: number;
+}
+
+/**
+ * The webview of the Widget gets no mouse events, because they would give it
+ * the focus. Resolves with how to stop.
+ */
+export const onWidgetPress = (onPress: (press: WidgetPress) => void) =>
+  listen<WidgetPress>("widget-press", (event) => {
+    onPress(event.payload);
+  });
+
+/** The text goes to the field. It does nothing if there is no recording. */
+export const finishRecording = (): Promise<void> => invoke("finish_recording");
+
+/** It does nothing if there is no Ditado, or if the text already went. */
+export const cancelDictation = (): Promise<void> => invoke("cancel_dictation");
 
 // Diagnostics window
 
@@ -178,7 +234,8 @@ export type Refusal =
   | "clipboardBusy"
   | "clipboardFailed"
   | "focusChanged"
-  | "inputBlocked";
+  | "inputBlocked"
+  | "cancelled";
 
 export const diagnostics = () => invoke<Snapshot>("diagnostics");
 

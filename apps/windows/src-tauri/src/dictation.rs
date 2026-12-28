@@ -18,12 +18,15 @@ use crate::{
     diagnostics,
     gesture::Gesture,
     groq_key::Vault,
-    insertion::{self, Outcome, Window},
+    insertion::{self, Outcome, Refusal, Window},
+    keyboard_hook,
     log_file::{self, Line},
     microphone::DefaultMicrophone,
     recorder::{self, Audios, Recorder},
     screens::{self, SETTINGS},
-    session::{Answer, DictatedText, Effect, Failure, Id, Session},
+    session::{Answer, DictatedText, Effect, Failure, Id, Session, WidgetState},
+    sounds,
+    widget::Widget,
 };
 
 /// Carries a `ToCore`. `onDictation` in `src/native.ts` listens to it.
@@ -35,6 +38,9 @@ const KEY_NEEDED: &str = "groq-key-needed";
 /// for a webview that does not work: without it, Ctrl+Win would stop working.
 const ANSWER_LIMIT: Duration = Duration::from_secs(60);
 
+/// How long the Widget says that the text went in. The spec has it under 1 s.
+const DONE_TIME: Duration = Duration::from_millis(800);
+
 #[derive(Clone, Serialize)]
 #[serde(
     tag = "kind",
@@ -42,8 +48,17 @@ const ANSWER_LIMIT: Duration = Duration::from_secs(60);
     rename_all_fields = "camelCase"
 )]
 enum ToCore {
-    Started { id: Id },
-    Stopped { id: Id, recording: RecordingRef },
+    Started {
+        id: Id,
+    },
+    Stopped {
+        id: Id,
+        recording: RecordingRef,
+    },
+    /// It may come in any order with the others of the same Ditado.
+    Cancelled {
+        id: Id,
+    },
 }
 
 /// `Recording` in `packages/core/src/dictation.ts`.
@@ -56,21 +71,31 @@ struct RecordingRef {
 
 const INSERTION_THREAD: &str = "insertion";
 
-struct Dictation {
+pub struct Dictation {
     session: Mutex<Session>,
     recorder: Recorder,
+    widget: Widget,
 }
 
-pub fn set_up(app: &AppHandle) {
+/// Gives the Widget, which still has to `take_mouse` once its window exists.
+pub fn set_up(app: &AppHandle) -> Widget {
     hide_panic_messages_of_insertion();
-    let recorder = Recorder::spawn(DefaultMicrophone, {
+    let widget = Widget::new(app);
+    let on_event = {
         let app = app.clone();
         move |event| on_recorder(&app, event)
-    });
+    };
+    let on_level = {
+        let widget = widget.clone();
+        move |level| widget.show_level(level)
+    };
+    let recorder = Recorder::spawn(DefaultMicrophone, on_event, on_level);
     app.manage(Dictation {
         session: Mutex::default(),
         recorder,
+        widget: widget.clone(),
     });
+    widget
 }
 
 pub fn is_recording(app: &AppHandle) -> bool {
@@ -110,14 +135,55 @@ pub fn finish_dictation(app: AppHandle, id: Id, answer: Answer) {
     advance(&app, |session| session.on_answer(id, answer));
 }
 
+/// What the Widget shows now. From here on, `widget.rs` tells its window.
+#[tauri::command]
+pub fn widget_state(dictation: State<'_, Dictation>) -> WidgetState {
+    dictation.session.lock().unwrap().widget()
+}
+
+/// The ✓ of the Widget.
+#[tauri::command(async)]
+pub fn finish_recording(app: AppHandle) {
+    advance(&app, Session::on_finish);
+}
+
+/// The ✕ of the Widget.
+#[tauri::command(async)]
+pub fn cancel_dictation(app: AppHandle) {
+    advance(&app, Session::on_cancel);
+}
+
 /// The effects run after the session is free, because some of them wait for
 /// threads that may need it.
 fn advance(app: &AppHandle, event: impl FnOnce(&mut Session) -> Vec<Effect>) {
     let dictation = app.state::<Dictation>();
-    let effects = event(&mut dictation.session.lock().unwrap());
+    let effects = change(&dictation, event);
     for effect in effects {
         carry_out(app, &dictation, effect);
     }
+}
+
+/// The Widget and Esc follow the session while nobody else can change it, so
+/// that the last state is the one that stays. Neither of them waits.
+fn change<T>(dictation: &Dictation, event: impl FnOnce(&mut Session) -> T) -> T {
+    let mut session = dictation.session.lock().unwrap();
+    let result = event(&mut session);
+    keyboard_hook::take_esc(session.can_cancel());
+    dictation.widget.show(session.widget());
+    result
+}
+
+/// Gives the event to the session after that time.
+fn advance_later(
+    app: &AppHandle,
+    time: Duration,
+    event: impl FnOnce(&mut Session) -> Vec<Effect> + Send + 'static,
+) {
+    let app = app.clone();
+    thread::spawn(move || {
+        thread::sleep(time);
+        advance(&app, event);
+    });
 }
 
 fn carry_out(app: &AppHandle, dictation: &State<'_, Dictation>, effect: Effect) {
@@ -130,15 +196,14 @@ fn carry_out(app: &AppHandle, dictation: &State<'_, Dictation>, effect: Effect) 
         Effect::StopRecording(id) => dictation.recorder.stop(id),
         Effect::DiscardRecording(id) => dictation.recorder.discard(id),
         Effect::TellCoreStarted(id) => tell_main_webview(app, TO_CORE, ToCore::Started { id }),
+        Effect::TellCoreCancelled(id) => {
+            tell_main_webview(app, TO_CORE, ToCore::Cancelled { id });
+        }
         Effect::AskCore { id, duration } => {
             let recording = recording_ref(id, duration);
             tell_main_webview(app, TO_CORE, ToCore::Stopped { id, recording });
-            let app = app.clone();
-            thread::spawn(move || {
-                thread::sleep(ANSWER_LIMIT);
-                advance(&app, |session| {
-                    session.on_answer(id, Failure::Silence.into())
-                });
+            advance_later(app, ANSWER_LIMIT, move |session| {
+                session.on_answer(id, Failure::Silence.into())
             });
         }
         Effect::DeleteAudio(id) => app.state::<Arc<Audios>>().delete(id),
@@ -146,10 +211,14 @@ fn carry_out(app: &AppHandle, dictation: &State<'_, Dictation>, effect: Effect) 
             let insertion_app = app.clone();
             let app = app.clone();
             spawn_insertion(
-                move || insert(&insertion_app, window, &text),
+                move || insert(&insertion_app, id, window, &text),
                 move |end| advance(&app, |session| session.on_inserted(id, end)),
             );
         }
+        Effect::KeepDone(id) => {
+            advance_later(app, DONE_TIME, move |session| session.on_done_seen(id));
+        }
+        Effect::PlaySound(sound) => sounds::play(sound),
         Effect::Warn(warning) => log_file::log(&Line::Warned(warning)),
         Effect::Report(failure) => log_file::log(&Line::DitadoFailed(failure)),
     }
@@ -185,8 +254,8 @@ fn hide_panic_messages_of_insertion() {
 /// It may take seconds, so it has a thread of its own. `on_end` runs there too,
 /// even if `insert` panics: without it, no other Ditado would start.
 fn spawn_insertion(
-    insert: impl FnOnce() + Send + 'static,
-    on_end: impl FnOnce(Result<(), Failure>) + Send + 'static,
+    insert: impl FnOnce() -> Outcome + Send + 'static,
+    on_end: impl FnOnce(Result<Outcome, Failure>) + Send + 'static,
 ) {
     let run = move || {
         // What it was using goes with it. The message of the panic is not read,
@@ -200,13 +269,19 @@ fn spawn_insertion(
         .expect("Windows gave no thread for the insertion");
 }
 
-fn insert(app: &AppHandle, window: Option<Window>, text: &DictatedText) {
+fn insert(app: &AppHandle, id: Id, window: Option<Window>, text: &DictatedText) -> Outcome {
     diagnostics::record_insertion_running(app);
-    let attempt = insertion::insert(&mut WindowsDesktop::new(), window, &text.0);
-    if attempt.outcome != Outcome::Inserted {
-        log_file::log(&Line::MaybeNotInserted(&attempt.outcome));
+    let may_paste = || change(&app.state::<Dictation>(), |session| session.on_pasting(id));
+    let attempt = insertion::insert(&mut WindowsDesktop::new(), window, &text.0, may_paste);
+    let outcome = attempt.outcome.clone();
+    if !matches!(
+        outcome,
+        Outcome::Inserted | Outcome::Refused(Refusal::Cancelled)
+    ) {
+        log_file::log(&Line::MaybeNotInserted(&outcome));
     }
     diagnostics::record_insertion(app, attempt);
+    outcome
 }
 
 #[cfg(test)]
@@ -310,9 +385,7 @@ mod tests {
         hide_panic_messages_of_insertion();
         let (sender, ends) = channel();
         spawn_insertion(
-            || {
-                insertion::insert(&mut DyingDesktop, Some(Window(7)), TEXT);
-            },
+            || insertion::insert(&mut DyingDesktop, Some(Window(7)), TEXT, || true).outcome,
             move |end| sender.send(end).unwrap(),
         );
         let end = ends.recv_timeout(Duration::from_secs(5));
@@ -352,7 +425,7 @@ mod tests {
                     let sender = sender.clone();
                     spawn_insertion(
                         move || {
-                            insertion::insert(&mut DyingDesktop, window, &text.0);
+                            insertion::insert(&mut DyingDesktop, window, &text.0, || true).outcome
                         },
                         move |end| sender.send(end).unwrap(),
                     );
@@ -382,6 +455,7 @@ mod tests {
                 id: 7,
                 recording: recording_ref(7, Duration::from_millis(4200)),
             },
+            ToCore::Cancelled { .. } => "cancelled": ToCore::Cancelled { id: 7 },
         });
     }
 }

@@ -7,16 +7,31 @@ use crate::{
     is_development,
     language::Strings,
     log_file::{self, Label, Line},
+    widget,
 };
 
 /// The main webview, where the core runs while the window is hidden.
 pub const SETTINGS: &str = "settings";
 pub const DIAGNOSTICS: &str = "diagnostics";
+/// Only `widget.rs` shows and hides it: `show` would give it the focus.
+pub const WIDGET: &str = "widget";
 
 pub fn create(app: &App, strings: &Strings) -> tauri::Result<()> {
     let name = app.package_info().name.clone();
     hidden(app, SETTINGS, &format!("{name}: {}", strings.settings))
         .inner_size(760.0, 640.0)
+        .build()?;
+    hidden(app, WIDGET, &format!("{name}: {}", strings.widget))
+        .inner_size(widget::WIDTH, widget::HEIGHT)
+        // See `widget.rs` for how a click leaves the focus in the app in use.
+        .focusable(false)
+        .focused(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .decorations(false)
+        .shadow(false)
+        .transparent(true)
+        .resizable(false)
         .build()?;
     if is_development(app.handle()) {
         // On top, to be read while another app has the focus.

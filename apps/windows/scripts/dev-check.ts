@@ -8,16 +8,16 @@
 // It reads the windows through the debugging port of WebView2. Any program on
 // this PC can control them through it, so it is only open during this check.
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
-const WINDOWS = ["diagnostics", "settings"];
+const WINDOWS = ["diagnostics", "settings", "widget"];
 /** Calls that change nothing. The other windows must be refused. */
 const CALLS = [
   {
     command: "interface_language",
-    windows: ["diagnostics", "settings"],
+    windows: ["diagnostics", "settings", "widget"],
     isExpected: (answer: unknown) => answer === "pt-BR" || answer === "en",
   },
   {
@@ -27,12 +27,25 @@ const CALLS = [
     isExpected: (answer: unknown) => answer === null,
   },
   {
+    command: "widget_state",
+    windows: ["widget"],
+    isExpected: (answer: unknown) =>
+      (answer as { kind?: unknown } | null)?.kind === "idle",
+  },
+  {
     command: "diagnostics",
     windows: ["diagnostics"],
     isExpected: (answer: unknown) =>
       Array.isArray((answer as { gestures?: unknown } | null)?.gestures),
   },
 ];
+/** Every state of the Widget, by name, as Rust sends it. */
+const WIDGET_STATES = JSON.parse(
+  readFileSync(
+    join(import.meta.dirname, "..", "wire", "widget-state.json"),
+    "utf8",
+  ),
+) as Record<string, unknown>;
 const DEBUGGING_PORT = 9333;
 const LIMIT_MS = 15 * 60_000;
 // As in `src/settings/groq-key/strings.ts`.
@@ -125,7 +138,87 @@ async function readWindows() {
     };
     return { ...value, text: value.text?.replace(SAVED_KEY, "$1 ****."), url };
   });
-  return (await Promise.all(pages)).filter(({ text }) => text);
+  // The Widget at rest has no text.
+  return (await Promise.all(pages)).filter(({ text }) => text !== undefined);
+}
+
+async function save(name: string, text: string, url: string) {
+  if (!folder) return;
+  const image = await ask(url, "Page.captureScreenshot", { format: "png" });
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, `${name}.txt`), `${text}\n`);
+  writeFileSync(
+    join(folder, `${name}.png`),
+    (image as { data: string }).data,
+    "base64",
+  );
+}
+
+/** Presses each button as `widget.rs` does. With no Ditado, they do nothing. */
+async function checkPresses(
+  url: string,
+  send: (event: string, payload: unknown) => Promise<unknown>,
+) {
+  const places = (await evaluate(
+    url,
+    `window.pressed = [];
+    [...document.querySelectorAll("main button")].map((button) => {
+      // Once, because a button may stay from one state to the next.
+      button.addEventListener("click", () => pressed.push(button.ariaLabel), { once: true });
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return {
+        label: button.ariaLabel,
+        x: (x + width / 2) * devicePixelRatio,
+        y: (y + height / 2) * devicePixelRatio,
+      };
+    })`,
+  )) as { label: string; x: number; y: number }[];
+  for (const { x, y } of places) {
+    for (const down of [true, false])
+      await send("widget-press", { down, x, y });
+  }
+  await sleep(100);
+  const pressed = (await evaluate(url, "window.pressed")) as string[];
+  const expected = places.map(({ label }) => label);
+  if (pressed.join() !== expected.join())
+    throw new Error(`Pressed ${expected.join()}, and got ${pressed.join()}.`);
+}
+
+/**
+ * Shows each state in the page of the Widget, whose window stays hidden. The
+ * settings window sends them, as Rust would.
+ */
+async function checkWidget(widgetUrl: string, settingsUrl: string) {
+  const send = (event: string, payload: unknown) =>
+    evaluate(
+      settingsUrl,
+      `window.__TAURI_INTERNALS__.invoke("plugin:event|emit_to", ${JSON.stringify(
+        {
+          target: { kind: "AnyLabel", label: "widget" },
+          event,
+          payload,
+        },
+      )})`,
+    );
+  // At rest at the end, as it was.
+  const { idle, ...others } = WIDGET_STATES;
+  for (const [name, state] of Object.entries({ ...others, idle })) {
+    await send("widget-state", state);
+    if (name === "recording") {
+      for (const level of [0.3, 0.8, 0.6]) await send("audio-level", level);
+    }
+    await sleep(300);
+    const text = (await evaluate(
+      widgetUrl,
+      `[...document.querySelectorAll("main button, main p")]
+        .map((element) => element.ariaLabel || element.textContent).join(" | ")`,
+    )) as string;
+    console.log(`\n=== widget, ${name} ===\n${text}`);
+    if ((text === "") !== (name === "idle"))
+      throw new Error(`The Widget did not show the state ${name}.`);
+    await save(`widget-${name}`, text, widgetUrl);
+    await checkPresses(widgetUrl, send);
+  }
 }
 
 async function check() {
@@ -143,18 +236,11 @@ async function check() {
       for (const { label = "", text = "", url } of pages) {
         console.log(`\n=== ${label} ===\n${text}`);
         await checkCalls(label, url);
-        if (!folder) continue;
-        const image = await ask(url, "Page.captureScreenshot", {
-          format: "png",
-        });
-        mkdirSync(folder, { recursive: true });
-        writeFileSync(join(folder, `${label}.txt`), `${text}\n`);
-        writeFileSync(
-          join(folder, `${label}.png`),
-          (image as { data: string }).data,
-          "base64",
-        );
+        await save(label, text, url);
       }
+      const urlOf = (name: string) =>
+        pages.find((page) => page.label === name)?.url ?? "";
+      await checkWidget(urlOf("widget"), urlOf("settings"));
       return;
     }
     before = now;

@@ -10,5 +10,9 @@
       "audioRef": "recording-7",
       "durationMs": 4200
     }
+  },
+  "cancelled": {
+    "kind": "cancelled",
+    "id": 7
   }
 }

@@ -1,0 +1,14 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "widget",
+  "description": "The window of the Widget, which only listens and has two buttons",
+  "windows": ["widget"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-interface-language",
+    "allow-widget-state",
+    "allow-finish-recording",
+    "allow-cancel-dictation"
+  ]
+}

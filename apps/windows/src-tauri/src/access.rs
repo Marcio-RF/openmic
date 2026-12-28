@@ -5,10 +5,10 @@ use std::collections::BTreeSet;
 
 use tauri::{Context, Wry, ipc::Origin};
 
-use crate::screens::{DIAGNOSTICS, SETTINGS};
+use crate::screens::{DIAGNOSTICS, SETTINGS, WIDGET};
 
-const ACCESS: [(&str, &[&str]); 10] = [
-    ("interface_language", &[SETTINGS, DIAGNOSTICS]),
+const ACCESS: [(&str, &[&str]); 13] = [
+    ("interface_language", &[SETTINGS, WIDGET, DIAGNOSTICS]),
     ("saved_groq_key", &[SETTINGS]),
     ("save_groq_key", &[SETTINGS]),
     ("send_http", &[SETTINGS]),
@@ -16,6 +16,9 @@ const ACCESS: [(&str, &[&str]); 10] = [
     ("read_document", &[SETTINGS]),
     ("write_document", &[SETTINGS]),
     ("finish_dictation", &[SETTINGS]),
+    ("widget_state", &[WIDGET]),
+    ("finish_recording", &[WIDGET]),
+    ("cancel_dictation", &[WIDGET]),
     ("diagnostics", &[DIAGNOSTICS]),
     ("clear_diagnostics", &[DIAGNOSTICS]),
 ];
@@ -129,7 +132,7 @@ fn each_window_can_call_only_its_own_commands() {
         .collect();
     assert_eq!(commands, called_by_the_webview());
     for (command, expected) in ACCESS {
-        let granted: Vec<_> = [SETTINGS, DIAGNOSTICS]
+        let granted: Vec<_> = [SETTINGS, WIDGET, DIAGNOSTICS]
             .into_iter()
             .filter(|window| {
                 authority

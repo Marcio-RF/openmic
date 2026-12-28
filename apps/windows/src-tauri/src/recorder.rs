@@ -22,6 +22,7 @@ use windows::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_TEMPORARY, FILE_FLAG_DE
 
 use crate::{
     cause::Cause,
+    level::Meter,
     log_file::{self, Line},
     resampler::Resampler,
     session::Id,
@@ -60,13 +61,15 @@ enum Order {
 }
 
 impl Recorder {
-    /// `on_event` runs in the thread of the recorder.
+    /// `on_event` runs in the thread of the recorder. `on_level` gets how loud
+    /// the recording is, from 0 to 1, in the thread that writes it.
     pub fn spawn(
         microphone: impl Microphone + Send + 'static,
         on_event: impl Fn(Event) + Send + 'static,
+        on_level: impl Fn(f32) + Clone + Send + 'static,
     ) -> Self {
         let (sender, orders) = channel();
-        thread::spawn(move || obey(&orders, &microphone, on_event));
+        thread::spawn(move || obey(&orders, &microphone, on_event, &on_level));
         Self(sender)
     }
 
@@ -89,11 +92,16 @@ impl Recorder {
     }
 }
 
-fn obey<M: Microphone>(orders: &Receiver<Order>, microphone: &M, on_event: impl Fn(Event)) {
+fn obey<M: Microphone>(
+    orders: &Receiver<Order>,
+    microphone: &M,
+    on_event: impl Fn(Event),
+    on_level: &(impl Fn(f32) + Clone + Send + 'static),
+) {
     let mut current: Option<(Id, Recording<M::Capture>)> = None;
     for order in orders {
         match order {
-            Order::Start(id) => match Recording::start(microphone) {
+            Order::Start(id) => match Recording::start(microphone, on_level.clone()) {
                 Ok(recording) => {
                     current = Some((id, recording));
                     on_event(Event::Started(id));
@@ -122,10 +130,13 @@ struct Recording<Capture> {
 }
 
 impl<Capture> Recording<Capture> {
-    fn start(microphone: &impl Microphone<Capture = Capture>) -> Result<Self, Cause> {
+    fn start(
+        microphone: &impl Microphone<Capture = Capture>,
+        on_level: impl Fn(f32) + Send + 'static,
+    ) -> Result<Self, Cause> {
         let (sender, samples) = channel();
         let (capture, format) = microphone.open(sender)?;
-        let writer = thread::spawn(move || write(&samples, format));
+        let writer = thread::spawn(move || write(&samples, format, on_level));
         Ok(Self { capture, writer })
     }
 
@@ -138,7 +149,11 @@ impl<Capture> Recording<Capture> {
     }
 }
 
-fn write(samples: &Receiver<Vec<f32>>, format: Format) -> hound::Result<Audio> {
+fn write(
+    samples: &Receiver<Vec<f32>>,
+    format: Format,
+    on_level: impl Fn(f32),
+) -> hound::Result<Audio> {
     let (path, file) = temporary_file()?;
     let spec = WavSpec {
         channels: 1,
@@ -153,8 +168,11 @@ fn write(samples: &Receiver<Vec<f32>>, format: Format) -> hound::Result<Audio> {
         })
     };
     let mut resampler = Resampler::new(format.sample_rate, SAMPLE_RATE);
+    let mut meter = Meter::new(format.sample_rate);
     for samples in samples {
-        write(resampler.push(&mono(&samples, format.channels)))?;
+        let samples = mono(&samples, format.channels);
+        meter.push(&samples, &on_level);
+        write(resampler.push(&samples))?;
     }
     write(resampler.finish())?;
     let duration = Duration::from_millis(u64::from(wav.duration()) * 1000 / u64::from(SAMPLE_RATE));
@@ -247,11 +265,24 @@ pub mod tests {
     }
 
     fn recorder(hears: Result<Vec<f32>, Cause>) -> (Recorder, Receiver<Event>) {
-        let (sender, events) = channel();
-        let recorder = Recorder::spawn(FakeMicrophone(hears), move |event| {
-            sender.send(event).unwrap();
-        });
+        let (recorder, events, _) = recorder_with_levels(hears);
         (recorder, events)
+    }
+
+    fn recorder_with_levels(
+        hears: Result<Vec<f32>, Cause>,
+    ) -> (Recorder, Receiver<Event>, Receiver<f32>) {
+        let (sender, events) = channel();
+        let (level_sender, levels) = channel();
+        let recorder = Recorder::spawn(
+            FakeMicrophone(hears),
+            move |event| sender.send(event).unwrap(),
+            // Most tests do not listen to them.
+            move |level| {
+                let _ = level_sender.send(level);
+            },
+        );
+        (recorder, events, levels)
     }
 
     fn next(events: &Receiver<Event>) -> Event {
@@ -293,6 +324,23 @@ pub mod tests {
         assert_eq!(samples.len(), 8_000);
         let expected = 0.25 * f32::from(i16::MAX);
         assert!((f32::from(samples[4_000]) - expected).abs() < 5.0);
+    }
+
+    #[test]
+    fn the_levels_follow_the_voice_while_it_is_recorded() {
+        let quiet = vec![0.0; 48_000];
+        let (recorder, events, levels) =
+            recorder_with_levels(Ok([quiet, half_a_second()].concat()));
+        recorder.start(1);
+        assert!(matches!(next(&events), Event::Started(1)));
+
+        let limit = Duration::from_secs(5);
+        let levels: Vec<f32> = (0..20)
+            .map(|_| levels.recv_timeout(limit).unwrap())
+            .collect();
+        assert_eq!(levels[..10], [0.0; 10]);
+        // The voice has 0.25 in mono, which is -12 dBFS.
+        assert_eq!(levels[10..], [1.0; 10]);
     }
 
     #[test]
