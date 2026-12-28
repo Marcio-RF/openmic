@@ -3,5 +3,6 @@
   "fab": { "kind": "fab" },
   "recording": { "kind": "recording" },
   "processing": { "kind": "processing" },
-  "done": { "kind": "done" }
+  "done": { "kind": "done" },
+  "notice": { "kind": "notice", "notice": "copied" }
 }

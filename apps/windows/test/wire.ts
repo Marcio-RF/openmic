@@ -12,6 +12,7 @@ import type {
   Insertion,
   KeyError,
   Modifier,
+  Notice,
   Outcome,
   Refusal,
   SavedKey,
@@ -32,6 +33,7 @@ import hookStatus from "../wire/hook-status.json";
 import insertion from "../wire/insertion.json";
 import keyError from "../wire/key-error.json";
 import modifier from "../wire/modifier.json";
+import notice from "../wire/notice.json";
 import outcome from "../wire/outcome.json";
 import refusal from "../wire/refusal.json";
 import savedKey from "../wire/saved-key.json";
@@ -84,6 +86,8 @@ export const dictationEvents = variants<
 export const widgetStates = variants<WidgetState["kind"], WidgetState>()(
   widgetState,
 );
+
+export const notices = variants<Notice>()(notice);
 
 /** The results of the core are in its own `wire/`. */
 export const answersWithoutResult = variants<

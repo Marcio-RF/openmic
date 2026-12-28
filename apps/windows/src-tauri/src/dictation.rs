@@ -18,7 +18,7 @@ use crate::{
     diagnostics,
     gesture::Gesture,
     groq_key::Vault,
-    insertion::{self, Outcome, Refusal, Window},
+    insertion::{self, Origin, Outcome, Refusal, Window},
     keyboard_hook,
     log_file::{self, Line},
     microphone::DefaultMicrophone,
@@ -41,6 +41,9 @@ const ANSWER_LIMIT: Duration = Duration::from_secs(60);
 
 /// How long the Widget says that the text went in. The spec has it under 1 s.
 const DONE_TIME: Duration = Duration::from_millis(800);
+
+/// How long the Widget shows a notice: enough to read one line without hurry.
+const NOTICE_TIME: Duration = Duration::from_secs(4);
 
 #[derive(Clone, Serialize)]
 #[serde(
@@ -225,17 +228,48 @@ fn carry_out(app: &AppHandle, dictation: &State<'_, Dictation>, effect: Effect) 
                 session.on_answer(id, Failure::Silence.into())
             });
         }
+        Effect::FindOrigin { id, window } => {
+            let app = app.clone();
+            spawn_insertion(
+                move || insertion::find_origin(&mut WindowsDesktop::new(), window),
+                move |end| {
+                    let origin = end.unwrap_or(Err(Refusal::NotResponding));
+                    advance(&app, |session| session.on_origin(id, origin));
+                },
+            );
+        }
         Effect::DeleteAudio(id) => app.state::<Arc<Audios>>().delete(id),
-        Effect::Insert { id, window, text } => {
+        Effect::Insert {
+            id,
+            window,
+            origin,
+            text,
+        } => {
             let insertion_app = app.clone();
             let app = app.clone();
             spawn_insertion(
-                move || insert(&insertion_app, id, window, &text),
+                move || insert(&insertion_app, id, window, &origin, &text),
                 move |end| advance(&app, |session| session.on_inserted(id, end)),
+            );
+        }
+        Effect::Copy { id, text } => {
+            let app = app.clone();
+            spawn_insertion(
+                move || desktop::copy_for_the_user(&text.0),
+                move |end| {
+                    if let Ok(Err(error)) = &end {
+                        log_file::log(&Line::TextNotCopied(error));
+                    }
+                    let is_copied = matches!(end, Ok(Ok(())));
+                    advance(&app, |session| session.on_copied(id, is_copied));
+                },
             );
         }
         Effect::KeepDone(id) => {
             advance_later(app, DONE_TIME, move |session| session.on_done_seen(id));
+        }
+        Effect::KeepNotice(id) => {
+            advance_later(app, NOTICE_TIME, move |session| session.on_notice_seen(id));
         }
         Effect::PlaySound(sound) => sounds::play(sound),
         Effect::Warn(warning) => log_file::log(&Line::Warned(warning)),
@@ -270,16 +304,17 @@ fn hide_panic_messages_of_insertion() {
     }));
 }
 
-/// It may take seconds, so it has a thread of its own. `on_end` runs there too,
-/// even if `insert` panics: without it, no other Ditado would start.
-fn spawn_insertion(
-    insert: impl FnOnce() -> Outcome + Send + 'static,
-    on_end: impl FnOnce(Result<Outcome, Failure>) + Send + 'static,
+/// For each step of an insertion. It may take seconds, so it has a thread of its
+/// own. `on_end` runs there too, even if `step` panics: without it, no other
+/// Ditado would start.
+fn spawn_insertion<T: 'static>(
+    step: impl FnOnce() -> T + Send + 'static,
+    on_end: impl FnOnce(Result<T, Failure>) + Send + 'static,
 ) {
     let run = move || {
         // What it was using goes with it. The message of the panic is not read,
         // because it may have the text.
-        let end = panic::catch_unwind(AssertUnwindSafe(insert));
+        let end = panic::catch_unwind(AssertUnwindSafe(step));
         on_end(end.map_err(|_| Failure::InsertionDied));
     };
     thread::Builder::new()
@@ -288,10 +323,22 @@ fn spawn_insertion(
         .expect("Windows gave no thread for the insertion");
 }
 
-fn insert(app: &AppHandle, id: Id, window: Option<Window>, text: &DictatedText) -> Outcome {
+fn insert(
+    app: &AppHandle,
+    id: Id,
+    window: Option<Window>,
+    origin: &Origin,
+    text: &DictatedText,
+) -> Outcome {
     diagnostics::record_insertion_running(app);
     let may_paste = || change(&app.state::<Dictation>(), |session| session.on_pasting(id));
-    let attempt = insertion::insert(&mut WindowsDesktop::new(), window, &text.0, may_paste);
+    let attempt = insertion::insert(
+        &mut WindowsDesktop::new(),
+        window,
+        origin,
+        &text.0,
+        may_paste,
+    );
     let outcome = attempt.outcome.clone();
     if !matches!(
         outcome,
@@ -339,6 +386,10 @@ mod tests {
         }
 
         fn copy(&mut self, _: &str) -> Result<(), CopyError> {
+            unreachable!()
+        }
+
+        fn give_back(&mut self) {
             unreachable!()
         }
 
@@ -404,7 +455,11 @@ mod tests {
         hide_panic_messages_of_insertion();
         let (sender, ends) = channel();
         spawn_insertion(
-            || insertion::insert(&mut DyingDesktop, Some(Window(7)), TEXT, || true).outcome,
+            || {
+                let origin = Ok(vec![1]);
+                insertion::insert(&mut DyingDesktop, Some(Window(7)), &origin, TEXT, || true)
+                    .outcome
+            },
             move |end| sender.send(end).unwrap(),
         );
         let end = ends.recv_timeout(Duration::from_secs(5));
@@ -429,6 +484,7 @@ mod tests {
         audios.keep(1, audio);
         let mut session = Session::default();
         session.on_gesture(STARTED, window, || true);
+        session.on_origin(1, Ok(vec![1]));
         session.on_gesture(FINISHED, window, || true);
         session.on_recorded(1, duration);
         let answer = Answer::Text {
@@ -440,11 +496,17 @@ mod tests {
         for effect in session.on_answer(1, answer) {
             match effect {
                 Effect::DeleteAudio(id) => audios.delete(id),
-                Effect::Insert { window, text, .. } => {
+                Effect::Insert {
+                    window,
+                    origin,
+                    text,
+                    ..
+                } => {
                     let sender = sender.clone();
                     spawn_insertion(
                         move || {
-                            insertion::insert(&mut DyingDesktop, window, &text.0, || true).outcome
+                            insertion::insert(&mut DyingDesktop, window, &origin, &text.0, || true)
+                                .outcome
                         },
                         move |end| sender.send(end).unwrap(),
                     );
@@ -457,12 +519,22 @@ mod tests {
         assert_eq!(end, Ok(Err(Failure::InsertionDied)));
         assert_eq!(
             session.on_inserted(1, end.unwrap()),
-            [Effect::Report(Failure::InsertionDied)]
+            [
+                Effect::Report(Failure::InsertionDied),
+                Effect::Copy {
+                    id: 1,
+                    text: DictatedText(TEXT.into())
+                }
+            ]
         );
+        session.on_copied(1, true);
         assert!(audios.read(&recorder::reference(1)).is_none());
         assert_eq!(
             session.on_gesture(STARTED, window, || true),
-            [Effect::StartRecording(2)]
+            [
+                Effect::StartRecording(2),
+                Effect::FindOrigin { id: 2, window }
+            ]
         );
     }
 

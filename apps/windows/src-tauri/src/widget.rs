@@ -59,8 +59,13 @@ const PRESS: &str = "widget-press";
 pub const WIDTH: f64 = 184.0;
 pub const HEIGHT: f64 = 96.0;
 
+/// Room for the text above the circle, only while there is one.
+const NOTICE_WIDTH: f64 = 280.0;
+const NOTICE_HEIGHT: f64 = 160.0;
+
 /// How far the window goes from the center of the circle to each side, without
-/// the scale of the monitor. The page has to draw the circle there.
+/// the scale of the monitor. The page has to draw the circle there. Its bottom is
+/// the same in every state but the FAB, so that the circle stays in place.
 #[derive(PartialEq)]
 struct Reach {
     left: f64,
@@ -89,6 +94,12 @@ fn reach(state: WidgetState) -> Reach {
             right: 28.0,
             up: 28.0,
             down: 28.0,
+        },
+        WidgetState::Notice { .. } => Reach {
+            left: NOTICE_WIDTH / 2.0,
+            right: NOTICE_WIDTH / 2.0,
+            up: NOTICE_HEIGHT - ROOM.down,
+            down: ROOM.down,
         },
         _ => ROOM,
     }
@@ -644,7 +655,7 @@ fn within(from: i32, wanted: i32, to: i32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::wire::assert_same;
+    use crate::{session::Notice, wire::assert_same};
 
     #[derive(Debug, PartialEq)]
     enum Done {
@@ -659,6 +670,10 @@ mod tests {
     }
     use Done::{Appeared, Clicked, Dragged, Drew, DrewLevel, Kept, Pressed, Vanished};
     use Place::AboveTaskbar;
+
+    const NOTICE: WidgetState = WidgetState::Notice {
+        notice: Notice::Copied,
+    };
 
     struct FakeSurface(Sender<Done>);
 
@@ -821,6 +836,62 @@ mod tests {
                 ("up", press(false, 0x0030_FFFB)),
             ],
         );
+    }
+
+    #[test]
+    fn a_notice_makes_room_for_its_text_and_the_next_ditado_takes_it_back() {
+        let (widget, done) = widget();
+        widget.show(WidgetState::Recording);
+        widget.show(NOTICE);
+        widget.show(WidgetState::Recording);
+        assert_eq!(
+            all(widget, done),
+            [
+                Drew(WidgetState::Recording),
+                Appeared(WidgetState::Recording, AboveTaskbar),
+                Drew(NOTICE),
+                Appeared(NOTICE, AboveTaskbar),
+                Drew(WidgetState::Recording),
+                Appeared(WidgetState::Recording, AboveTaskbar),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_circle_of_a_notice_is_where_that_of_the_recording_was() {
+        for scale in [1.0, 1.25, 1.5] {
+            let monitor = Monitor { scale, ..MAIN };
+            for place in [AboveTaskbar, Place::Fab(Some(at(700, 300)))] {
+                let center = center(place, &monitor);
+                for state in [WidgetState::Recording, NOTICE] {
+                    let window = placement(state, center, &monitor);
+                    assert_eq!(window.x + window.width / 2, center.x);
+                    // The bottom of the window is always as far from the circle.
+                    let from_bottom = window.y + window.height - center.y;
+                    assert_eq!(from_bottom, (48.0 * scale).round() as i32);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_notice_of_a_fab_near_an_edge_is_whole_on_the_screen() {
+        for (corner, x, y) in [
+            (at(0, 0), 0, 0),
+            (at(1920, 0), 1640, 0),
+            (at(1920, 1040), 1640, 880),
+        ] {
+            let center = center(Place::Fab(Some(corner)), &MAIN);
+            assert_eq!(
+                placement(NOTICE, center, &MAIN),
+                Placement {
+                    x,
+                    y,
+                    width: 280,
+                    height: 160
+                }
+            );
+        }
     }
 
     const FAB: Place = Place::Fab(Some(at(300, 300)));

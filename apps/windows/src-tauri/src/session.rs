@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     gesture::{CancelledBy, Gesture},
-    insertion::{Doubt, Outcome, Window},
+    insertion::{Origin, Outcome, Refusal, Window},
 };
 
 /// Tells one Ditado from another, so that nothing late reaches the next one.
@@ -22,6 +22,11 @@ pub enum Effect {
     OpenKeySettings,
     /// Comes back as `on_recording_started` or `on_recording_failed`.
     StartRecording(Id),
+    /// Looks for the field where the user is. Comes back as `on_origin`, always.
+    FindOrigin {
+        id: Id,
+        window: Option<Window>,
+    },
     /// Comes back as `on_recorded` or `on_recording_failed`.
     StopRecording(Id),
     /// Nothing of it is kept.
@@ -41,10 +46,20 @@ pub enum Effect {
         id: Id,
         /// The one in front when the Ditado started.
         window: Option<Window>,
+        /// The field in it.
+        origin: Origin,
+        text: DictatedText,
+    },
+    /// Leaves the text in the clipboard for the user, because it did not go in.
+    /// Comes back as `on_copied`, always.
+    Copy {
+        id: Id,
         text: DictatedText,
     },
     /// Comes back as `on_done_seen`, when the user had the time to see it.
     KeepDone(Id),
+    /// Comes back as `on_notice_seen`, when the user had the time to read it.
+    KeepNotice(Id),
     PlaySound(Sound),
     /// The text goes in, but the user has to know this about it.
     Warn(Warning),
@@ -71,6 +86,22 @@ pub enum WidgetState {
     Processing,
     /// The text is in the field.
     Done,
+    Notice {
+        notice: Notice,
+    },
+}
+
+/// Something that the user has to know, but not to act on. The Widget shows it
+/// for a while: `Notice` in `src/native.ts`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Notice {
+    /// The text is in the clipboard, and not in a field.
+    Copied,
+    /// Not even in the clipboard.
+    NotCopied,
+    /// There is no Ditado in a password field.
+    PasswordField,
 }
 
 /// What the user said. Not even `Debug` shows it, so that no log has it.
@@ -151,6 +182,13 @@ pub struct Session {
     /// Whether the Widget is on the screen even at rest.
     has_fab: bool,
     is_silent: bool,
+    /// `None` while it is still being looked for.
+    origin: Option<Origin>,
+    /// The end of a recording that waits for `origin`: that of a password field
+    /// must not leave this PC.
+    recorded: Option<Duration>,
+    /// Kept from the answer of the core until it is in the field.
+    text: Option<DictatedText>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -168,8 +206,11 @@ enum Phase {
     Inserting,
     /// Too late to cancel: the text is on its way to the field.
     Pasting,
+    /// The text did not go in, and is on its way to the clipboard.
+    Copying,
     /// For the user to see that it went well.
     Done,
+    Notice(Notice),
 }
 
 impl Session {
@@ -191,8 +232,11 @@ impl Session {
             Phase::Idle if self.has_fab => WidgetState::Fab,
             Phase::Idle => WidgetState::Idle,
             Phase::Recording { .. } => WidgetState::Recording,
-            Phase::Processing { .. } | Phase::Inserting | Phase::Pasting => WidgetState::Processing,
+            Phase::Processing { .. } | Phase::Inserting | Phase::Pasting | Phase::Copying => {
+                WidgetState::Processing
+            }
             Phase::Done => WidgetState::Done,
+            Phase::Notice(notice) => WidgetState::Notice { notice },
         }
     }
 
@@ -222,7 +266,14 @@ impl Session {
         }
         self.id += 1;
         self.phase = Phase::Recording { window };
-        vec![Effect::StartRecording(self.id)]
+        self.origin = None;
+        self.recorded = None;
+        let id = self.id;
+        // The recording does not wait, or the first word could be lost.
+        vec![
+            Effect::StartRecording(id),
+            Effect::FindOrigin { id, window },
+        ]
     }
 
     /// Nothing, if the user does not want the sounds.
@@ -239,7 +290,9 @@ impl Session {
         has_key: impl FnOnce() -> bool,
     ) -> Vec<Effect> {
         match (gesture, self.phase) {
-            (Gesture::Started { .. }, Phase::Idle | Phase::Done) => self.start(window, has_key),
+            (Gesture::Started { .. }, Phase::Idle | Phase::Done | Phase::Notice(_)) => {
+                self.start(window, has_key)
+            }
             // Only the FAB started it: the shortcut knows of its own Ditados,
             // and finishes them with another gesture.
             (Gesture::Started { .. }, Phase::Recording { .. }) => self.on_finish(),
@@ -272,6 +325,7 @@ impl Session {
             return vec![];
         }
         let id = self.id;
+        self.text = None;
         match std::mem::take(&mut self.phase) {
             Phase::Recording { .. } => {
                 vec![Effect::DiscardRecording(id), Effect::TellCoreCancelled(id)]
@@ -304,8 +358,28 @@ impl Session {
         }
     }
 
+    pub fn on_origin(&mut self, id: Id, origin: Origin) -> Vec<Effect> {
+        let (Phase::Recording { .. } | Phase::Processing { .. }) = self.phase_of(id) else {
+            return vec![];
+        };
+        if origin == Err(Refusal::Password) {
+            let mut effects = self.on_cancel();
+            effects.push(self.notify(Notice::PasswordField));
+            return effects;
+        }
+        self.origin = Some(origin);
+        match self.recorded.take() {
+            Some(duration) => vec![Effect::AskCore { id, duration }],
+            None => vec![],
+        }
+    }
+
     pub fn on_recorded(&mut self, id: Id, duration: Duration) -> Vec<Effect> {
         match self.phase_of(id) {
+            Phase::Processing { .. } if self.origin.is_none() => {
+                self.recorded = Some(duration);
+                vec![]
+            }
             Phase::Processing { .. } => vec![Effect::AskCore { id, duration }],
             _ => vec![Effect::DeleteAudio(id)],
         }
@@ -322,7 +396,14 @@ impl Session {
             Answer::Text { text, warnings } => {
                 self.phase = Phase::Inserting;
                 effects.extend(warnings.into_iter().map(Effect::Warn));
-                effects.push(Effect::Insert { id, window, text });
+                self.text = Some(text.clone());
+                effects.push(Effect::Insert {
+                    id,
+                    window,
+                    // The core is only asked once it is known.
+                    origin: self.origin.take().unwrap_or(Err(Refusal::NotResponding)),
+                    text,
+                });
             }
             Answer::Failure(failure) => effects.push(Effect::Report(failure)),
         }
@@ -344,17 +425,39 @@ impl Session {
         if !matches!(self.phase_of(id), Phase::Inserting | Phase::Pasting) {
             return vec![];
         }
-        self.phase = Phase::Idle;
-        match end {
-            // Many apps do not let their text be read, so it is as good as it
-            // gets in them.
-            Ok(Outcome::Inserted | Outcome::Unconfirmed(Doubt::Unreadable)) => {
-                self.phase = Phase::Done;
-                vec![Effect::KeepDone(id)]
-            }
-            Ok(_) => vec![],
-            Err(failure) => vec![Effect::Report(failure)],
+        let text = self.text.take();
+        if matches!(&end, Ok(outcome) if outcome.went_in()) {
+            self.phase = Phase::Done;
+            return vec![Effect::KeepDone(id)];
         }
+        self.phase = Phase::Copying;
+        let failure = end.err().map(Effect::Report);
+        let copy = text.map(|text| Effect::Copy { id, text });
+        failure.into_iter().chain(copy).collect()
+    }
+
+    pub fn on_copied(&mut self, id: Id, is_copied: bool) -> Vec<Effect> {
+        if self.phase_of(id) != Phase::Copying {
+            return vec![];
+        }
+        vec![self.notify(if is_copied {
+            Notice::Copied
+        } else {
+            Notice::NotCopied
+        })]
+    }
+
+    /// Shows a notice about the current Ditado, which is over.
+    fn notify(&mut self, notice: Notice) -> Effect {
+        self.phase = Phase::Notice(notice);
+        Effect::KeepNotice(self.id)
+    }
+
+    pub fn on_notice_seen(&mut self, id: Id) -> Vec<Effect> {
+        if let Phase::Notice(_) = self.phase_of(id) {
+            self.phase = Phase::Idle;
+        }
+        vec![]
     }
 
     pub fn on_done_seen(&mut self, id: Id) -> Vec<Effect> {
@@ -381,7 +484,7 @@ mod tests {
     use super::*;
     use crate::{
         gesture::{FinishedBy, Modifier},
-        insertion::Refusal,
+        insertion::Doubt,
         wire::assert_variants,
     };
 
@@ -401,6 +504,28 @@ mod tests {
             held_ms: 850,
             released_first: Modifier::Win,
         }
+    }
+
+    fn origin() -> Origin {
+        Ok(vec![4, 2])
+    }
+
+    fn started(id: Id) -> [Effect; 2] {
+        [
+            Effect::StartRecording(id),
+            Effect::FindOrigin { id, window: WINDOW },
+        ]
+    }
+
+    fn copy(text: &str) -> Effect {
+        Effect::Copy {
+            id: 1,
+            text: DictatedText(text.into()),
+        }
+    }
+
+    fn notice(notice: Notice) -> WidgetState {
+        WidgetState::Notice { notice }
     }
 
     fn cancelled(by: CancelledBy) -> Gesture {
@@ -426,6 +551,7 @@ mod tests {
         let mut session = Session::default();
         session.gesture(STARTED);
         session.on_recording_started(1);
+        session.on_origin(1, origin());
         session.gesture(finished(FinishedBy::Hold));
         session.on_recorded(1, DURATION);
         session
@@ -447,7 +573,7 @@ mod tests {
     fn holding_to_talk_goes_from_the_key_press_to_the_text_in_the_field() {
         let mut session = Session::default();
 
-        assert_eq!(session.gesture(STARTED), [Effect::StartRecording(1)]);
+        assert_eq!(session.gesture(STARTED), started(1));
         assert!(session.is_recording());
         assert_eq!(
             session.on_recording_started(1),
@@ -456,6 +582,7 @@ mod tests {
                 Effect::PlaySound(Sound::RecordingStarted)
             ]
         );
+        assert_eq!(session.on_origin(1, origin()), []);
         // Another window may be in front by now.
         assert_eq!(
             session.on_gesture(finished(FinishedBy::Hold), Some(Window(8)), || true),
@@ -476,6 +603,7 @@ mod tests {
                 Effect::Insert {
                     id: 1,
                     window: WINDOW,
+                    origin: origin(),
                     text: DictatedText("Olá!".into())
                 }
             ]
@@ -486,7 +614,7 @@ mod tests {
             [Effect::KeepDone(1)]
         );
         session.on_done_seen(1);
-        assert_eq!(session.gesture(STARTED), [Effect::StartRecording(2)]);
+        assert_eq!(session.gesture(STARTED), started(2));
     }
 
     #[test]
@@ -516,7 +644,7 @@ mod tests {
             // It was still starting.
             assert_eq!(session.on_recording_started(1), []);
             assert_eq!(session.gesture(finished(FinishedBy::Hold)), []);
-            assert_eq!(session.gesture(STARTED), [Effect::StartRecording(2)]);
+            assert_eq!(session.gesture(STARTED), started(2));
         }
     }
 
@@ -528,6 +656,7 @@ mod tests {
         // Before the microphone is open: the user is already talking.
         assert_eq!(session.widget(), WidgetState::Recording);
         session.on_recording_started(1);
+        session.on_origin(1, origin());
         session.gesture(HANDS_FREE);
         assert_eq!(session.widget(), WidgetState::Recording);
 
@@ -550,8 +679,14 @@ mod tests {
         for (outcome, expected) in [
             (Outcome::Inserted, WidgetState::Done),
             (Outcome::Unconfirmed(Doubt::Unreadable), WidgetState::Done),
-            (Outcome::Unconfirmed(Doubt::NotSeen), WidgetState::Idle),
-            (Outcome::Refused(Refusal::NotEditable), WidgetState::Idle),
+            (
+                Outcome::Unconfirmed(Doubt::NotSeen),
+                WidgetState::Processing,
+            ),
+            (
+                Outcome::Refused(Refusal::NotEditable),
+                WidgetState::Processing,
+            ),
         ] {
             let mut session = inserting();
             session.on_inserted(1, Ok(outcome));
@@ -560,11 +695,139 @@ mod tests {
     }
 
     #[test]
+    fn a_text_that_did_not_go_in_is_copied_with_a_notice_that_goes_away() {
+        for outcome in [
+            Outcome::Refused(Refusal::NoWindow),
+            Outcome::Refused(Refusal::NotEditable),
+            Outcome::Refused(Refusal::FocusChanged),
+            Outcome::Refused(Refusal::Elevated),
+            Outcome::Refused(Refusal::NotResponding),
+            Outcome::Refused(Refusal::InputBlocked),
+            Outcome::Refused(Refusal::NoShortcut),
+            Outcome::Unconfirmed(Doubt::NotSeen),
+            Outcome::Unconfirmed(Doubt::UnreadableTerminal),
+        ] {
+            let mut session = inserting();
+            assert_eq!(session.on_inserted(1, Ok(outcome)), [copy("Olá!")]);
+            assert!(!session.can_cancel());
+            assert_eq!(session.gesture(STARTED), []);
+
+            assert_eq!(session.on_copied(1, true), [Effect::KeepNotice(1)]);
+            assert_eq!(session.widget(), notice(Notice::Copied));
+            session.on_notice_seen(1);
+            assert_eq!(session.widget(), WidgetState::Idle);
+        }
+    }
+
+    #[test]
+    fn a_text_that_may_have_been_lost_with_the_insertion_is_copied() {
+        let mut session = inserting();
+        assert_eq!(
+            session.on_inserted(1, Err(Failure::InsertionDied)),
+            [Effect::Report(Failure::InsertionDied), copy("Olá!")]
+        );
+    }
+
+    #[test]
+    fn a_text_that_could_not_be_copied_is_not_said_to_be() {
+        let mut session = inserting();
+        session.on_inserted(1, Ok(Outcome::Refused(Refusal::NotEditable)));
+        assert_eq!(session.on_copied(1, false), [Effect::KeepNotice(1)]);
+        assert_eq!(session.widget(), notice(Notice::NotCopied));
+    }
+
+    #[test]
+    fn in_a_password_field_the_ditado_is_refused_and_its_recording_discarded() {
+        let mut session = Session::default();
+        session.gesture(STARTED);
+        assert_eq!(
+            session.on_origin(1, Err(Refusal::Password)),
+            [
+                Effect::DiscardRecording(1),
+                Effect::TellCoreCancelled(1),
+                Effect::KeepNotice(1)
+            ]
+        );
+        assert_eq!(session.widget(), notice(Notice::PasswordField));
+        assert!(!session.is_recording());
+        // The keys are still down, and the microphone was still opening.
+        assert_eq!(session.on_recording_started(1), []);
+        assert_eq!(session.gesture(finished(FinishedBy::Hold)), []);
+        assert_eq!(session.widget(), notice(Notice::PasswordField));
+    }
+
+    #[test]
+    fn nothing_goes_to_the_core_before_the_field_is_known_not_to_be_a_password() {
+        let stopped = || {
+            let mut session = Session::default();
+            session.gesture(STARTED);
+            session.gesture(finished(FinishedBy::Hold));
+            assert_eq!(session.on_recorded(1, DURATION), []);
+            session
+        };
+        let (id, duration) = (1, DURATION);
+        for origin in [origin(), Err(Refusal::NotResponding)] {
+            assert_eq!(
+                stopped().on_origin(1, origin),
+                [Effect::AskCore { id, duration }]
+            );
+        }
+        assert_eq!(
+            stopped().on_origin(1, Err(Refusal::Password)),
+            [
+                Effect::DeleteAudio(1),
+                Effect::TellCoreCancelled(1),
+                Effect::KeepNotice(1)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_recording_that_ends_after_the_refusal_is_deleted() {
+        let mut session = Session::default();
+        session.gesture(STARTED);
+        session.gesture(finished(FinishedBy::Hold));
+        session.on_origin(1, Err(Refusal::Password));
+        assert_eq!(session.on_recorded(1, DURATION), [Effect::DeleteAudio(1)]);
+        assert_eq!(session.widget(), notice(Notice::PasswordField));
+    }
+
+    #[test]
+    fn a_ditado_without_a_field_goes_on_and_keeps_why() {
+        let mut session = Session::default();
+        session.gesture(STARTED);
+        assert_eq!(session.on_origin(1, Err(Refusal::NotEditable)), []);
+        assert!(session.is_recording());
+        session.gesture(finished(FinishedBy::Hold));
+        session.on_recorded(1, DURATION);
+        let effects = session.on_answer(1, text("Olá!"));
+        let Some(Effect::Insert { origin, .. }) = effects.last() else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(*origin, Err(Refusal::NotEditable));
+    }
+
+    #[test]
+    fn a_new_ditado_does_not_wait_for_a_notice_nor_loses_its_place_to_it() {
+        let mut session = Session::default();
+        session.gesture(STARTED);
+        session.on_origin(1, Err(Refusal::Password));
+
+        assert_eq!(session.gesture(STARTED), started(2));
+        session.on_notice_seen(1);
+        assert_eq!(session.on_origin(1, Err(Refusal::Password)), []);
+        assert_eq!(session.widget(), WidgetState::Recording);
+        // The field of the first one says nothing about this one.
+        session.gesture(finished(FinishedBy::Hold));
+        assert_eq!(session.on_recorded(2, DURATION), []);
+    }
+
+    #[test]
     fn a_new_ditado_does_not_wait_for_the_done_of_the_last_one() {
         let mut session = inserting();
         session.on_inserted(1, Ok(Outcome::Inserted));
 
-        assert_eq!(session.gesture(STARTED), [Effect::StartRecording(2)]);
+        assert_eq!(session.gesture(STARTED), started(2));
         session.on_done_seen(1);
         assert_eq!(session.widget(), WidgetState::Recording);
     }
@@ -617,7 +880,7 @@ mod tests {
             );
             assert_eq!(session.widget(), WidgetState::Idle);
             assert_eq!(session.on_answer(1, text("Olá!")), []);
-            assert_eq!(session.gesture(STARTED), [Effect::StartRecording(2)]);
+            assert_eq!(session.gesture(STARTED), started(2));
         }
     }
 
@@ -665,9 +928,9 @@ mod tests {
         session.on_settings(true, true);
         assert_eq!(session.widget(), WidgetState::Fab);
 
-        let started = session.on_fab_click(WINDOW, || true);
-        assert_eq!(started, [Effect::StartRecording(1)]);
+        assert_eq!(session.on_fab_click(WINDOW, || true), started(1));
         assert_eq!(session.widget(), WidgetState::Recording);
+        session.on_origin(1, origin());
         assert_eq!(session.on_finish(), STOP);
         session.on_recorded(1, DURATION);
         assert_eq!(session.on_fab_click(WINDOW, || true), []);
@@ -676,12 +939,24 @@ mod tests {
             Effect::Insert {
                 id: 1,
                 window: WINDOW,
+                origin: origin(),
                 text: DictatedText("Olá!".into())
             }
         );
         session.on_inserted(1, Ok(Outcome::Inserted));
         assert_eq!(session.widget(), WidgetState::Done);
         session.on_done_seen(1);
+        assert_eq!(session.widget(), WidgetState::Fab);
+    }
+
+    #[test]
+    fn after_a_notice_the_fab_is_back() {
+        let mut session = Session::default();
+        session.on_settings(true, true);
+        session.on_fab_click(WINDOW, || true);
+        session.on_origin(1, Err(Refusal::Password));
+        assert_eq!(session.widget(), notice(Notice::PasswordField));
+        session.on_notice_seen(1);
         assert_eq!(session.widget(), WidgetState::Fab);
     }
 
@@ -750,6 +1025,12 @@ mod tests {
             WidgetState::Recording => "recording": WidgetState::Recording,
             WidgetState::Processing => "processing": WidgetState::Processing,
             WidgetState::Done => "done": WidgetState::Done,
+            WidgetState::Notice { .. } => "notice": notice(Notice::Copied),
+        });
+        assert_variants!(include_str!("../../wire/notice.json"), Notice, {
+            Notice::Copied => "copied": Notice::Copied,
+            Notice::NotCopied => "notCopied": Notice::NotCopied,
+            Notice::PasswordField => "passwordField": Notice::PasswordField,
         });
     }
 
@@ -764,7 +1045,7 @@ mod tests {
         assert!(!session.is_recording());
         assert_eq!(session.gesture(HANDS_FREE), []);
         assert_eq!(session.gesture(finished(FinishedBy::Hold)), []);
-        assert_eq!(session.gesture(STARTED), [Effect::StartRecording(1)]);
+        assert_eq!(session.gesture(STARTED), started(1));
     }
 
     #[test]
@@ -797,7 +1078,7 @@ mod tests {
                 session.on_answer(1, failure.into()),
                 [Effect::DeleteAudio(1), Effect::Report(failure)]
             );
-            assert_eq!(session.gesture(STARTED), [Effect::StartRecording(2)]);
+            assert_eq!(session.gesture(STARTED), started(2));
         }
     }
 
@@ -816,6 +1097,7 @@ mod tests {
                 Effect::Insert {
                     id: 1,
                     window: WINDOW,
+                    origin: origin(),
                     text: DictatedText("é olá".into())
                 }
             ]
@@ -826,7 +1108,7 @@ mod tests {
     fn an_empty_text_is_not_inserted() {
         let mut session = processing();
         assert_eq!(session.on_answer(1, text("")), [Effect::DeleteAudio(1)]);
-        assert_eq!(session.gesture(STARTED), [Effect::StartRecording(2)]);
+        assert_eq!(session.gesture(STARTED), started(2));
     }
 
     #[test]
@@ -840,7 +1122,7 @@ mod tests {
         session.gesture(STARTED);
         session.gesture(finished(FinishedBy::Hold));
         session.on_recording_failed(2);
-        assert_eq!(session.gesture(STARTED), [Effect::StartRecording(3)]);
+        assert_eq!(session.gesture(STARTED), started(3));
     }
 
     #[test]

@@ -10,5 +10,8 @@
   },
   "notResponding": {
     "reason": "notResponding"
+  },
+  "unreadableTerminal": {
+    "reason": "unreadableTerminal"
   }
 }
