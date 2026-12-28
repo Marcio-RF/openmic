@@ -1,0 +1,41 @@
+{
+  "description": "The first change stores all the settings",
+  "documents": {},
+  "clock": "2026-01-02T03:04:05.000Z",
+  "systemLanguage": "pt-BR",
+  "http": [],
+  "call": {
+    "operation": "changeSettings",
+    "input": {
+      "windows": {
+        "showFab": true
+      }
+    }
+  },
+  "expect": {
+    "result": {
+      "value": {
+        "sounds": true,
+        "windows": {
+          "showFab": true,
+          "startWithWindows": null,
+          "fabPosition": null
+        }
+      }
+    },
+    "requests": [],
+    "documents": {
+      "settings": {
+        "version": 1,
+        "data": {
+          "sounds": true,
+          "windows": {
+            "showFab": true,
+            "startWithWindows": null,
+            "fabPosition": null
+          }
+        }
+      }
+    }
+  }
+}

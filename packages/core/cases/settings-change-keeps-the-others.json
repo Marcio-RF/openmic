@@ -1,0 +1,60 @@
+{
+  "description": "A change leaves the other settings as they were",
+  "documents": {
+    "settings": {
+      "version": 1,
+      "data": {
+        "sounds": false,
+        "windows": {
+          "showFab": true,
+          "startWithWindows": false,
+          "fabPosition": {
+            "x": -1200,
+            "y": 640
+          }
+        }
+      }
+    }
+  },
+  "clock": "2026-01-02T03:04:05.000Z",
+  "systemLanguage": "pt-BR",
+  "http": [],
+  "call": {
+    "operation": "changeSettings",
+    "input": {
+      "sounds": true
+    }
+  },
+  "expect": {
+    "result": {
+      "value": {
+        "sounds": true,
+        "windows": {
+          "showFab": true,
+          "startWithWindows": false,
+          "fabPosition": {
+            "x": -1200,
+            "y": 640
+          }
+        }
+      }
+    },
+    "requests": [],
+    "documents": {
+      "settings": {
+        "version": 1,
+        "data": {
+          "sounds": true,
+          "windows": {
+            "showFab": true,
+            "startWithWindows": false,
+            "fabPosition": {
+              "x": -1200,
+              "y": 640
+            }
+          }
+        }
+      }
+    }
+  }
+}

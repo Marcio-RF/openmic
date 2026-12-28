@@ -1,0 +1,33 @@
+{
+  "description": "Settings in a shape that the core does not know are not taken for the initial ones",
+  "documents": {
+    "settings": {
+      "version": 1,
+      "data": {
+        "sounds": false,
+        "windows": {
+          "showFab": true,
+          "startWithWindows": false,
+          "fabPosition": {
+            "x": 0.5,
+            "y": 20
+          }
+        }
+      }
+    }
+  },
+  "clock": "2026-01-02T03:04:05.000Z",
+  "systemLanguage": "pt-BR",
+  "http": [],
+  "call": {
+    "operation": "settings",
+    "input": null
+  },
+  "expect": {
+    "result": {
+      "error": "UnsupportedDocumentVersionError"
+    },
+    "requests": [],
+    "documents": {}
+  }
+}

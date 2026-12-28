@@ -1,0 +1,27 @@
+{
+  "description": "A change does not overwrite the settings of a newer app",
+  "documents": {
+    "settings": {
+      "version": 99,
+      "data": {
+        "other": true
+      }
+    }
+  },
+  "clock": "2026-01-02T03:04:05.000Z",
+  "systemLanguage": "pt-BR",
+  "http": [],
+  "call": {
+    "operation": "changeSettings",
+    "input": {
+      "sounds": false
+    }
+  },
+  "expect": {
+    "result": {
+      "error": "UnsupportedDocumentVersionError"
+    },
+    "requests": [],
+    "documents": {}
+  }
+}
