@@ -18,9 +18,16 @@ const FIELD_LIMIT: Duration = Duration::from_millis(1500);
 /// How long to wait for the text to show up in the field.
 const CONFIRMATION_LIMIT: Duration = Duration::from_secs(2);
 const RETRY_INTERVAL: Duration = Duration::from_millis(50);
+/// How much of the end of a long text is enough to know it by, in bytes and
+/// without spaces. What is read before the cursor is longer.
+const ENOUGH_TO_KNOW: usize = 1_000;
 
 /// The window class of Windows Terminal.
 const WINDOWS_TERMINAL: &str = "CASCADIA_HOSTING_WINDOW_CLASS";
+/// Of the console that comes with Windows, where Ctrl+Shift+V does not paste.
+const CLASSIC_CONSOLE: &str = "ConsoleWindowClass";
+/// Of Git Bash, where neither of the two shortcuts pastes.
+const MINTTY: &str = "mintty";
 
 /// The system, as seen by an insertion.
 pub trait Desktop {
@@ -32,8 +39,10 @@ pub trait Desktop {
     fn focused_field(&mut self) -> Result<Field, FieldError>;
     /// The modifiers that are down at this moment.
     fn held_modifiers(&mut self) -> Vec<Key>;
-    /// Replaces what is in the clipboard.
+    /// Replaces what is in the clipboard, only for the paste.
     fn copy(&mut self, text: &str) -> Result<(), CopyError>;
+    /// Puts back what `copy` replaced, unless somebody changed the clipboard.
+    fn give_back(&mut self);
     /// `false` if Windows did not take every stroke. `true` proves nothing:
     /// Windows does not tell when the target is not allowed to receive them.
     fn send(&mut self, strokes: &[Stroke]) -> bool;
@@ -83,7 +92,22 @@ pub enum Content {
 /// What the user has in a field. It stays in memory: it is not to be logged,
 /// so not even `Debug` shows it.
 #[derive(Clone, PartialEq, Eq)]
-pub struct FieldText(pub String);
+pub struct FieldText {
+    /// All of it, or only what is around the cursor.
+    pub text: String,
+    /// The end of what is before the cursor. Only for a field that is too long
+    /// to be read whole.
+    pub before_cursor: Option<String>,
+}
+
+impl FieldText {
+    pub fn whole(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            before_cursor: None,
+        }
+    }
+}
 
 fn is_some<S: Serializer>(text: &Option<FieldText>, serializer: S) -> Result<S::Ok, S::Error> {
     serializer.serialize_bool(text.is_some())
@@ -91,7 +115,7 @@ fn is_some<S: Serializer>(text: &Option<FieldText>, serializer: S) -> Result<S::
 
 impl fmt::Debug for FieldText {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "FieldText({} bytes)", self.0.len())
+        write!(formatter, "FieldText({} bytes)", self.text.len())
     }
 }
 
@@ -134,6 +158,10 @@ pub enum Shortcut {
     CtrlShiftV,
 }
 
+/// The identity of the field where the user was when the Ditado started, or why
+/// the text cannot go into any.
+pub type Origin = Result<Vec<i32>, Refusal>;
+
 /// What came of an insertion, for the diagnostics window.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -162,11 +190,26 @@ pub enum Outcome {
 pub enum Doubt {
     /// The app does not let the text of the field be read.
     Unreadable,
+    /// The field could be read before the paste, and no longer after it.
+    NoLongerReadable,
     /// The field can be read, and the text did not show up in it.
     NotSeen,
     /// The focus went elsewhere before the text was seen.
     FocusChanged,
     NotResponding,
+    /// A terminal that does not let its text be read. Whether the shortcut
+    /// pastes in it is not known either.
+    UnreadableTerminal,
+}
+
+impl Outcome {
+    /// Whether the text is in the field, as far as can be known. If not, it has
+    /// to go to the clipboard, or it could be lost.
+    pub fn went_in(&self) -> bool {
+        // Many apps do not let their text be read, so it is as good as it gets
+        // in them.
+        matches!(self, Self::Inserted | Self::Unconfirmed(Doubt::Unreadable))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -186,10 +229,42 @@ pub enum Refusal {
     FocusChanged,
     /// Windows did not take the keys.
     InputBlocked,
+    /// By the user, before anything was changed.
+    Cancelled,
+    /// No shortcut is known to paste in this app.
+    NoShortcut,
 }
 
-/// `window` is the one where the user wants the text.
-pub fn insert(desktop: &mut impl Desktop, window: Option<Window>, text: &str) -> Attempt {
+/// Looks for the field in focus in `window`, for `insert` to find it again.
+pub fn find_origin(desktop: &mut impl Desktop, window: Option<Window>) -> Origin {
+    let window = window.ok_or(Refusal::NoWindow)?;
+    let target = desktop.target(window).ok_or(Refusal::NoWindow)?;
+    check_not_elevated(&target)?;
+    find_field(desktop, window, None, &mut None)
+}
+
+/// Whether the field in focus, in any window, is known to be of a password. It
+/// looks only once, because the user is waiting for the text.
+pub fn is_password_in_focus(desktop: &mut impl Desktop) -> bool {
+    matches!(
+        desktop.focused_field(),
+        Ok(Field {
+            content: Content::Password,
+            ..
+        })
+    )
+}
+
+/// `window` is the one where the user wants the text, and `origin` the field in
+/// it. `may_paste` is asked once, before anything is changed, and `false` gives
+/// up. If the text did not go in, it may still be in the clipboard.
+pub fn insert(
+    desktop: &mut impl Desktop,
+    window: Option<Window>,
+    origin: &Origin,
+    text: &str,
+    may_paste: impl FnOnce() -> bool,
+) -> Attempt {
     let mut attempt = Attempt {
         target: window.and_then(|window| desktop.target(window)),
         field: None,
@@ -197,29 +272,61 @@ pub fn insert(desktop: &mut impl Desktop, window: Option<Window>, text: &str) ->
         outcome: Outcome::Refused(Refusal::NoWindow),
     };
     if let (Some(window), Some(target)) = (window, attempt.target.clone()) {
-        attempt.outcome = match paste(desktop, window, &target, text, &mut attempt) {
-            Ok(()) => confirm(desktop, window, text, &mut attempt),
+        let pasted = origin.clone().and_then(|origin| {
+            let place = Place {
+                window,
+                target: &target,
+                origin: &origin,
+            };
+            paste(desktop, &place, text, may_paste, &mut attempt)
+        });
+        attempt.outcome = match pasted {
+            Ok(()) => match confirm(desktop, window, text, &mut attempt) {
+                Outcome::Unconfirmed(Doubt::Unreadable) if is_terminal(&target) => {
+                    Outcome::Unconfirmed(Doubt::UnreadableTerminal)
+                }
+                outcome => outcome,
+            },
             Err(refusal) => Outcome::Refused(refusal),
         };
+        if attempt.outcome.went_in() {
+            desktop.give_back();
+        }
     }
     attempt
+}
+
+/// Where the text goes.
+struct Place<'a> {
+    window: Window,
+    target: &'a Target,
+    origin: &'a [i32],
+}
+
+fn check_not_elevated(target: &Target) -> Result<(), Refusal> {
+    match target.elevated {
+        Some(false) => Ok(()),
+        Some(true) => Err(Refusal::Elevated),
+        None => Err(Refusal::ElevationUnknown),
+    }
 }
 
 /// Sends the shortcut, or does not and says why.
 fn paste(
     desktop: &mut impl Desktop,
-    window: Window,
-    target: &Target,
+    place: &Place,
     text: &str,
+    may_paste: impl FnOnce() -> bool,
     attempt: &mut Attempt,
 ) -> Result<(), Refusal> {
-    match target.elevated {
-        Some(false) => {}
-        Some(true) => return Err(Refusal::Elevated),
-        None => return Err(Refusal::ElevationUnknown),
-    }
+    let window = place.window;
+    check_not_elevated(place.target)?;
+    let shortcut = Shortcut::to_paste_in(place.target).ok_or(Refusal::NoShortcut)?;
     wait_for_release(desktop)?;
-    let found = find_field(desktop, window, &mut attempt.field)?;
+    let found = find_field(desktop, window, Some(place.origin), &mut attempt.field)?;
+    if !may_paste() {
+        return Err(Refusal::Cancelled);
+    }
     desktop.copy(text).map_err(|error| match error {
         CopyError::Busy => Refusal::ClipboardBusy,
         CopyError::Failed(cause) => Refusal::ClipboardFailed(cause),
@@ -235,7 +342,6 @@ fn paste(
     if is_gesture(&held) {
         return Err(Refusal::ShortcutHeld);
     }
-    let shortcut = Shortcut::to_paste_in(target);
     if !desktop.send(&strokes(shortcut, &held)) {
         return Err(Refusal::InputBlocked);
     }
@@ -297,11 +403,13 @@ fn read_field(desktop: &mut impl Desktop, window: Window) -> Result<Field, ReadE
     field.map_err(ReadError::Field)
 }
 
-/// Waits for an editable field, and gives its identity. Leaves in `seen` the
-/// last element of the window that had the focus.
+/// Waits for an editable field, and gives its identity. With a `wanted` one, no
+/// other will do. Leaves in `seen` the last element of the window that had the
+/// focus.
 fn find_field(
     desktop: &mut impl Desktop,
     window: Window,
+    wanted: Option<&[i32]>,
     seen: &mut Option<Field>,
 ) -> Result<Vec<i32>, Refusal> {
     let deadline = desktop.now() + FIELD_LIMIT;
@@ -309,9 +417,12 @@ fn find_field(
         let refusal = match read_field(desktop, window) {
             Ok(field) => {
                 let field = seen.insert(field);
+                let is_other = wanted.is_some_and(|wanted| field.identity != wanted);
                 match field.content {
-                    Content::Editable { .. } => return Ok(field.identity.clone()),
                     Content::Password => return Err(Refusal::Password),
+                    Content::Editable { .. } if is_other => return Err(Refusal::FocusChanged),
+                    Content::Editable { .. } => return Ok(field.identity.clone()),
+                    Content::NotEditable if is_other => Refusal::FocusChanged,
                     Content::NotEditable => Refusal::NotEditable,
                 }
             }
@@ -354,6 +465,11 @@ fn confirm(
         return Outcome::Unconfirmed(Doubt::Unreadable);
     };
     let times_before = before.times(text);
+    let lost = if times_before.is_some() {
+        Doubt::NoLongerReadable
+    } else {
+        Doubt::Unreadable
+    };
     let deadline = desktop.now() + CONFIRMATION_LIMIT;
     loop {
         desktop.wait(RETRY_INTERVAL);
@@ -365,11 +481,14 @@ fn confirm(
             }
             Ok(field) => {
                 let times = field.times(text);
+                let is_before_cursor = field.has_new_before_cursor(text, &before);
                 attempt.field = Some(field);
                 match (times_before, times) {
-                    (Some(before), Some(now)) if now > before => return Outcome::Inserted,
+                    (Some(before), Some(now)) if now > before || is_before_cursor => {
+                        return Outcome::Inserted;
+                    }
                     (Some(_), Some(_)) => Doubt::NotSeen,
-                    _ => Doubt::Unreadable,
+                    _ => lost.clone(),
                 }
             }
             Err(ReadError::FocusChanged) => {
@@ -378,7 +497,7 @@ fn confirm(
             Err(ReadError::Field(FieldError::NotResponding)) => {
                 return Outcome::Unconfirmed(Doubt::NotResponding);
             }
-            Err(ReadError::Field(FieldError::Failed(_))) => Doubt::Unreadable,
+            Err(ReadError::Field(FieldError::Failed(_))) => lost.clone(),
         };
         if desktop.now() >= deadline {
             return Outcome::Unconfirmed(doubt);
@@ -389,27 +508,49 @@ fn confirm(
 impl Field {
     /// How many times `text` is in it. `None` if it cannot be read.
     fn times(&self, text: &str) -> Option<usize> {
-        // Terminals break lines and web pages change spaces.
-        let without_spaces = |text: &str| text.split_whitespace().collect::<String>();
+        let all = without_spaces(&self.text()?.text);
+        Some(all.matches(&without_spaces(text)).count())
+    }
+
+    /// Whether `text` ends at the cursor, and did not in `before`. A field that
+    /// is not read whole may only show the end of a long text.
+    fn has_new_before_cursor(&self, text: &str, before: &Self) -> bool {
+        let before_cursor =
+            |field: &Self| Some(without_spaces(field.text()?.before_cursor.as_ref()?));
+        let Some(now) = before_cursor(self) else {
+            return false;
+        };
+        let text = without_spaces(text);
+        let is_end_of_text = now.len() >= ENOUGH_TO_KNOW && text.ends_with(&now);
+        (now.ends_with(&text) || is_end_of_text) && before_cursor(before) != Some(now)
+    }
+
+    fn text(&self) -> Option<&FieldText> {
         match &self.content {
-            Content::Editable { text: Some(all) } => Some(
-                without_spaces(&all.0)
-                    .matches(&without_spaces(text))
-                    .count(),
-            ),
+            Content::Editable { text } => text.as_ref(),
             _ => None,
         }
     }
 }
 
+/// Terminals break lines and web pages change spaces.
+fn without_spaces(text: &str) -> String {
+    text.split_whitespace().collect()
+}
+
 impl Shortcut {
-    fn to_paste_in(target: &Target) -> Self {
-        if target.window_class == WINDOWS_TERMINAL {
-            Self::CtrlShiftV
-        } else {
-            Self::CtrlV
+    /// `None` where neither of them pastes.
+    fn to_paste_in(target: &Target) -> Option<Self> {
+        match target.window_class.as_str() {
+            WINDOWS_TERMINAL => Some(Self::CtrlShiftV),
+            MINTTY => None,
+            _ => Some(Self::CtrlV),
         }
     }
+}
+
+fn is_terminal(target: &Target) -> bool {
+    [WINDOWS_TERMINAL, CLASSIC_CONSOLE, MINTTY].contains(&target.window_class.as_str())
 }
 
 /// Ctrl+Win, with either key of each side.
@@ -483,10 +624,13 @@ pub mod tests {
         error_after_copy: Option<FieldError>,
         /// Where the focus goes after the paste.
         after_paste: Option<(Vec<i32>, Content)>,
+        /// What the read of the field gives after the paste.
+        error_after_paste: Option<FieldError>,
         /// The read, counted from 1, during which another app comes to front.
         other_app_at_read: Option<usize>,
         now: Duration,
         clipboard: Option<String>,
+        given_back: bool,
         sent: Vec<Stroke>,
         pending: Option<(Duration, String)>,
         field_reads: usize,
@@ -514,9 +658,11 @@ pub mod tests {
                 after_copy: None,
                 error_after_copy: None,
                 after_paste: None,
+                error_after_paste: None,
                 other_app_at_read: None,
                 now: Duration::ZERO,
                 clipboard: None,
+                given_back: false,
                 sent: vec![],
                 pending: None,
                 field_reads: 0,
@@ -546,7 +692,7 @@ pub mod tests {
             if let Some((_, pasted)) = self.pending.take_if(|(at, _)| *at <= self.now)
                 && let Content::Editable { text: Some(text) } = &mut self.content
             {
-                text.0.push_str(&pasted);
+                text.text.push_str(&pasted);
             }
             Ok(Field {
                 identity: self.identity.clone(),
@@ -583,6 +729,10 @@ pub mod tests {
             Ok(())
         }
 
+        fn give_back(&mut self) {
+            self.given_back = true;
+        }
+
         fn send(&mut self, strokes: &[Stroke]) -> bool {
             self.sent.extend(strokes);
             if self.takes_input && self.pastes {
@@ -594,6 +744,9 @@ pub mod tests {
             if let Some((identity, content)) = self.after_paste.take() {
                 self.identity = identity;
                 self.content = content;
+            }
+            if let Some(error) = self.error_after_paste.take() {
+                self.field_error = Some(error);
             }
             self.takes_input
         }
@@ -609,12 +762,13 @@ pub mod tests {
 
     fn editable(text: &str) -> Content {
         Content::Editable {
-            text: Some(FieldText(text.into())),
+            text: Some(FieldText::whole(text)),
         }
     }
 
     fn insert_into(desktop: &mut FakeDesktop) -> Attempt {
-        insert(desktop, Some(WINDOW), TEXT)
+        let origin = Ok(desktop.identity.clone());
+        insert(desktop, Some(WINDOW), &origin, TEXT, || true)
     }
 
     fn down(key: Key) -> Stroke {
@@ -703,9 +857,11 @@ pub mod tests {
         });
         assert_variants!(include_str!("../../wire/doubt.json"), Doubt, {
             Doubt::Unreadable => "unreadable": Doubt::Unreadable,
+            Doubt::NoLongerReadable => "noLongerReadable": Doubt::NoLongerReadable,
             Doubt::NotSeen => "notSeen": Doubt::NotSeen,
             Doubt::FocusChanged => "focusChanged": Doubt::FocusChanged,
             Doubt::NotResponding => "notResponding": Doubt::NotResponding,
+            Doubt::UnreadableTerminal => "unreadableTerminal": Doubt::UnreadableTerminal,
         });
         assert_variants!(include_str!("../../wire/refusal.json"), Refusal, {
             Refusal::NoWindow => "noWindow": Refusal::NoWindow,
@@ -720,6 +876,8 @@ pub mod tests {
             Refusal::ClipboardFailed(_) => "clipboardFailed": Refusal::ClipboardFailed(cause(0xA000_0002)),
             Refusal::FocusChanged => "focusChanged": Refusal::FocusChanged,
             Refusal::InputBlocked => "inputBlocked": Refusal::InputBlocked,
+            Refusal::Cancelled => "cancelled": Refusal::Cancelled,
+            Refusal::NoShortcut => "noShortcut": Refusal::NoShortcut,
         });
     }
 
@@ -787,10 +945,17 @@ pub mod tests {
     #[test]
     fn without_a_window_there_is_nowhere_to_insert() {
         let mut desktop = FakeDesktop::default();
-        let attempt = insert(&mut desktop, None, TEXT);
+        let attempt = insert(&mut desktop, None, &Ok(vec![1]), TEXT, || true);
         assert_untouched(&desktop, &attempt, Refusal::NoWindow);
-        let attempt = insert(&mut desktop, Some(Window(8)), TEXT);
+        let attempt = insert(&mut desktop, Some(Window(8)), &Ok(vec![1]), TEXT, || true);
         assert_untouched(&desktop, &attempt, Refusal::NoWindow);
+    }
+
+    #[test]
+    fn a_ditado_cancelled_until_the_paste_changes_nothing() {
+        let mut desktop = FakeDesktop::default();
+        let attempt = insert(&mut desktop, Some(WINDOW), &Ok(vec![1]), TEXT, || false);
+        assert_untouched(&desktop, &attempt, Refusal::Cancelled);
     }
 
     #[test]
@@ -891,6 +1056,202 @@ pub mod tests {
                 up(Key::LeftCtrl),
             ]
         );
+    }
+
+    #[test]
+    fn a_terminal_that_no_shortcut_is_known_to_paste_in_is_refused() {
+        let mut desktop = FakeDesktop::default();
+        desktop.target.window_class = "mintty".into();
+        let attempt = insert_into(&mut desktop);
+        assert_untouched(&desktop, &attempt, Refusal::NoShortcut);
+    }
+
+    #[test]
+    fn a_terminal_that_cannot_be_read_does_not_count_as_inserted() {
+        for class in ["CASCADIA_HOSTING_WINDOW_CLASS", "ConsoleWindowClass"] {
+            let mut desktop = FakeDesktop {
+                content: Content::Editable { text: None },
+                ..FakeDesktop::default()
+            };
+            desktop.target.window_class = class.into();
+            let outcome = insert_into(&mut desktop).outcome;
+            assert_eq!(outcome, Outcome::Unconfirmed(Doubt::UnreadableTerminal));
+            assert!(!outcome.went_in());
+        }
+    }
+
+    #[test]
+    fn the_classic_console_gets_ctrl_v() {
+        let mut desktop = FakeDesktop::default();
+        desktop.target.window_class = "ConsoleWindowClass".into();
+        let attempt = insert_into(&mut desktop);
+        assert_eq!(attempt.shortcut, Some(Shortcut::CtrlV));
+        assert_eq!(attempt.outcome, Outcome::Inserted);
+    }
+
+    #[test]
+    fn the_origin_is_the_editable_field_in_focus() {
+        let mut desktop = FakeDesktop {
+            identity: vec![4, 2],
+            // A browser that was not asked for its elements before.
+            field_ready_at: Duration::from_millis(900),
+            ..FakeDesktop::default()
+        };
+        assert_eq!(find_origin(&mut desktop, Some(WINDOW)), Ok(vec![4, 2]));
+        assert_eq!(desktop.clipboard, None);
+        assert_eq!(desktop.sent, []);
+    }
+
+    #[test]
+    fn a_password_field_is_no_origin_even_if_it_takes_long_to_show() {
+        for ready_at in [0, 900] {
+            let mut desktop = FakeDesktop {
+                content: Content::Password,
+                field_ready_at: Duration::from_millis(ready_at),
+                ..FakeDesktop::default()
+            };
+            let origin = find_origin(&mut desktop, Some(WINDOW));
+            assert_eq!(origin, Err(Refusal::Password));
+        }
+    }
+
+    #[test]
+    fn only_a_field_that_is_known_to_be_of_a_password_is_one() {
+        for (content, field_error, expected) in [
+            (Content::Password, None, true),
+            (Content::Password, Some(FieldError::NotResponding), false),
+            (editable("Antes. "), None, false),
+            (Content::NotEditable, None, false),
+        ] {
+            let mut desktop = FakeDesktop {
+                // Wherever the user is now.
+                foreground: Window(8),
+                content,
+                field_error,
+                ..FakeDesktop::default()
+            };
+            assert_eq!(is_password_in_focus(&mut desktop), expected);
+            assert_eq!(desktop.field_reads, 1);
+        }
+    }
+
+    #[test]
+    fn the_origin_is_unknown_where_there_is_no_field_to_insert_into() {
+        let with = |change: fn(&mut FakeDesktop)| {
+            let mut desktop = FakeDesktop::default();
+            change(&mut desktop);
+            find_origin(&mut desktop, Some(WINDOW))
+        };
+        for (origin, refusal) in [
+            (
+                with(|desktop| desktop.target.elevated = Some(true)),
+                Refusal::Elevated,
+            ),
+            (
+                with(|desktop| desktop.target.elevated = None),
+                Refusal::ElevationUnknown,
+            ),
+            (
+                with(|desktop| desktop.content = Content::NotEditable),
+                Refusal::NotEditable,
+            ),
+            (
+                with(|desktop| desktop.field_error = Some(FieldError::NotResponding)),
+                Refusal::NotResponding,
+            ),
+            (
+                with(|desktop| desktop.foreground = Window(8)),
+                Refusal::FocusChanged,
+            ),
+            (
+                find_origin(&mut FakeDesktop::default(), None),
+                Refusal::NoWindow,
+            ),
+        ] {
+            assert_eq!(origin, Err(refusal));
+        }
+    }
+
+    #[test]
+    fn a_text_for_another_field_of_the_same_window_is_refused() {
+        for (content, refusal) in [
+            (editable("Outra conversa. "), Refusal::FocusChanged),
+            (Content::NotEditable, Refusal::FocusChanged),
+            (Content::Password, Refusal::Password),
+        ] {
+            let mut desktop = FakeDesktop {
+                identity: vec![2],
+                content,
+                ..FakeDesktop::default()
+            };
+            let attempt = insert(&mut desktop, Some(WINDOW), &Ok(vec![1]), TEXT, || true);
+            assert_untouched(&desktop, &attempt, refusal);
+        }
+    }
+
+    #[test]
+    fn without_an_origin_nothing_is_inserted_even_if_there_is_a_field_now() {
+        for refusal in [
+            Refusal::Elevated,
+            Refusal::NotEditable,
+            Refusal::NotResponding,
+        ] {
+            let mut desktop = FakeDesktop::default();
+            let origin = Err(refusal.clone());
+            let attempt = insert(&mut desktop, Some(WINDOW), &origin, TEXT, || true);
+            assert_untouched(&desktop, &attempt, refusal);
+            assert_eq!(attempt.target, Some(desktop.target.clone()));
+            assert_eq!(desktop.field_reads, 0);
+        }
+    }
+
+    #[test]
+    fn the_clipboard_is_given_back_only_once_the_text_went_in() {
+        let mut inserted = FakeDesktop::default();
+        insert_into(&mut inserted);
+        assert!(inserted.given_back);
+
+        let mut unreadable = FakeDesktop {
+            content: Content::Editable { text: None },
+            ..FakeDesktop::default()
+        };
+        insert_into(&mut unreadable);
+        assert!(unreadable.given_back);
+        // Not while the app may still be about to paste.
+        assert!(unreadable.now >= Duration::from_secs(2));
+
+        let mut not_seen = FakeDesktop {
+            pastes: false,
+            ..FakeDesktop::default()
+        };
+        insert_into(&mut not_seen);
+        assert!(!not_seen.given_back);
+    }
+
+    #[test]
+    fn only_a_text_that_is_in_the_field_as_far_as_can_be_known_went_in() {
+        assert!(Outcome::Inserted.went_in());
+        assert!(Outcome::Unconfirmed(Doubt::Unreadable).went_in());
+        for doubt in [
+            Doubt::NoLongerReadable,
+            Doubt::NotSeen,
+            Doubt::FocusChanged,
+            Doubt::NotResponding,
+            Doubt::UnreadableTerminal,
+        ] {
+            assert!(!Outcome::Unconfirmed(doubt).went_in());
+        }
+        for refusal in [
+            Refusal::NoWindow,
+            Refusal::Elevated,
+            Refusal::NotEditable,
+            Refusal::NotResponding,
+            Refusal::FocusChanged,
+            Refusal::InputBlocked,
+            Refusal::Password,
+        ] {
+            assert!(!Outcome::Refused(refusal).went_in());
+        }
     }
 
     #[test]
@@ -1035,6 +1396,87 @@ pub mod tests {
             insert_into(&mut desktop).outcome,
             Outcome::Unconfirmed(Doubt::Unreadable)
         );
+    }
+
+    #[test]
+    fn a_field_that_could_be_read_and_no_longer_can_does_not_count_as_inserted() {
+        let failed = || Some(FieldError::Failed(cause(0xA000_0004)));
+        let unreadable = || Content::Editable { text: None };
+        for (content, error) in [
+            (unreadable(), None),
+            (Content::NotEditable, None),
+            (editable("Antes. "), failed()),
+        ] {
+            let mut desktop = FakeDesktop {
+                pastes: false,
+                after_paste: Some((vec![1], content)),
+                error_after_paste: error,
+                ..FakeDesktop::default()
+            };
+            let outcome = insert_into(&mut desktop).outcome;
+            assert_eq!(outcome, Outcome::Unconfirmed(Doubt::NoLongerReadable));
+            assert!(!desktop.given_back);
+        }
+
+        // One that never could stays as good as it gets.
+        let mut never = FakeDesktop {
+            content: unreadable(),
+            error_after_paste: failed(),
+            ..FakeDesktop::default()
+        };
+        let outcome = insert_into(&mut never).outcome;
+        assert_eq!(outcome, Outcome::Unconfirmed(Doubt::Unreadable));
+    }
+
+    /// A field too long to be read whole, with the cursor between these two.
+    fn around_cursor(before: &str, after: &str) -> Content {
+        let characters: Vec<char> = before.chars().collect();
+        let start = characters.len().saturating_sub(2_000);
+        let before: String = characters[start..].iter().collect();
+        Content::Editable {
+            text: Some(FieldText {
+                text: format!("{before}{after}"),
+                before_cursor: Some(before),
+            }),
+        }
+    }
+
+    #[test]
+    fn a_long_text_in_a_long_field_is_known_by_what_is_before_the_cursor() {
+        let long: String = (0..600)
+            .map(|number| format!("palavra {number} "))
+            .collect();
+        let antes = "Antes. ".repeat(3_000);
+        let pasted = |text: &str| around_cursor(&format!("{antes}{text}"), "Depois.");
+        let not_seen = Outcome::Unconfirmed(Doubt::NotSeen);
+        for (before, text, after, expected) in [
+            (pasted(""), &long, pasted(&long), Outcome::Inserted),
+            (pasted(""), &long, pasted(""), not_seen.clone()),
+            // It got too long with the paste.
+            (editable("Antes. "), &long, pasted(&long), Outcome::Inserted),
+            // The end of another text.
+            (pasted(""), &long, pasted("palavra 599 "), not_seen.clone()),
+            (pasted(""), &long, pasted("599 "), not_seen.clone()),
+            // The cursor went to the beginning.
+            (
+                pasted(""),
+                &long,
+                around_cursor("", &antes),
+                not_seen.clone(),
+            ),
+            // It was already there, and the paste did nothing.
+            (pasted(&long), &long, pasted(&long), not_seen),
+        ] {
+            let mut desktop = FakeDesktop {
+                content: before,
+                pastes: false,
+                after_paste: Some((vec![1], after)),
+                ..FakeDesktop::default()
+            };
+            let origin = Ok(vec![1]);
+            let attempt = insert(&mut desktop, Some(WINDOW), &origin, text, || true);
+            assert_eq!(attempt.outcome, expected);
+        }
     }
 
     #[test]

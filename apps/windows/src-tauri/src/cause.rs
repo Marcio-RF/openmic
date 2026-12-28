@@ -114,6 +114,15 @@ impl From<tauri::Error> for Cause {
     }
 }
 
+impl From<tauri_plugin_opener::Error> for Cause {
+    fn from(error: tauri_plugin_opener::Error) -> Self {
+        match error {
+            tauri_plugin_opener::Error::Io(error) => error.into(),
+            _ => Self(Kind::Known("an unexpected error")),
+        }
+    }
+}
+
 impl fmt::Display for Cause {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.0 {

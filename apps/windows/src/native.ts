@@ -13,6 +13,8 @@ import type {
   HttpResult,
   JsonValue,
   Recording,
+  Settings,
+  SettingsChange,
 } from "@openmic/core";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -58,12 +60,35 @@ export const writeDocument = (
   document: JsonValue,
 ): Promise<void> => invoke("write_document", { name, document });
 
-/** What the core hears about a Ditado. One that is cancelled never stops. */
+/**
+ * Makes the app follow the settings. Resolves with whether it starts with
+ * Windows now.
+ */
+export const applySettings = (settings: Settings) =>
+  invoke<boolean>("apply_settings", { settings });
+
+/**
+ * The user changed something in the tray, or moved the FAB. Rust waits for an
+ * `applySettings` with it. Resolves with how to stop.
+ */
+export const onSettingsChange = (onChange: (change: SettingsChange) => void) =>
+  listen<SettingsChange>("settings-change", (event) => {
+    onChange(event.payload);
+  });
+
+/**
+ * What the core hears about a Ditado. The ids only grow. `cancelled` may come
+ * in any order with the others, or alone.
+ */
 export type DictationEvent =
   | { kind: "started"; id: number }
-  | { kind: "stopped"; id: number; recording: Recording };
+  | { kind: "stopped"; id: number; recording: Recording }
+  | { kind: "cancelled"; id: number };
 
-/** Each `stopped` waits for a `finishDictation`. Resolves with how to stop. */
+/**
+ * Each `stopped` waits for a `finishDictation`, unless it is cancelled. Resolves
+ * with how to stop.
+ */
 export const onDictation = (onEvent: (event: DictationEvent) => void) =>
   listen<DictationEvent>("dictation", (event) => {
     onEvent(event.payload);
@@ -80,6 +105,108 @@ export const finishDictation = (
 /** The user tried to dictate without a key. Resolves with how to stop. */
 export const onGroqKeyNeeded = (onNeeded: () => void) =>
   listen("groq-key-needed", onNeeded);
+
+// Widget
+
+export type WidgetState =
+  /** Nothing is on the screen, because the user has no FAB. */
+  | { kind: "idle" }
+  /** At rest, on the screen. Its clicks and its drag stay in Rust. */
+  | { kind: "fab" }
+  | { kind: "recording" }
+  /** The last seconds of the longest recording. */
+  | { kind: "ending"; secondsLeft: number }
+  /** `canCancel` is whether the ✕ would do something. */
+  | { kind: "processing"; canCancel: boolean }
+  /** The text is in the field. */
+  | { kind: "done" }
+  | { kind: "notice"; notice: Notice }
+  /** It stays until the user does something about it. */
+  | { kind: "error"; problem: Problem };
+
+/** Something to know, but not to act on. It goes away by itself. */
+export type Notice =
+  /** The text is in the clipboard, and not in a field. */
+  | "copied"
+  /** The same, and the Limpeza failed. */
+  | "copiedWithoutCleanup"
+  /** The recording broke before the end, so the text is only of a part. */
+  | "endMissing"
+  /** There is no Ditado in a password field. */
+  | "passwordField"
+  /** The recording was too short, or had no voice. */
+  | "nothingHeard"
+  /** The Limpeza failed, and the text went in as it was heard. */
+  | "insertedWithoutCleanup"
+  /** The same, because Groq has no model of the Limpeza any more. */
+  | "cleanupUnavailable";
+
+/** What went wrong. The audio is kept, except when there is none. */
+export type Problem =
+  | { kind: "noConnection" }
+  /**
+   * The minutes until Groq takes requests again. Null if it did not say, or if
+   * it already does.
+   */
+  | { kind: "rateLimited"; minutes: number | null }
+  /** There is no key, or Groq does not take it. */
+  | { kind: "keyRefused" }
+  /** There is no text, for any other reason. */
+  | { kind: "unavailable" }
+  /** There was a text, but it is not in the field nor in the clipboard. */
+  | { kind: "textLost" }
+  /** It did not open, so nothing was recorded. */
+  | { kind: "microphone" }
+  /** The audio was not kept: the disk may be full. There is nothing to do. */
+  | { kind: "recordingFailed" };
+
+export const widgetState = () => invoke<WidgetState>("widget_state");
+
+/** Calls `onChange` with each new state. Resolves with how to stop. */
+export const onWidgetState = (onChange: (state: WidgetState) => void) =>
+  listen<WidgetState>("widget-state", (event) => {
+    onChange(event.payload);
+  });
+
+/**
+ * How loud the user is speaking, from 0 to 1, many times a second during a
+ * recording. Resolves with how to stop.
+ */
+export const onAudioLevel = (onLevel: (level: number) => void) =>
+  listen<number>("audio-level", (event) => {
+    onLevel(event.payload);
+  });
+
+/** Half of a click on the Widget, in the pixels of the monitor. */
+export interface WidgetPress {
+  down: boolean;
+  x: number;
+  y: number;
+}
+
+/**
+ * The webview of the Widget gets no mouse events, because they would give it
+ * the focus. Resolves with how to stop.
+ */
+export const onWidgetPress = (onPress: (press: WidgetPress) => void) =>
+  listen<WidgetPress>("widget-press", (event) => {
+    onPress(event.payload);
+  });
+
+/** The text goes to the field. It does nothing if there is no recording. */
+export const finishRecording = (): Promise<void> => invoke("finish_recording");
+
+/** It does nothing if there is no Ditado, or if the text already went. */
+export const cancelDictation = (): Promise<void> => invoke("cancel_dictation");
+
+/**
+ * Tries again, or opens the settings that solve it. It does nothing if there is
+ * no error.
+ */
+export const actOnError = (): Promise<void> => invoke("act_on_error");
+
+/** Deletes the kept audio too. It does nothing if there is no error. */
+export const discardError = (): Promise<void> => invoke("discard_error");
 
 // Diagnostics window
 
@@ -164,7 +291,13 @@ export type Outcome =
   | { kind: "unconfirmed"; because: { reason: Doubt } }
   | { kind: "refused"; because: { reason: Refusal; message?: string } };
 
-export type Doubt = "unreadable" | "notSeen" | "focusChanged" | "notResponding";
+export type Doubt =
+  | "unreadable"
+  | "noLongerReadable"
+  | "notSeen"
+  | "focusChanged"
+  | "notResponding"
+  | "unreadableTerminal";
 
 export type Refusal =
   | "noWindow"
@@ -178,7 +311,9 @@ export type Refusal =
   | "clipboardBusy"
   | "clipboardFailed"
   | "focusChanged"
-  | "inputBlocked";
+  | "inputBlocked"
+  | "cancelled"
+  | "noShortcut";
 
 export const diagnostics = () => invoke<Snapshot>("diagnostics");
 

@@ -1,5 +1,5 @@
-//! The log: what goes wrong, in the terminal and in a file, because the
-//! released app has no terminal.
+//! The log: what goes wrong, and how loud each recording was. It is in the
+//! terminal and in a file, because the released app has no terminal.
 //!
 //! A `Line` is all that it takes. No variant has a `String`, so that it cannot
 //! have what the user said, the text of a field or the Groq key.
@@ -13,6 +13,7 @@ use std::{
     panic::Location,
     path::{Path, PathBuf},
     sync::OnceLock,
+    time::Duration,
 };
 
 use windows::{
@@ -28,7 +29,7 @@ use windows::{
 
 use crate::{
     cause::Cause,
-    insertion::Outcome,
+    insertion::{CopyError, Outcome},
     screens,
     session::{Failure, Warning},
 };
@@ -38,19 +39,37 @@ pub enum Line<'a> {
     OpenCheckFailed(Cause),
     KeyboardFailed(Cause),
     RecordingFailed(Cause),
+    RecordingCut(Cause),
+    RecordingLost(Cause),
     MicrophoneFailed(Cause),
     AudioNotRead(Cause),
+    AudioLeftBehind(Cause),
+    /// Each finished recording, to adjust `SILENCE_THRESHOLD_DB`.
+    Recorded {
+        duration: Duration,
+        /// In dBFS.
+        loudness_db: i16,
+    },
+    NothingHeard,
     Warned(Warning),
     DitadoFailed(Failure),
     InsertionPanicked(&'a Location<'a>),
     MaybeNotInserted(&'a Outcome),
+    TextNotCopied(&'a CopyError),
+    ClipboardNotGivenBack(&'a CopyError),
     MainWebviewNotReached(Cause),
     DiagnosticsNotUpdated(Cause),
     KeyNotKept,
     /// Without a cause, it is an error that may have a part of the key.
     VaultFailed(Option<Cause>),
+    WindowsSettingsNotOpened(Cause),
     WindowNotShown(Label, Cause),
     WindowNotHidden(Label, Cause),
+    WidgetNotUpdated(Cause),
+    WidgetNotMoved(Cause),
+    SoundNotPlayed,
+    TrayNotUpdated(Cause),
+    AutostartNotChanged(Cause),
 }
 
 impl fmt::Display for Line<'_> {
@@ -67,13 +86,37 @@ impl fmt::Display for Line<'_> {
             }
             Self::KeyboardFailed(cause) => write!(f, "Could not listen to the keyboard: {cause}"),
             Self::RecordingFailed(cause) => write!(f, "Could not record: {cause}"),
+            Self::RecordingCut(cause) => {
+                write!(f, "A recording has no end, because it broke: {cause}")
+            }
+            Self::RecordingLost(cause) => write!(f, "A recording was lost: {cause}"),
             Self::MicrophoneFailed(cause) => write!(f, "The microphone had a problem: {cause}"),
             Self::AudioNotRead(cause) => write!(f, "Could not read a recording: {cause}"),
+            Self::AudioLeftBehind(cause) => {
+                write!(f, "Could not delete an old recording: {cause}")
+            }
+            Self::Recorded {
+                duration,
+                loudness_db,
+            } => write!(
+                f,
+                "Recorded {} ms, at {loudness_db} dBFS",
+                duration.as_millis()
+            ),
+            Self::NothingHeard => {
+                f.write_str("Discarded that recording, as too short or too quiet")
+            }
             Self::Warned(warning) => write!(f, "About the text of the Ditado: {warning:?}"),
             Self::DitadoFailed(failure) => write!(f, "The Ditado failed: {failure:?}"),
             Self::InsertionPanicked(place) => write!(f, "The insertion panicked at {place}"),
             Self::MaybeNotInserted(outcome) => {
                 write!(f, "The text may not be in the field: {outcome:?}")
+            }
+            Self::TextNotCopied(error) => {
+                write!(f, "Could not leave the text in the clipboard: {error:?}")
+            }
+            Self::ClipboardNotGivenBack(error) => {
+                write!(f, "Could not put back what was in the clipboard: {error:?}")
             }
             Self::MainWebviewNotReached(cause) => {
                 write!(f, "Could not reach the main webview: {cause}")
@@ -86,11 +129,21 @@ impl fmt::Display for Line<'_> {
             }
             Self::VaultFailed(Some(cause)) => write!(f, "Credential Manager failed: {cause}"),
             Self::VaultFailed(None) => f.write_str("Credential Manager failed"),
+            Self::WindowsSettingsNotOpened(cause) => {
+                write!(f, "Could not open the settings of Windows: {cause}")
+            }
             Self::WindowNotShown(Label(label), cause) => {
                 write!(f, "Could not show the {label} window: {cause}")
             }
             Self::WindowNotHidden(Label(label), cause) => {
                 write!(f, "Could not hide the {label} window: {cause}")
+            }
+            Self::WidgetNotUpdated(cause) => write!(f, "Could not update the Widget: {cause}"),
+            Self::WidgetNotMoved(cause) => write!(f, "Could not move the Widget: {cause}"),
+            Self::SoundNotPlayed => f.write_str("Windows did not play a sound"),
+            Self::TrayNotUpdated(cause) => write!(f, "Could not update the tray menu: {cause}"),
+            Self::AutostartNotChanged(cause) => {
+                write!(f, "Could not change the start with Windows: {cause}")
             }
         }
     }
@@ -101,7 +154,7 @@ pub struct Label(&'static str);
 
 impl Label {
     pub fn of(label: &str) -> Self {
-        let known = [screens::SETTINGS, screens::DIAGNOSTICS];
+        let known = [screens::SETTINGS, screens::WIDGET, screens::DIAGNOSTICS];
         Self(
             known
                 .into_iter()
@@ -264,6 +317,11 @@ mod tests {
         fixture.log().write(&Line::AlreadyOpen).unwrap();
         let failure = Failure::Unavailable { status: 503 };
         fixture.log().write(&Line::DitadoFailed(failure)).unwrap();
+        let recorded = Line::Recorded {
+            duration: Duration::from_millis(4_200),
+            loudness_db: -51,
+        };
+        fixture.log().write(&recorded).unwrap();
 
         let written = fixture.read("openmic.log");
         let lines: Vec<_> = written
@@ -276,6 +334,7 @@ mod tests {
             [
                 "OpenMic is already open: showing its settings instead.",
                 "The Ditado failed: Unavailable { status: 503 }",
+                "Recorded 4200 ms, at -51 dBFS",
             ]
         );
         for (time, _) in lines {
@@ -394,6 +453,15 @@ mod tests {
         );
     }
 
+    /// The name of a line, and all the names. It does not compile while a variant
+    /// is not here. The test below then asks for a sample of it.
+    macro_rules! variants {
+        ($($name:ident)+) => {(
+            |line: &Line| match line { $(Line::$name { .. } => stringify!($name),)+ },
+            [$(stringify!($name)),+],
+        )};
+    }
+
     /// Everything that comes from outside has the three of them in its message.
     #[test]
     fn no_line_has_the_dictated_text_the_text_of_the_field_or_the_groq_key() {
@@ -420,6 +488,7 @@ mod tests {
             Refusal::ClipboardFailed(of_windows().into()),
         ]
         .map(Outcome::Refused);
+        let copy_error = CopyError::Failed(of_windows().into());
 
         let mut lines = vec![
             Line::AlreadyOpen,
@@ -427,26 +496,57 @@ mod tests {
             Line::KeyboardFailed(of_windows().into()),
             Line::RecordingFailed(io::Error::other(secret).into()),
             Line::RecordingFailed(hound::Error::IoError(io::Error::other(secret)).into()),
+            Line::RecordingCut(io::Error::other(secret).into()),
+            Line::RecordingLost(io::Error::other(secret).into()),
             Line::MicrophoneFailed(
                 cpal::Error::with_message(cpal::ErrorKind::DeviceBusy, secret.to_owned()).into(),
             ),
             Line::AudioNotRead(io::Error::other(secret).into()),
+            Line::AudioLeftBehind(io::Error::other(secret).into()),
+            Line::WindowsSettingsNotOpened(
+                tauri_plugin_opener::Error::UnknownProgramName(secret.into()).into(),
+            ),
+            Line::Recorded {
+                duration: Duration::from_millis(4_200),
+                loudness_db: -51,
+            },
+            Line::NothingHeard,
             Line::Warned(Warning::CleanupUnavailable),
             Line::DitadoFailed(Failure::InsertionDied),
             Line::InsertionPanicked(place),
+            Line::TextNotCopied(&copy_error),
+            Line::ClipboardNotGivenBack(&copy_error),
             Line::KeyNotKept,
             Line::VaultFailed(Some(Cause::of_credential_manager(of_vault.as_ref()))),
             Line::VaultFailed(None),
+            Line::SoundNotPlayed,
+            Line::WidgetNotMoved(of_windows().into()),
+            Line::AutostartNotChanged(of_windows().into()),
             Line::WindowNotShown(Label::of(secret), of_windows().into()),
         ];
         lines.extend(outcomes.iter().map(Line::MaybeNotInserted));
         for of_tauri in [
             of_tauri().map(|error| Line::MainWebviewNotReached(error.into())),
             of_tauri().map(|error| Line::DiagnosticsNotUpdated(error.into())),
+            of_tauri().map(|error| Line::WidgetNotUpdated(error.into())),
+            of_tauri().map(|error| Line::TrayNotUpdated(error.into())),
             of_tauri().map(|error| Line::WindowNotShown(Label::of("settings"), error.into())),
             of_tauri().map(|error| Line::WindowNotHidden(Label::of("diagnostics"), error.into())),
         ] {
             lines.extend(of_tauri);
+        }
+        let (name_of, names) = variants!(
+            AlreadyOpen OpenCheckFailed KeyboardFailed RecordingFailed RecordingCut
+            RecordingLost MicrophoneFailed AudioNotRead AudioLeftBehind Recorded
+            NothingHeard Warned DitadoFailed InsertionPanicked MaybeNotInserted
+            TextNotCopied ClipboardNotGivenBack MainWebviewNotReached
+            DiagnosticsNotUpdated KeyNotKept VaultFailed WindowsSettingsNotOpened
+            WindowNotShown WindowNotHidden WidgetNotUpdated WidgetNotMoved
+            SoundNotPlayed TrayNotUpdated AutostartNotChanged
+        );
+        for name in names {
+            let has_sample = lines.iter().any(|line| name_of(line) == name);
+            assert!(has_sample, "{name} has no sample in `lines`");
         }
         let fixture = Fixture::new("secrets");
         for line in &lines {

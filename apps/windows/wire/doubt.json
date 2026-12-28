@@ -2,6 +2,9 @@
   "unreadable": {
     "reason": "unreadable"
   },
+  "noLongerReadable": {
+    "reason": "noLongerReadable"
+  },
   "notSeen": {
     "reason": "notSeen"
   },
@@ -10,5 +13,8 @@
   },
   "notResponding": {
     "reason": "notResponding"
+  },
+  "unreadableTerminal": {
+    "reason": "unreadableTerminal"
   }
 }

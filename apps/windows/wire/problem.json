@@ -1,0 +1,9 @@
+{
+  "noConnection": { "kind": "noConnection" },
+  "rateLimited": { "kind": "rateLimited", "minutes": 2 },
+  "keyRefused": { "kind": "keyRefused" },
+  "unavailable": { "kind": "unavailable" },
+  "textLost": { "kind": "textLost" },
+  "microphone": { "kind": "microphone" },
+  "recordingFailed": { "kind": "recordingFailed" }
+}

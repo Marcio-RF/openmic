@@ -3,29 +3,36 @@
 
 #[cfg(test)]
 mod access;
+mod autostart;
 mod cause;
 mod clipboard;
 mod desktop;
 mod diagnostics;
 mod dictation;
+mod escape;
 mod focused_field;
 mod gesture;
 mod groq_key;
 mod hotkey;
 mod http;
+mod in_front;
 mod insertion;
 mod keyboard_hook;
 mod language;
+mod level;
 mod log_file;
 mod microphone;
 mod recorder;
 mod resampler;
 mod screens;
 mod session;
+mod settings;
 mod single_instance;
+mod sounds;
 mod storage;
 mod tray;
 mod web_content;
+mod widget;
 #[cfg(test)]
 mod wire;
 
@@ -71,7 +78,14 @@ fn run(instance: SingleInstance, context: Context) {
             language::system_language,
             storage::read_document,
             storage::write_document,
+            settings::apply_settings,
             dictation::finish_dictation,
+            // Widget
+            dictation::widget_state,
+            dictation::finish_recording,
+            dictation::cancel_dictation,
+            dictation::act_on_error,
+            dictation::discard_error,
             // Diagnostics window
             diagnostics::diagnostics,
             diagnostics::clear_diagnostics,
@@ -98,11 +112,15 @@ fn set_up(app: &App, instance: SingleInstance) -> Result<(), Box<dyn std::error:
     // Not the roaming folder, which goes to the other PCs of a company user.
     let data = app.path().app_local_data_dir()?;
     app.manage(Documents::new(data.join("documents")));
-    dictation::set_up(app.handle());
+    recorder::delete_left_behind();
+    let widget = dictation::set_up(app.handle());
 
     let strings = Language::of_system().strings();
     screens::create(app, &strings)?;
+    widget.take_mouse(app.handle())?;
+    in_front::follow();
     tray::create(app, &strings)?;
+    screens::create_main(app, &strings)?;
 
     let handle = app.handle().clone();
     instance.on_second_launch(move || screens::show(&handle, screens::SETTINGS));
@@ -115,15 +133,17 @@ fn listen_to_hotkey(app: &AppHandle) {
     let on_installed = {
         let app = app.clone();
         move |result: windows::core::Result<()>| {
-            let status = match result {
-                Ok(()) => HookStatus::Listening,
-                Err(error) => {
-                    let message = error.to_string();
-                    log_file::log(&Line::KeyboardFailed(error.into()));
-                    HookStatus::Failed { message }
-                }
+            let Err(error) = result else {
+                return diagnostics::record_hook_status(&app, HookStatus::Listening);
             };
-            diagnostics::record_hook_status(&app, status);
+            let message = error.to_string();
+            log_file::log(&Line::KeyboardFailed(error.into()));
+            diagnostics::record_hook_status(&app, HookStatus::Failed { message });
+            // It waits for the user. The thread of the hook has nothing to do.
+            desktop::warn(
+                &app.package_info().name,
+                Language::of_system().strings().keyboard_failed,
+            );
         }
     };
     let is_recording = {

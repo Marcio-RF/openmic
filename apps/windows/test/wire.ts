@@ -1,4 +1,4 @@
-import type { DictationResult } from "@openmic/core";
+import type { DictationResult, Settings, WindowsSettings } from "@openmic/core";
 import type {
   Attempt,
   CancelledBy,
@@ -12,11 +12,15 @@ import type {
   Insertion,
   KeyError,
   Modifier,
+  Notice,
   Outcome,
+  Problem,
   Refusal,
   SavedKey,
   Shortcut,
   Snapshot,
+  WidgetPress,
+  WidgetState,
 } from "../src/native.ts";
 import attempt from "../wire/attempt.json";
 import cancelledBy from "../wire/cancelled-by.json";
@@ -30,11 +34,17 @@ import hookStatus from "../wire/hook-status.json";
 import insertion from "../wire/insertion.json";
 import keyError from "../wire/key-error.json";
 import modifier from "../wire/modifier.json";
+import notice from "../wire/notice.json";
 import outcome from "../wire/outcome.json";
+import problem from "../wire/problem.json";
 import refusal from "../wire/refusal.json";
 import savedKey from "../wire/saved-key.json";
+import settings from "../wire/settings.json";
+import settingsChange from "../wire/settings-change.json";
 import shortcut from "../wire/shortcut.json";
 import snapshot from "../wire/snapshot.json";
+import widgetPress from "../wire/widget-press.json";
+import widgetState from "../wire/widget-state.json";
 
 /**
  * The fixtures in `wire/`, which the Rust tests compare with what Rust sends.
@@ -75,6 +85,14 @@ export const dictationEvents = variants<
   DictationEvent
 >()(dictationEvent);
 
+export const widgetStates = variants<WidgetState["kind"], WidgetState>()(
+  widgetState,
+);
+
+export const notices = variants<Notice>()(notice);
+
+export const problems = variants<Problem["kind"], Problem>()(problem);
+
 /** The results of the core are in its own `wire/`. */
 export const answersWithoutResult = variants<
   Exclude<DictationAnswer["type"], DictationResult["type"]>,
@@ -86,4 +104,13 @@ export const keyErrors = variants<KeyError>()(keyError);
 // These are not variants of a type, only examples of it.
 export const attempts = attempt as Record<keyof typeof attempt, Attempt>;
 export const snapshots = snapshot as Record<keyof typeof snapshot, Snapshot>;
+export const widgetPresses: Record<keyof typeof widgetPress, WidgetPress> =
+  widgetPress;
 export const savedKeys: Record<keyof typeof savedKey, SavedKey> = savedKey;
+export const settingsExamples: Record<keyof typeof settings, Settings> =
+  settings;
+/** Each one is the part of a `SettingsChange` that is of Windows. */
+export const windowsChanges: Record<
+  keyof typeof settingsChange,
+  Partial<WindowsSettings>
+> = settingsChange;

@@ -309,9 +309,7 @@ fn content(element: &IUIAutomationElement, control_type: UIA_CONTROLTYPE_ID) -> 
     let text = text
         .and_then(|text| read_text(&text).ok())
         .or_else(|| read_value(&value?).ok());
-    Content::Editable {
-        text: text.map(FieldText),
-    }
+    Content::Editable { text }
 }
 
 /// What an element tells about taking text. `None` is what it does not tell.
@@ -346,14 +344,25 @@ fn is_read_only_at_cursor(text: &IUIAutomationTextPattern) -> Option<bool> {
     bool::try_from(&read_only).ok()
 }
 
-fn read_text(text: &IUIAutomationTextPattern) -> Result<String> {
+fn read_text(text: &IUIAutomationTextPattern) -> Result<FieldText> {
     // SAFETY: the interfaces are valid, and belong to this thread.
     unsafe {
         let whole = text.DocumentRange()?.GetText(MAX_CHARS)?;
         if whole.len() < MAX_CHARS as usize {
-            return Ok(whole.to_string());
+            return Ok(FieldText::whole(whole.to_string()));
         }
         let range = cursor(text)?;
+        let before = range.Clone()?;
+        before.MoveEndpointByRange(
+            TextPatternRangeEndpoint_End,
+            &range,
+            TextPatternRangeEndpoint_Start,
+        )?;
+        before.MoveEndpointByUnit(
+            TextPatternRangeEndpoint_Start,
+            TextUnit_Character,
+            -CHARS_AROUND_CURSOR,
+        )?;
         range.MoveEndpointByUnit(
             TextPatternRangeEndpoint_Start,
             TextUnit_Character,
@@ -364,7 +373,10 @@ fn read_text(text: &IUIAutomationTextPattern) -> Result<String> {
             TextUnit_Character,
             CHARS_AROUND_CURSOR,
         )?;
-        Ok(range.GetText(MAX_CHARS)?.to_string())
+        Ok(FieldText {
+            text: range.GetText(MAX_CHARS)?.to_string(),
+            before_cursor: Some(before.GetText(MAX_CHARS)?.to_string()),
+        })
     }
 }
 
@@ -374,10 +386,11 @@ fn cursor(text: &IUIAutomationTextPattern) -> Result<IUIAutomationTextRange> {
     unsafe { text.GetSelection()?.GetElement(0) }
 }
 
-fn read_value(value: &IUIAutomationValuePattern) -> Result<String> {
+fn read_value(value: &IUIAutomationValuePattern) -> Result<FieldText> {
     // SAFETY: the interface is valid, and belongs to this thread.
     let value = unsafe { value.CurrentValue()? }.to_string();
-    Ok(value.chars().take(MAX_CHARS as usize).collect())
+    let text: String = value.chars().take(MAX_CHARS as usize).collect();
+    Ok(FieldText::whole(text))
 }
 
 fn runtime_id(element: &IUIAutomationElement) -> Result<Vec<i32>> {
@@ -469,10 +482,13 @@ mod tests {
 
     use windows::{
         Win32::{
-            Foundation::E_FAIL,
-            UI::WindowsAndMessaging::{
-                CreateWindowExW, DispatchMessageW, ES_PASSWORD, ES_READONLY, GetMessageW, MSG,
-                WINDOW_STYLE, WS_POPUP,
+            Foundation::{E_FAIL, LPARAM, WPARAM},
+            UI::{
+                Controls::EM_SETSEL,
+                WindowsAndMessaging::{
+                    CreateWindowExW, DispatchMessageW, ES_PASSWORD, ES_READONLY, GetMessageW, MSG,
+                    SendMessageW, WINDOW_STYLE, WS_POPUP,
+                },
             },
         },
         core::{Error, HSTRING, w},
@@ -543,10 +559,37 @@ mod tests {
         assert_eq!(
             field.content,
             Content::Editable {
-                text: Some(FieldText("ação, coração".into()))
+                text: Some(FieldText::whole("ação, coração"))
             }
         );
         assert_eq!(read_window(window, LIMIT).unwrap().identity, field.identity);
+    }
+
+    #[test]
+    fn a_long_field_is_read_around_the_cursor() {
+        let before = "antes ".repeat(2_000);
+        let after = "depois ".repeat(2_000);
+        let text: &'static str = format!("{before}{after}").leak();
+        let window = hidden_edit(0, text, false);
+        let cursor = before.len();
+        // SAFETY: no memory is involved. It selects nothing, at the cursor.
+        unsafe {
+            SendMessageW(
+                HWND(window as _),
+                EM_SETSEL,
+                Some(WPARAM(cursor)),
+                Some(LPARAM(cursor as isize)),
+            );
+        }
+        let field = read_window(window, LIMIT).unwrap();
+        let Content::Editable { text: Some(read) } = field.content else {
+            panic!("{field:?}");
+        };
+        assert_eq!(read.text, text[cursor - 2_000..cursor + 2_000]);
+        assert_eq!(
+            read.before_cursor.as_deref(),
+            Some(&before[cursor - 2_000..])
+        );
     }
 
     #[test]
@@ -580,7 +623,7 @@ mod tests {
         assert_eq!(
             read_window(window, LIMIT).unwrap().content,
             Content::Editable {
-                text: Some(FieldText("depois".into()))
+                text: Some(FieldText::whole("depois"))
             }
         );
     }
@@ -674,7 +717,7 @@ mod tests {
     }
 
     fn message_box(id: i32) -> Field {
-        let text = Some(FieldText("mensagem".into()));
+        let text = Some(FieldText::whole("mensagem"));
         field(id, "Edit", "", Content::Editable { text })
     }
 

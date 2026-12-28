@@ -16,9 +16,11 @@ export const insertionStrings = defineStrings({
     unconfirmed: (why: string) => `Enviado, mas não confirmado: ${why}.`,
     doubts: {
       unreadable: "o app não deixa ler o campo",
+      noLongerReadable: "o campo deixou de poder ser lido depois da colagem",
       notSeen: "o campo foi lido e o texto não apareceu nele",
       focusChanged: "o foco mudou antes de o texto ser visto",
       notResponding: "o app parou de responder",
+      unreadableTerminal: "o terminal não deixa ler o texto",
     } satisfies Record<Doubt, string>,
     refused: (why: string) => `Não inseriu: ${why}.`,
     refusals: {
@@ -34,6 +36,8 @@ export const insertionStrings = defineStrings({
       clipboardFailed: "a área de transferência falhou",
       focusChanged: "o foco mudou antes de colar",
       inputBlocked: "o Windows recusou as teclas",
+      cancelled: "o Ditado foi cancelado antes de colar",
+      noShortcut: "não se conhece um atalho que cole neste app",
     } satisfies Record<Refusal, string>,
     app: "App",
     unknownApp: "Desconhecido",
@@ -58,9 +62,11 @@ export const insertionStrings = defineStrings({
     unconfirmed: (why: string) => `Sent, but not confirmed: ${why}.`,
     doubts: {
       unreadable: "the app does not let the field be read",
+      noLongerReadable: "the field could no longer be read after the paste",
       notSeen: "the field was read and the text did not show up in it",
       focusChanged: "the focus changed before the text was seen",
       notResponding: "the app stopped responding",
+      unreadableTerminal: "the terminal does not let its text be read",
     },
     refused: (why: string) => `Not inserted: ${why}.`,
     refusals: {
@@ -76,6 +82,8 @@ export const insertionStrings = defineStrings({
       clipboardFailed: "the clipboard failed",
       focusChanged: "the focus changed before the paste",
       inputBlocked: "Windows refused the keys",
+      cancelled: "the dictation was cancelled before the paste",
+      noShortcut: "no shortcut is known to paste in this app",
     },
     app: "App",
     unknownApp: "Unknown",

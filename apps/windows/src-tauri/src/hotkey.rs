@@ -40,10 +40,13 @@ fn next(
     recognizer: &mut Recognizer,
     is_recording: impl Fn() -> bool,
 ) -> Option<Vec<Gesture>> {
-    let on_key = |recognizer: &mut Recognizer, event| {
+    let follow_dictation = |recognizer: &mut Recognizer| {
         if !is_recording() {
             recognizer.end_dictation();
         }
+    };
+    let on_key = |recognizer: &mut Recognizer, event| {
+        follow_dictation(recognizer);
         recognizer.on_key(event)
     };
     if !recognizer.shortcut_held() {
@@ -59,8 +62,43 @@ fn next(
             // does not have is one that the hook never saw.
             Some(match events.try_recv() {
                 Ok(event) => on_key(recognizer, event),
-                Err(_) => recognizer.on_held_keys(held),
+                Err(_) => {
+                    follow_dictation(recognizer);
+                    recognizer.on_held_keys(held)
+                }
             })
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gesture::{HeldKeys, Key};
+
+    #[test]
+    fn a_ditado_that_ends_with_the_shortcut_held_ends_for_the_shortcut_too() {
+        let (sender, events) = channel();
+        let mut recognizer = Recognizer::default();
+        for key in [Key::LeftCtrl, Key::LeftWin] {
+            let event = KeyEvent {
+                key,
+                pressed: true,
+                at: Duration::ZERO,
+                held: HeldKeys {
+                    left_ctrl: true,
+                    ..HeldKeys::default()
+                },
+            };
+            sender.send(event).unwrap();
+        }
+        next(&events, &mut recognizer, || false);
+        next(&events, &mut recognizer, || true);
+        assert!(recognizer.shortcut_held());
+
+        // No key goes up or down. Another Ditado, of the FAB, may begin before
+        // the user releases these.
+        assert_eq!(next(&events, &mut recognizer, || false), Some(vec![]));
+        assert!(!recognizer.shortcut_held());
     }
 }

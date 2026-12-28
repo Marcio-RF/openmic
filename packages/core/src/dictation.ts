@@ -19,6 +19,16 @@ export interface Recording {
   durationMs: number;
 }
 
+/** The platform changes `cancelled` when the user cancels the Ditado. */
+export interface Cancellation {
+  readonly cancelled: boolean;
+}
+
+/** Why there is no result of a Ditado: the user no longer wants it. */
+export class DictationCancelled extends Error {
+  override name = "DictationCancelled";
+}
+
 export type DictationResult = DictatedText | DictationError;
 
 export interface DictatedText {
@@ -60,11 +70,12 @@ export async function processDictation(
   ports: Ports,
   currentModels: CurrentModels,
   recording: Recording,
+  cancellation: Cancellation,
 ): Promise<DictationResult> {
   const models = await currentModels.get();
   const status = await ModelStatus.read(ports, models);
   try {
-    return await dictate(ports, models, status, recording);
+    return await dictate(ports, models, status, recording, cancellation);
   } finally {
     await status.save();
     // In the background: a newer file only helps the next Ditado.
@@ -77,6 +88,7 @@ async function dictate(
   models: ModelsFile,
   status: ModelStatus,
   { audioRef, durationMs }: Recording,
+  cancellation: Cancellation,
 ): Promise<DictationResult> {
   // Until the user declares others, the Idioma principal is that of the system.
   const language = whisperLanguage(await system.language());
@@ -84,6 +96,7 @@ async function dictate(
     audioRef,
     language,
   });
+  stopIfCancelled(cancellation);
   if (transcription.type !== "transcribed") return transcription;
 
   const rawText = transcription.text;
@@ -95,6 +108,7 @@ async function dictate(
     language,
     durationMs,
   });
+  stopIfCancelled(cancellation);
   if (text !== null) return { ...raw, text, cleaned: true, warnings: [] };
 
   const warnings: DictationWarning[] = ["inserted-without-cleanup"];
@@ -105,6 +119,10 @@ async function dictate(
     warnings.push("cleanup-unavailable");
   }
   return { ...raw, cleaned: false, warnings };
+}
+
+function stopIfCancelled({ cancelled }: Cancellation): void {
+  if (cancelled) throw new DictationCancelled();
 }
 
 type Transcription = { type: "transcribed"; text: string } | DictationError;

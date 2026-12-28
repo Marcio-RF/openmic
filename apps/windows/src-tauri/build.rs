@@ -14,7 +14,14 @@ const COMMANDS: &[&str] = &[
     "system_language",
     "read_document",
     "write_document",
+    "apply_settings",
     "finish_dictation",
+    // Widget
+    "widget_state",
+    "finish_recording",
+    "cancel_dictation",
+    "act_on_error",
+    "discard_error",
     // Diagnostics window
     "diagnostics",
     "clear_diagnostics",

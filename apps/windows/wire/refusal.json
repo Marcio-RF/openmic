@@ -36,5 +36,11 @@
   },
   "inputBlocked": {
     "reason": "inputBlocked"
+  },
+  "cancelled": {
+    "reason": "cancelled"
+  },
+  "noShortcut": {
+    "reason": "noShortcut"
   }
 }

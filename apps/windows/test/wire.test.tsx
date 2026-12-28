@@ -3,9 +3,17 @@ import { describe, expect, test, vi } from "vitest";
 import { GesturesSection } from "../src/diagnostics/GesturesSection.tsx";
 import { InsertionSection } from "../src/diagnostics/insertion/InsertionSection.tsx";
 import { type Language, LanguageContext } from "../src/language.tsx";
-import type { Attempt, Gesture, Outcome, Snapshot } from "../src/native.ts";
+import type {
+  Attempt,
+  Gesture,
+  Outcome,
+  Snapshot,
+  WidgetState,
+} from "../src/native.ts";
 import { GroqKeySection } from "../src/settings/groq-key/GroqKeySection.tsx";
 import { createGroqKey } from "../src/settings/groq-key/key.ts";
+import { emptyView } from "../src/widget/view.ts";
+import { WidgetView } from "../src/widget/WidgetView.tsx";
 import {
   attempts,
   contents,
@@ -15,13 +23,16 @@ import {
   insertions,
   keyErrors,
   modifiers,
+  notices,
   outcomes,
+  problems,
   refusals,
   savedKeys,
   shortcuts,
   snapshots,
   waysToCancel,
   waysToFinish,
+  widgetStates,
 } from "./wire.ts";
 
 const nothing = () => undefined;
@@ -47,6 +58,16 @@ const withAttempt = (attempt: Partial<Attempt>) =>
       attempt: { ...attempts.inserted, ...attempt },
     },
   });
+
+const widget = (state: WidgetState) => (
+  <WidgetView
+    view={{ ...emptyView, state }}
+    onCancel={nothing}
+    onFinish={nothing}
+    onAct={nothing}
+    onDiscard={nothing}
+  />
+);
 
 const withOutcome = (outcome: Outcome) => withAttempt({ outcome });
 
@@ -103,6 +124,9 @@ const entries = [
   ...each("attempt", attempts, withAttempt),
   ...each("insertion", insertions, (insertion) => diagnostics({ insertion })),
   ...each("snapshot", snapshots, diagnostics),
+  ...each("widget-state", widgetStates, widget),
+  ...each("notice", notices, (notice) => widget({ kind: "notice", notice })),
+  ...each("problem", problems, (problem) => widget({ kind: "error", problem })),
   ...each("saved-key", savedKeys, (key) =>
     settings(() => Promise.resolve(key)),
   ),
