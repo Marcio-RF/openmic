@@ -243,6 +243,18 @@ pub fn find_origin(desktop: &mut impl Desktop, window: Option<Window>) -> Origin
     find_field(desktop, window, None, &mut None)
 }
 
+/// Whether the field in focus, in any window, is known to be of a password. It
+/// looks only once, because the user is waiting for the text.
+pub fn is_password_in_focus(desktop: &mut impl Desktop) -> bool {
+    matches!(
+        desktop.focused_field(),
+        Ok(Field {
+            content: Content::Password,
+            ..
+        })
+    )
+}
+
 /// `window` is the one where the user wants the text, and `origin` the field in
 /// it. `may_paste` is asked once, before anything is changed, and `false` gives
 /// up. If the text did not go in, it may still be in the clipboard.
@@ -1100,6 +1112,26 @@ pub mod tests {
             };
             let origin = find_origin(&mut desktop, Some(WINDOW));
             assert_eq!(origin, Err(Refusal::Password));
+        }
+    }
+
+    #[test]
+    fn only_a_field_that_is_known_to_be_of_a_password_is_one() {
+        for (content, field_error, expected) in [
+            (Content::Password, None, true),
+            (Content::Password, Some(FieldError::NotResponding), false),
+            (editable("Antes. "), None, false),
+            (Content::NotEditable, None, false),
+        ] {
+            let mut desktop = FakeDesktop {
+                // Wherever the user is now.
+                foreground: Window(8),
+                content,
+                field_error,
+                ..FakeDesktop::default()
+            };
+            assert_eq!(is_password_in_focus(&mut desktop), expected);
+            assert_eq!(desktop.field_reads, 1);
         }
     }
 

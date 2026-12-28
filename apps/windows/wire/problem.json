@@ -4,5 +4,6 @@
   "keyRefused": { "kind": "keyRefused" },
   "unavailable": { "kind": "unavailable" },
   "textLost": { "kind": "textLost" },
-  "microphone": { "kind": "microphone" }
+  "microphone": { "kind": "microphone" },
+  "recordingFailed": { "kind": "recordingFailed" }
 }

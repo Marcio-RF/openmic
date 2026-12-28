@@ -113,18 +113,22 @@ pub fn is_recording(app: &AppHandle) -> bool {
     dictation.session.lock().unwrap().is_recording()
 }
 
+fn has_key(app: &AppHandle) -> bool {
+    app.state::<Arc<Vault>>().has_key().unwrap_or(false)
+}
+
 /// It does not take long: the next gesture waits for it.
 pub fn on_gesture(app: &AppHandle, gesture: Gesture) {
     let window = desktop::foreground();
-    let has_key = || app.state::<Arc<Vault>>().has_key().unwrap_or(false);
-    advance(app, |session| session.on_gesture(gesture, window, has_key));
+    advance(app, |session| {
+        session.on_gesture(gesture, window, || has_key(app))
+    });
 }
 
 /// The FAB was clicked, and not dragged.
 pub fn on_fab_click(app: &AppHandle) {
     let window = desktop::foreground();
-    let has_key = || app.state::<Arc<Vault>>().has_key().unwrap_or(false);
-    advance(app, |session| session.on_fab_click(window, has_key));
+    advance(app, |session| session.on_fab_click(window, || has_key(app)));
 }
 
 pub fn on_settings(app: &AppHandle, Settings { sounds, windows }: Settings) {
@@ -148,19 +152,28 @@ fn on_recorder(app: &AppHandle, event: recorder::Event) {
             let Audio {
                 duration,
                 loudness_db,
+                ref cut_by,
                 ..
             } = audio;
+            let is_cut = cut_by.is_some();
+            if let Some(cause) = cut_by.clone() {
+                log_file::log(&Line::RecordingCut(cause));
+            }
             app.state::<Arc<Audios>>().keep(id, audio);
             advance(app, |session| {
+                if is_cut {
+                    session.on_end_missing(id);
+                }
                 session.on_recorded(id, duration, loudness_db)
             });
         }
+        recorder::Event::Lost(id, cause) => {
+            log_file::log(&Line::RecordingLost(cause));
+            advance(app, |session| session.on_recording_lost(id));
+        }
         recorder::Event::Failed(id, cause) => {
             log_file::log(&Line::RecordingFailed(cause));
-            advance(app, |session| {
-                session.on_recording_failed(id);
-                vec![]
-            });
+            advance(app, |session| session.on_recording_failed(id));
         }
     }
 }
@@ -169,12 +182,8 @@ fn on_recorder(app: &AppHandle, event: recorder::Event) {
 /// effects wait for.
 #[tauri::command(async)]
 pub fn finish_dictation(app: AppHandle, id: Id, answer: Answer) {
-    answer_with(&app, id, answer);
-}
-
-fn answer_with(app: &AppHandle, id: Id, answer: Answer) {
     let now = app.state::<Dictation>().opened.elapsed();
-    advance(app, |session| session.on_answer(id, now, answer));
+    advance(&app, |session| session.on_answer(id, now, answer));
 }
 
 /// What the Widget shows now. From here on, `widget.rs` tells its window.
@@ -240,7 +249,7 @@ fn advance(app: &AppHandle, event: impl FnOnce(&mut Session) -> Vec<Effect>) {
 fn change<T>(dictation: &Dictation, event: impl FnOnce(&mut Session) -> T) -> T {
     let mut session = dictation.session.lock().unwrap();
     let result = event(&mut session);
-    keyboard_hook::take_esc(session.can_cancel());
+    keyboard_hook::take_esc(session.takes_esc());
     dictation.widget.show(session.widget());
     result
 }
@@ -269,7 +278,7 @@ fn carry_out(app: &AppHandle, dictation: &State<'_, Dictation>, effect: Effect) 
                 log_file::log(&Line::WindowsSettingsNotOpened(error.into()));
             }
         }
-        Effect::StartRecording(id) => dictation.recorder.start(id),
+        Effect::StartRecording { id, has_sound } => dictation.recorder.start(id, has_sound),
         Effect::StopRecording(id) => dictation.recorder.stop(id),
         Effect::DiscardRecording(id) => dictation.recorder.discard(id),
         Effect::TellCoreStarted(id) => tell_main_webview(app, TO_CORE, ToCore::Started { id }),
@@ -283,10 +292,9 @@ fn carry_out(app: &AppHandle, dictation: &State<'_, Dictation>, effect: Effect) 
         } => {
             let recording = recording_ref(audio, duration);
             tell_main_webview(app, TO_CORE, ToCore::Stopped { id, recording });
-            let app = app.clone();
-            thread::spawn(move || {
-                thread::sleep(ANSWER_LIMIT);
-                answer_with(&app, id, Failure::Silence.into());
+            let opened = dictation.opened;
+            advance_later(app, ANSWER_LIMIT, move |session| {
+                session.on_answer(id, opened.elapsed(), Failure::Silence.into())
             });
         }
         Effect::FindOrigin { id, window } => {
@@ -296,6 +304,16 @@ fn carry_out(app: &AppHandle, dictation: &State<'_, Dictation>, effect: Effect) 
                 move |end| {
                     let origin = end.unwrap_or(Err(Refusal::NotResponding));
                     advance(&app, |session| session.on_origin(id, origin));
+                },
+            );
+        }
+        Effect::CheckForPassword(id) => {
+            let app = app.clone();
+            spawn_insertion(
+                move || insertion::is_password_in_focus(&mut WindowsDesktop::new()),
+                move |end| {
+                    let is_password = end.unwrap_or(false);
+                    advance(&app, |session| session.on_password_check(id, is_password));
                 },
             );
         }
@@ -610,7 +628,10 @@ mod tests {
         assert_eq!(
             session.on_gesture(STARTED, window, || true),
             [
-                Effect::StartRecording(2),
+                Effect::StartRecording {
+                    id: 2,
+                    has_sound: true
+                },
                 Effect::FindOrigin { id: 2, window }
             ]
         );

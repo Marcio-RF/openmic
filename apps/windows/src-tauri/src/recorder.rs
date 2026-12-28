@@ -5,8 +5,8 @@ use std::{
     env,
     ffi::OsStr,
     fs::{self, File, OpenOptions},
-    io::{self, BufWriter},
-    os::windows::fs::OpenOptionsExt,
+    io::{self, BufWriter, Seek, Write},
+    os::windows::fs::{FileExt, OpenOptionsExt},
     path::{Path, PathBuf},
     process,
     sync::{
@@ -33,6 +33,8 @@ use crate::{
 };
 
 const SAMPLE_RATE: u32 = 16_000;
+/// How many bytes come before the samples in the WAV that `hound` writes.
+const WAV_HEADER: u64 = 44;
 
 pub trait Microphone {
     /// Captures for as long as it lives, and drops the sender when it goes.
@@ -51,7 +53,10 @@ pub struct Format {
 pub enum Event {
     Started(Id),
     Recorded(Id, Audio),
+    /// The microphone did not open.
     Failed(Id, Cause),
+    /// It did, but nothing of the recording can be used.
+    Lost(Id, Cause),
 }
 
 /// Opening a microphone takes a while, so it has a thread of its own. These
@@ -59,7 +64,7 @@ pub enum Event {
 pub struct Recorder(Sender<Order>);
 
 enum Order {
-    Start(Id),
+    Start { id: Id, has_sound: bool },
     Stop(Id),
     Discard(Id),
 }
@@ -77,11 +82,12 @@ impl Recorder {
         Self(sender)
     }
 
-    pub fn start(&self, id: Id) {
-        self.send(Order::Start(id));
+    /// `has_sound` is whether the app makes its sound when the recording starts.
+    pub fn start(&self, id: Id, has_sound: bool) {
+        self.send(Order::Start { id, has_sound });
     }
 
-    /// Gives `Event::Recorded`, unless the recording had failed.
+    /// Gives `Event::Recorded` or `Event::Lost`, unless the recording had failed.
     pub fn stop(&self, id: Id) {
         self.send(Order::Stop(id));
     }
@@ -105,18 +111,20 @@ fn obey<M: Microphone>(
     let mut current: Option<(Id, Recording<M::Capture>)> = None;
     for order in orders {
         match order {
-            Order::Start(id) => match Recording::start(microphone, on_level.clone()) {
-                Ok(recording) => {
-                    current = Some((id, recording));
-                    on_event(Event::Started(id));
+            Order::Start { id, has_sound } => {
+                match Recording::start(microphone, has_sound, on_level.clone()) {
+                    Ok(recording) => {
+                        current = Some((id, recording));
+                        on_event(Event::Started(id));
+                    }
+                    Err(error) => on_event(Event::Failed(id, error)),
                 }
-                Err(error) => on_event(Event::Failed(id, error)),
-            },
+            }
             Order::Stop(id) => {
                 if let Some((_, recording)) = current.take_if(|(current, _)| *current == id) {
                     on_event(match recording.stop() {
                         Ok(audio) => Event::Recorded(id, audio),
-                        Err(error) => Event::Failed(id, error),
+                        Err(error) => Event::Lost(id, error),
                     });
                 }
             }
@@ -130,63 +138,116 @@ fn obey<M: Microphone>(
 struct Recording<Capture> {
     capture: Capture,
     /// Ends when the capture is gone.
-    writer: JoinHandle<hound::Result<Audio>>,
+    writer: JoinHandle<Result<Audio, Cause>>,
 }
 
 impl<Capture> Recording<Capture> {
     fn start(
         microphone: &impl Microphone<Capture = Capture>,
+        has_sound: bool,
         on_level: impl Fn(f32) + Send + 'static,
     ) -> Result<Self, Cause> {
         let (sender, samples) = channel();
         let (capture, format) = microphone.open(sender)?;
-        let writer = thread::spawn(move || write(&samples, format, on_level));
+        let meter = Meter::new(format.sample_rate, has_sound);
+        let writer = thread::spawn(move || write(&samples, format, meter, on_level));
         Ok(Self { capture, writer })
     }
 
     fn stop(self) -> Result<Audio, Cause> {
         drop(self.capture);
-        self.writer
-            .join()
-            .map_err(|_| Cause::WRITER_PANICKED)?
-            .map_err(Cause::from)
+        self.writer.join().map_err(|_| Cause::WRITER_PANICKED)?
     }
 }
 
 fn write(
     samples: &Receiver<Vec<f32>>,
     format: Format,
+    meter: Meter,
     on_level: impl Fn(f32),
-) -> hound::Result<Audio> {
+) -> Result<Audio, Cause> {
     let (path, file) = temporary_file()?;
+    let disk = file.try_clone()?;
+    write_to((path, file), disk, samples, format, meter, on_level)
+}
+
+/// `disk` writes to the file.
+fn write_to(
+    (path, file): (PathBuf, File),
+    disk: impl Write + Seek,
+    samples: &Receiver<Vec<f32>>,
+    format: Format,
+    mut meter: Meter,
+    on_level: impl Fn(f32),
+) -> Result<Audio, Cause> {
+    let written = write_wav(disk, samples, format, &mut meter, on_level);
+    let cut_by = written.err().map(Cause::from);
+    let samples = match &cut_by {
+        None => samples_in(&file)?,
+        Some(cause) => mend(&file).ok().flatten().ok_or(cause.clone())?,
+    };
+    Ok(Audio {
+        path,
+        duration: Duration::from_millis(samples * 1000 / u64::from(SAMPLE_RATE)),
+        loudness_db: meter.loudness_db(),
+        cut_by,
+        _file: file,
+    })
+}
+
+fn samples_in(file: &File) -> io::Result<u64> {
+    Ok(file.metadata()?.len().saturating_sub(WAV_HEADER) / 2)
+}
+
+/// Makes a valid WAV of what got to the file until a write failed. Gives how
+/// many samples it has, or `None` without any. It takes no more room in the
+/// disk, which may be full.
+fn mend(file: &File) -> io::Result<Option<u64>> {
+    let samples = samples_in(file)?;
+    if samples == 0 {
+        return Ok(None);
+    }
+    let bytes = samples * 2;
+    file.set_len(WAV_HEADER + bytes)?;
+    // The two lengths in the header: of all that comes after the first, and of
+    // the samples.
+    for (place, length) in [(4, WAV_HEADER - 8 + bytes), (WAV_HEADER - 4, bytes)] {
+        let length = u32::try_from(length).map_err(io::Error::other)?;
+        if file.seek_write(&length.to_le_bytes(), place)? != 4 {
+            return Err(io::ErrorKind::WriteZero.into());
+        }
+    }
+    Ok(Some(samples))
+}
+
+/// Until the capture is gone.
+fn write_wav(
+    file: impl Write + Seek,
+    samples: &Receiver<Vec<f32>>,
+    format: Format,
+    meter: &mut Meter,
+    on_level: impl Fn(f32),
+) -> hound::Result<()> {
     let spec = WavSpec {
         channels: 1,
         sample_rate: SAMPLE_RATE,
         bits_per_sample: 16,
         sample_format: SampleFormat::Int,
     };
-    let mut wav = WavWriter::new(BufWriter::new(file.try_clone()?), spec)?;
+    let mut wav = WavWriter::new(BufWriter::new(file), spec)?;
     let mut write = |samples: Vec<f32>| {
         samples.into_iter().try_for_each(|sample| {
             wav.write_sample((sample.clamp(-1.0, 1.0) * f32::from(i16::MAX)).round() as i16)
         })
     };
     let mut resampler = Resampler::new(format.sample_rate, SAMPLE_RATE);
-    let mut meter = Meter::new(format.sample_rate);
     for samples in samples {
         let samples = mono(&samples, format.channels);
         meter.push(&samples, &on_level);
         write(resampler.push(&samples))?;
     }
     write(resampler.finish())?;
-    let duration = Duration::from_millis(u64::from(wav.duration()) * 1000 / u64::from(SAMPLE_RATE));
-    wav.finalize()?;
-    Ok(Audio {
-        path,
-        duration,
-        loudness_db: meter.loudness_db(),
-        _file: file,
-    })
+    wav.finalize()
 }
 
 fn mono(samples: &[f32], channels: u16) -> Vec<f32> {
@@ -253,6 +314,8 @@ pub struct Audio {
     pub duration: Duration,
     /// How loud the voice in it is, in dBFS.
     pub loudness_db: i16,
+    /// Why it has no end, if it broke before that. The disk may be full.
+    pub cut_by: Option<Cause>,
     _file: File,
 }
 
@@ -339,7 +402,7 @@ pub mod tests {
 
     pub fn recorded(id: Id) -> Audio {
         let (recorder, events) = recorder(Ok(half_a_second()));
-        recorder.start(id);
+        recorder.start(id, false);
         assert!(matches!(next(&events), Event::Started(started) if started == id));
         recorder.stop(id);
         match next(&events) {
@@ -376,7 +439,7 @@ pub mod tests {
         let quiet = vec![0.0; 48_000];
         let (recorder, events, levels) =
             recorder_with_levels(Ok([quiet, half_a_second()].concat()));
-        recorder.start(1);
+        recorder.start(1, false);
         assert!(matches!(next(&events), Event::Started(1)));
 
         let limit = Duration::from_secs(5);
@@ -458,19 +521,99 @@ pub mod tests {
     #[test]
     fn a_discarded_recording_gives_nothing() {
         let (recorder, events) = recorder(Ok(half_a_second()));
-        recorder.start(1);
+        recorder.start(1, false);
         recorder.discard(1);
         recorder.stop(1);
-        recorder.start(2);
+        recorder.start(2, false);
         assert!(matches!(next(&events), Event::Started(1)));
         assert!(matches!(next(&events), Event::Started(2)));
+    }
+
+    /// A file in a disk that gets full.
+    struct FullDisk {
+        file: File,
+        bytes_left: usize,
+    }
+
+    impl Write for FullDisk {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            if self.bytes_left == 0 {
+                return Err(io::ErrorKind::StorageFull.into());
+            }
+            let written = self
+                .file
+                .write(&bytes[..bytes.len().min(self.bytes_left)])?;
+            self.bytes_left -= written;
+            Ok(written)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            self.file.flush()
+        }
+    }
+
+    impl Seek for FullDisk {
+        fn seek(&mut self, position: io::SeekFrom) -> io::Result<u64> {
+            self.file.seek(position)
+        }
+    }
+
+    /// Half a second, which takes 16 KB.
+    fn record_in_disk_with(bytes_left: usize) -> Result<Audio, Cause> {
+        let (sender, samples) = channel();
+        sender.send(half_a_second()).unwrap();
+        drop(sender);
+        let format = Format {
+            channels: 2,
+            sample_rate: 48_000,
+        };
+        let (path, file) = temporary_file().unwrap();
+        let disk = FullDisk {
+            file: file.try_clone().unwrap(),
+            bytes_left,
+        };
+        let meter = Meter::new(format.sample_rate, false);
+        write_to((path, file), disk, &samples, format, meter, |_| {})
+    }
+
+    #[test]
+    fn what_was_recorded_until_the_disk_got_full_is_a_valid_wav() {
+        // The last one is full only when the header is written again.
+        for (bytes_left, samples) in [(10_001, 4_978), (44 + 3_200, 1_600), (16_044, 8_000)] {
+            let audio = record_in_disk_with(bytes_left).unwrap();
+            assert_eq!(
+                audio.cut_by,
+                Some(io::Error::from(io::ErrorKind::StorageFull).into())
+            );
+            assert_eq!(audio.duration, Duration::from_millis(samples / 16));
+            assert_eq!(audio.loudness_db, -12);
+
+            let audios = Audios::default();
+            audios.keep(7, audio);
+            let bytes = audios.read("recording-7").unwrap();
+            assert_eq!(bytes.len() as u64, 44 + samples * 2);
+            let mut wav = WavReader::new(bytes.as_slice()).unwrap();
+            assert_eq!(wav.spec().sample_rate, 16_000);
+            let heard: Vec<i16> = wav.samples().map(Result::unwrap).collect();
+            assert_eq!(heard.len() as u64, samples);
+            let expected = 0.25 * f32::from(i16::MAX);
+            assert!((f32::from(heard[1_000]) - expected).abs() < 5.0);
+        }
+        assert_eq!(record_in_disk_with(1_000_000).unwrap().cut_by, None);
+    }
+
+    #[test]
+    fn a_disk_with_no_room_for_a_sample_gives_no_audio() {
+        for bytes_left in [0, 20, 44, 45] {
+            assert!(record_in_disk_with(bytes_left).is_err(), "{bytes_left}");
+        }
     }
 
     #[test]
     fn a_microphone_that_does_not_open_is_a_failure() {
         let denied = Cause::from(cpal::Error::new(cpal::ErrorKind::PermissionDenied));
         let (recorder, events) = recorder(Err(denied.clone()));
-        recorder.start(1);
+        recorder.start(1, false);
         assert!(matches!(next(&events), Event::Failed(1, cause) if cause == denied));
     }
 }

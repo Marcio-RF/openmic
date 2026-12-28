@@ -72,6 +72,12 @@ describe("the Widget", () => {
     expect(parts(html)).toEqual(["Cancel (Esc)", "circle processing"]);
   });
 
+  test("the processing has no ✕ once it is too late to cancel", () => {
+    const html = renderState({ kind: "processing", canCancel: false });
+    expect(parts(html)).toEqual(["circle processing"]);
+    expect(html).toContain("Processing");
+  });
+
   test("once the text is in, there is nothing to press", () => {
     const html = renderState(widgetStates.done);
     expect(parts(html)).toEqual(["circle done"]);
@@ -83,6 +89,16 @@ describe("the Widget", () => {
       "copied",
       "Texto copiado: cole com Ctrl+V",
       "Text copied: paste with Ctrl+V",
+    ],
+    [
+      "copiedWithoutCleanup",
+      "Texto copiado sem Limpeza: cole com Ctrl+V",
+      "Text copied without cleanup: paste with Ctrl+V",
+    ],
+    [
+      "endMissing",
+      "O fim da fala não foi gravado",
+      "The end of your speech was not recorded",
     ],
     [
       "passwordField",
@@ -122,6 +138,8 @@ describe("the Widget", () => {
     ["unavailable", "Transcrição indisponível", "Tentar de novo"],
     ["textLost", "O texto não entrou nem foi copiado", "Tentar de novo"],
     ["microphone", "Microfone indisponível", "Abrir privacidade"],
+    // There is nothing to do about it.
+    ["recordingFailed", "A gravação falhou"],
   ] satisfies [Problem["kind"], ...string[]][])(
     "the error %s has a title, what to do about it and a way to discard it",
     (kind, ...expected) => {

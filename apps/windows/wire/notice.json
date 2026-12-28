@@ -1,5 +1,7 @@
 {
   "copied": "copied",
+  "copiedWithoutCleanup": "copiedWithoutCleanup",
+  "endMissing": "endMissing",
   "passwordField": "passwordField",
   "nothingHeard": "nothingHeard",
   "insertedWithoutCleanup": "insertedWithoutCleanup",

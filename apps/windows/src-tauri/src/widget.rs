@@ -477,7 +477,7 @@ impl Surface for WidgetWindow {
             .map_err(Cause::from)
             .and_then(|window| put_center(window, center));
         if let Err(cause) = moved {
-            log_file::log(&Line::WindowNotShown(Label::of(WIDGET), cause));
+            log_file::log(&Line::WidgetNotMoved(cause));
         }
     }
 
@@ -682,6 +682,7 @@ mod tests {
     use Done::{Appeared, Clicked, Dragged, Drew, DrewLevel, Kept, Pressed, Vanished};
     use Place::AboveTaskbar;
 
+    const PROCESSING: WidgetState = WidgetState::Processing { can_cancel: true };
     const NOTICE: WidgetState = WidgetState::Notice {
         notice: Notice::Copied,
     };
@@ -753,7 +754,7 @@ mod tests {
         let (widget, done) = widget();
         for state in [
             WidgetState::Recording,
-            WidgetState::Processing,
+            PROCESSING,
             WidgetState::Done,
             WidgetState::Idle,
         ] {
@@ -762,7 +763,7 @@ mod tests {
         let expected = [
             Drew(WidgetState::Recording),
             Appeared(WidgetState::Recording, AboveTaskbar),
-            Drew(WidgetState::Processing),
+            Drew(PROCESSING),
             Drew(WidgetState::Done),
             Drew(WidgetState::Idle),
             Vanished,
@@ -812,7 +813,7 @@ mod tests {
         widget.show_level(0.1);
         widget.show(WidgetState::Recording);
         widget.show_level(0.2);
-        widget.show(WidgetState::Processing);
+        widget.show(PROCESSING);
         widget.show_level(0.3);
         assert_eq!(
             all(widget, done),
@@ -820,7 +821,7 @@ mod tests {
                 Drew(WidgetState::Recording),
                 Appeared(WidgetState::Recording, AboveTaskbar),
                 DrewLevel(0.2),
-                Drew(WidgetState::Processing),
+                Drew(PROCESSING),
             ]
         );
     }
@@ -834,7 +835,7 @@ mod tests {
         // The wave is not there.
         widget.show_level(0.4);
         widget.show(ending(29));
-        widget.show(WidgetState::Processing);
+        widget.show(PROCESSING);
         assert_eq!(
             all(widget, done),
             [
@@ -842,7 +843,7 @@ mod tests {
                 Appeared(WidgetState::Recording, AboveTaskbar),
                 Drew(ending(30)),
                 Drew(ending(29)),
-                Drew(WidgetState::Processing),
+                Drew(PROCESSING),
             ]
         );
     }
@@ -985,7 +986,7 @@ mod tests {
         let (widget, done) = fab();
         for state in [
             WidgetState::Recording,
-            WidgetState::Processing,
+            PROCESSING,
             WidgetState::Done,
             WidgetState::Fab,
         ] {
@@ -994,7 +995,7 @@ mod tests {
         let expected = [
             Drew(WidgetState::Recording),
             Appeared(WidgetState::Recording, FAB),
-            Drew(WidgetState::Processing),
+            Drew(PROCESSING),
             Drew(WidgetState::Done),
             // It is drawn before the window gets smaller.
             Drew(WidgetState::Fab),
@@ -1190,7 +1191,7 @@ mod tests {
                 for state in [
                     WidgetState::Fab,
                     WidgetState::Recording,
-                    WidgetState::Processing,
+                    PROCESSING,
                     WidgetState::Done,
                 ] {
                     let window = placement(state, center, &monitor);

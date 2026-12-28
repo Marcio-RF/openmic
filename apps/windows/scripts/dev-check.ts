@@ -79,6 +79,8 @@ const LARGER = {
   notice: { width: sizeOf("NOTICE_WIDTH"), height: sizeOf("NOTICE_HEIGHT") },
   error: { width: sizeOf("NOTICE_WIDTH"), height: sizeOf("ERROR_HEIGHT") },
 };
+/** From the center of the circle to the bottom, as `ROOM` in `widget.rs` has it. */
+const CIRCLE_FROM_BOTTOM = sizeOf("HEIGHT") / 2;
 const DEBUGGING_PORT = 9333;
 const LIMIT_MS = 15 * 60_000;
 // As in `src/settings/groq-key/strings.ts`.
@@ -280,17 +282,17 @@ async function checkWidget(widgetUrl: string, settingsUrl: string) {
     console.log(`\n=== widget, ${name} ===\n${text}`);
     if ((text === "") !== (name === "idle"))
       throw new Error(`The Widget did not show the state ${name}.`);
-    // As `ROOM` in `widget.rs` has it. The FAB would jump at each Ditado.
+    // Anywhere else, the FAB would jump at each Ditado.
     const fromBottom = await evaluate(
       widgetUrl,
       `(() => {
         const circle = document.querySelector("main .circle")?.getBoundingClientRect();
-        return circle ? innerHeight - (circle.top + circle.bottom) / 2 : 48;
+        return circle ? innerHeight - (circle.top + circle.bottom) / 2 : ${String(CIRCLE_FROM_BOTTOM)};
       })()`,
     );
-    if (Math.abs(Number(fromBottom) - 48) > 0.5)
+    if (Math.abs(Number(fromBottom) - CIRCLE_FROM_BOTTOM) > 0.5)
       throw new Error(
-        `In the state ${name}, the circle is ${String(fromBottom)} pixels from the bottom, and not 48.`,
+        `In the state ${name}, the circle is ${String(fromBottom)} pixels from the bottom, and not ${String(CIRCLE_FROM_BOTTOM)}.`,
       );
     const isWhole = await evaluate(
       widgetUrl,
