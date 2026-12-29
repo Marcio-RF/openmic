@@ -31,7 +31,7 @@ use crate::{
     cause::Cause,
     insertion::{CopyError, Outcome},
     screens,
-    session::{Failure, Warning},
+    session::{Failure, Step, Warning},
     threads::ThreadName,
 };
 
@@ -57,6 +57,7 @@ pub enum Line<'a> {
     NothingHeard,
     Warned(Warning),
     DitadoFailed(Failure),
+    NoAnswer(Step),
     MaybeNotInserted(&'a Outcome),
     TextNotCopied(&'a CopyError),
     ClipboardNotGivenBack(&'a CopyError),
@@ -115,6 +116,9 @@ impl fmt::Display for Line<'_> {
             }
             Self::Warned(warning) => write!(f, "About the text of the Ditado: {warning:?}"),
             Self::DitadoFailed(failure) => write!(f, "The Ditado failed: {failure:?}"),
+            Self::NoAnswer(step) => {
+                write!(f, "The Ditado gave up waiting for a step: {step:?}")
+            }
             Self::MaybeNotInserted(outcome) => {
                 write!(f, "The text may not be in the field: {outcome:?}")
             }
@@ -200,7 +204,7 @@ fn write_to(line: &Line, mut terminal: impl Write, file: Option<&LogFile>) {
 /// Of each of the two files.
 const MAX_BYTES: u64 = 1_000_000;
 /// A write takes much less. The Ditado waits for it.
-const TURN_LIMIT_MS: u32 = 500;
+pub const TURN_LIMIT_MS: u32 = 500;
 
 struct LogFile {
     folder: PathBuf,
@@ -522,6 +526,7 @@ mod tests {
             Line::NothingHeard,
             Line::Warned(Warning::CleanupUnavailable),
             Line::DitadoFailed(Failure::InsertionDied),
+            Line::NoAnswer(Step::Insertion),
             Line::TextNotCopied(&copy_error),
             Line::ClipboardNotGivenBack(&copy_error),
             Line::KeyNotKept,
@@ -547,7 +552,7 @@ mod tests {
             AlreadyOpen OpenCheckFailed NotStarted Panicked KeyboardFailed
             RecordingFailed RecordingCut
             RecordingLost MicrophoneFailed AudioNotRead AudioLeftBehind Recorded
-            NothingHeard Warned DitadoFailed MaybeNotInserted
+            NothingHeard Warned DitadoFailed NoAnswer MaybeNotInserted
             TextNotCopied ClipboardNotGivenBack MainWebviewNotReached
             DiagnosticsNotUpdated KeyNotKept VaultFailed WindowsSettingsNotOpened
             WindowNotShown WindowNotHidden WidgetNotUpdated WidgetNotMoved

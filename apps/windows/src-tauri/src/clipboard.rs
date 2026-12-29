@@ -32,7 +32,7 @@ use windows::{
 
 use crate::insertion::CopyError;
 
-const RETRY_INTERVAL: Duration = Duration::from_millis(20);
+pub const RETRY_INTERVAL: Duration = Duration::from_millis(20);
 
 /// The formats by which Windows and the clipboard managers know what to keep.
 /// The number is a boolean of 4 bytes.

@@ -11,13 +11,13 @@ use serde::{Serialize, Serializer};
 use crate::cause::Cause;
 
 /// How long to wait for the user to let go of the modifiers.
-const RELEASE_LIMIT: Duration = Duration::from_secs(1);
+pub const RELEASE_LIMIT: Duration = Duration::from_secs(1);
 /// How long to look for an editable field. Browsers only build their tree of
 /// elements when first asked for it, and until then the focus is on no field.
-const FIELD_LIMIT: Duration = Duration::from_millis(1500);
+pub const FIELD_LIMIT: Duration = Duration::from_millis(1500);
 /// How long to wait for the text to show up in the field.
-const CONFIRMATION_LIMIT: Duration = Duration::from_secs(2);
-const RETRY_INTERVAL: Duration = Duration::from_millis(50);
+pub const CONFIRMATION_LIMIT: Duration = Duration::from_secs(2);
+pub const RETRY_INTERVAL: Duration = Duration::from_millis(50);
 /// How much of the end of a long text is enough to know it by, in bytes and
 /// without spaces. What is read before the cursor is longer.
 const ENOUGH_TO_KNOW: usize = 1_000;

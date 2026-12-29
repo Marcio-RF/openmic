@@ -24,7 +24,9 @@ use crate::{
     microphone::DefaultMicrophone,
     recorder::{self, Audio, Audios, Recorder},
     screens::{self, SETTINGS},
-    session::{Answer, DictatedText, Effect, Failure, Id, Session, WidgetState},
+    session::{
+        Answer, DONE_TIME, DictatedText, Effect, Failure, Id, NOTICE_TIME, Session, WidgetState,
+    },
     settings::Settings,
     sounds,
     threads::{self, ThreadName},
@@ -39,16 +41,6 @@ const KEY_NEEDED: &str = "groq-key-needed";
 
 /// The page of the Windows settings that says which apps can use the microphone.
 const MICROPHONE_SETTINGS: &str = "ms-settings:privacy-microphone";
-
-/// How long to wait for the core, which has its own time limits. This is only
-/// for a webview that does not work: without it, Ctrl+Win would stop working.
-const ANSWER_LIMIT: Duration = Duration::from_secs(60);
-
-/// How long the Widget says that the text went in. The spec has it under 1 s.
-const DONE_TIME: Duration = Duration::from_millis(800);
-
-/// How long the Widget shows a notice: enough to read one line without hurry.
-const NOTICE_TIME: Duration = Duration::from_secs(4);
 
 #[derive(Clone, Serialize)]
 #[serde(
@@ -245,11 +237,22 @@ pub fn has_kept_audio(app: &AppHandle) -> bool {
 /// threads that may need it.
 fn advance(app: &AppHandle, event: impl FnOnce(&mut Session) -> Vec<Effect>) {
     let dictation = app.state::<Dictation>();
-    let (effects, is_tray_late) = change(&dictation, |session| {
+    let (effects, is_tray_late, awaits) = change(&dictation, |session| {
         let had_kept_audio = session.has_kept_audio();
+        let awaited = session.awaits();
         let effects = event(session);
-        (effects, session.has_kept_audio() != had_kept_audio)
+        (
+            effects,
+            session.has_kept_audio() != had_kept_audio,
+            session.awaits().filter(|wait| Some(*wait) != awaited),
+        )
     });
+    if let Some(wait) = awaits {
+        let opened = dictation.opened;
+        advance_later(app, wait.step.limit(), move |session| {
+            session.on_deadline(wait, opened.elapsed())
+        });
+    }
     if is_tray_late {
         tray::follow_kept_audio(app);
     }
@@ -306,10 +309,6 @@ fn carry_out(app: &AppHandle, dictation: &State<'_, Dictation>, effect: Effect) 
         } => {
             let recording = recording_ref(audio, duration);
             tell_main_webview(app, TO_CORE, ToCore::Stopped { id, recording });
-            let opened = dictation.opened;
-            advance_later(app, ANSWER_LIMIT, move |session| {
-                session.on_answer(id, opened.elapsed(), Failure::Silence.into())
-            });
         }
         Effect::FindOrigin { id, window } => {
             let app = app.clone();
@@ -375,6 +374,7 @@ fn carry_out(app: &AppHandle, dictation: &State<'_, Dictation>, effect: Effect) 
         Effect::PlaySound(sound) => sounds::play(sound),
         Effect::Warn(warning) => log_file::log(&Line::Warned(warning)),
         Effect::Report(failure) => log_file::log(&Line::DitadoFailed(failure)),
+        Effect::ReportNoAnswer(step) => log_file::log(&Line::NoAnswer(step)),
     }
 }
 
