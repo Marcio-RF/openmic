@@ -541,6 +541,42 @@ mod tests {
     }
 
     #[test]
+    fn a_paste_that_ends_late_does_not_take_back_the_text_left_for_the_user() {
+        run_with_own_clipboard("ends_a_paste_after_the_text_was_left_for_the_user");
+    }
+
+    /// Each order of a paste and of the copy that its deadline makes.
+    #[test]
+    #[ignore = "the test above runs it"]
+    fn ends_a_paste_after_the_text_was_left_for_the_user() {
+        if !take_own_clipboard() {
+            return;
+        }
+        // The paste was stuck between the two.
+        put(&[text_entry("antes")]);
+        let previous = lend("ditado", LIMIT).unwrap();
+        write("ditado", LIMIT).unwrap();
+        give_back(previous, LIMIT).unwrap();
+        assert_eq!(text().as_deref(), Some("ditado"));
+        assert_eq!(number(IN_HISTORY), None);
+
+        // It was stuck before the first one.
+        put(&[text_entry("antes")]);
+        write("ditado", LIMIT).unwrap();
+        let previous = lend("ditado", LIMIT).unwrap();
+        assert_eq!(text().as_deref(), Some("ditado"));
+        give_back(previous, LIMIT).unwrap();
+        assert_eq!(text().as_deref(), Some("ditado"));
+
+        // It ended just before the copy.
+        put(&[text_entry("antes")]);
+        let previous = lend("ditado", LIMIT).unwrap();
+        give_back(previous, LIMIT).unwrap();
+        write("ditado", LIMIT).unwrap();
+        assert_eq!(text().as_deref(), Some("ditado"));
+    }
+
+    #[test]
     fn only_blocks_of_memory_are_copied() {
         let picture = windows::Win32::System::Ole::CF_DIB;
         for format in [CF_UNICODETEXT, picture] {

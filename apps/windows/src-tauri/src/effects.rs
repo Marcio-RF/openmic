@@ -496,7 +496,7 @@ mod tests {
         desktops: Mutex<VecDeque<FakeDesktop>>,
         running: Arc<AtomicUsize>,
         is_released: Arc<AtomicBool>,
-        /// The rules about the lock that were not followed.
+        /// The effects that ran with the wrong lock, or too early.
         broken: Mutex<Vec<&'static str>>,
     }
 
@@ -645,8 +645,12 @@ mod tests {
             self.did("tell_core_cancelled", Done::CoreCancelled(id));
         }
 
-        fn ask_core(&self, id: Id, _: Id, _: Duration) {
+        fn ask_core(&self, id: Id, audio: Id, _: Duration) {
             self.did("ask_core", Done::Asked(id));
+            let reference = recorder::reference(audio);
+            if self.dictation().audios.read(&reference).is_none() {
+                self.broken.lock().unwrap().push("the audio is not there");
+            }
             if self.begins(Step::Answer) {
                 let answer = Answer::Text {
                     text: DictatedText(TEXT.into()),
@@ -865,7 +869,7 @@ mod tests {
             self.release();
             if !thread::panicking() {
                 let broken = self.platform.broken.lock().unwrap();
-                assert!(broken.is_empty(), "with the wrong lock: {broken:?}");
+                assert!(broken.is_empty(), "{broken:?}");
             }
         }
     }
