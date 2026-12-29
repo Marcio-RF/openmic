@@ -7,7 +7,9 @@
     "slowestCallbackMicros": 0,
     "dictating": false,
     "gestures": [],
-    "insertion": null
+    "insertion": null,
+    "dictation": null,
+    "modelsFile": null
   },
   "inUse": {
     "holdThresholdMs": 300,
@@ -37,6 +39,52 @@
     ],
     "insertion": {
       "status": "running"
+    },
+    "dictation": {
+      "transcription": {
+        "type": "run",
+        "defaultSkipped": null,
+        "failures": [
+          {
+            "model": "whisper-large-v3-turbo",
+            "role": "default",
+            "failure": {
+              "type": "status",
+              "status": 503
+            }
+          }
+        ],
+        "answeredBy": {
+          "model": "whisper-large-v3",
+          "role": "reserve"
+        }
+      },
+      "cleanup": {
+        "type": "run",
+        "defaultSkipped": {
+          "model": "qwen/qwen3.8-27b",
+          "because": "limit"
+        },
+        "failures": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "role": "reserve",
+            "failure": {
+              "type": "timeout"
+            }
+          }
+        ],
+        "answeredBy": null
+      }
+    },
+    "modelsFile": {
+      "inUse": "stored",
+      "lastRead": {
+        "at": 1700,
+        "outcome": {
+          "type": "valid"
+        }
+      }
     }
   }
 }

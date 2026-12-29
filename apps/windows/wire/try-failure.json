@@ -1,0 +1,21 @@
+{
+  "timeout": {
+    "type": "timeout"
+  },
+  "network-error": {
+    "type": "network-error"
+  },
+  "no-key": {
+    "type": "no-key"
+  },
+  "not-sent": {
+    "type": "not-sent"
+  },
+  "status": {
+    "type": "status",
+    "status": 503
+  },
+  "unusable": {
+    "type": "unusable"
+  }
+}

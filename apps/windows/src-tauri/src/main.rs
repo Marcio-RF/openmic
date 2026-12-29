@@ -6,6 +6,7 @@ mod access;
 mod autostart;
 mod cause;
 mod clipboard;
+mod core_diagnosis;
 mod desktop;
 mod diagnostics;
 mod dictation;
@@ -84,6 +85,7 @@ fn run(instance: SingleInstance, context: Context) {
             storage::write_document,
             settings::apply_settings,
             dictation::finish_dictation,
+            diagnostics::record_diagnosis,
             // Widget
             dictation::widget_state,
             dictation::finish_recording,

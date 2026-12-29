@@ -1,0 +1,21 @@
+{
+  "valid": {
+    "type": "valid"
+  },
+  "invalid": {
+    "type": "invalid"
+  },
+  "status": {
+    "type": "status",
+    "status": 404
+  },
+  "network-error": {
+    "type": "network-error"
+  },
+  "timeout": {
+    "type": "timeout"
+  },
+  "not-sent": {
+    "type": "not-sent"
+  }
+}

@@ -10,6 +10,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::{
+    core_diagnosis::{Diagnosis, DictationDiagnosis, ModelsFileDiagnosis},
     gesture::{Gesture, HOLD_THRESHOLD},
     insertion::Attempt,
     keyboard_hook,
@@ -34,6 +35,8 @@ struct Log {
     last_id: u64,
     gestures: VecDeque<GestureEntry>,
     insertion: LastInsertion,
+    dictation: Option<DictationDiagnosis>,
+    models_file: Option<ModelsFileDiagnosis>,
 }
 
 /// The last attempt to insert the text of a Ditado. The window does not get
@@ -111,6 +114,8 @@ pub struct Snapshot {
     dictating: bool,
     gestures: VecDeque<GestureEntry>,
     insertion: Option<Insertion>,
+    dictation: Option<DictationDiagnosis>,
+    models_file: Option<ModelsFileDiagnosis>,
 }
 
 #[derive(Clone, Serialize)]
@@ -138,6 +143,21 @@ impl Log {
         self.gestures.truncate(KEPT_GESTURES);
     }
 
+    /// The core tells of the Ditados in order, and `src/diagnosis.ts` keeps it.
+    fn on_diagnosis(&mut self, diagnosis: Diagnosis) {
+        match diagnosis {
+            Diagnosis::Dictation { dictation } => self.dictation = Some(dictation),
+            Diagnosis::ModelsFile { models_file } => self.models_file = Some(models_file),
+        }
+    }
+
+    /// Only what already happened. The models file is still the one in use.
+    fn clear(&mut self) {
+        self.gestures.clear();
+        self.insertion.clear();
+        self.dictation = None;
+    }
+
     fn snapshot(&self) -> Snapshot {
         Snapshot {
             hold_threshold_ms: HOLD_THRESHOLD.as_millis(),
@@ -146,6 +166,8 @@ impl Log {
             dictating: self.dictating,
             gestures: self.gestures.clone(),
             insertion: self.insertion.shown.as_ref().map(|(_, last)| last.clone()),
+            dictation: self.dictation.clone(),
+            models_file: self.models_file.clone(),
         }
     }
 }
@@ -201,10 +223,14 @@ pub fn diagnostics(diagnostics: State<'_, Diagnostics>) -> Snapshot {
 
 #[tauri::command]
 pub fn clear_diagnostics(app: AppHandle) {
-    change(&app, |log| {
-        log.gestures.clear();
-        log.insertion.clear();
-    });
+    change(&app, Log::clear);
+}
+
+/// The core told something of the models. On the main thread, which takes the
+/// calls in order.
+#[tauri::command]
+pub fn record_diagnosis(app: AppHandle, diagnosis: Diagnosis) {
+    change(&app, |log| log.on_diagnosis(diagnosis));
 }
 
 #[cfg(test)]
@@ -213,6 +239,7 @@ mod tests {
 
     use super::*;
     use crate::{
+        core_diagnosis::tests::told,
         gesture::Modifier,
         insertion,
         wire::{assert_same, assert_variants},
@@ -234,6 +261,8 @@ mod tests {
             released_first: Modifier::Win,
         };
         in_use.record(hands_free, true, 1_850);
+        in_use.on_diagnosis(told("models-file"));
+        in_use.on_diagnosis(told("dictation"));
 
         // The real one is of the whole process.
         let sent = |log: &Log, slowest_callback_micros| {
@@ -384,6 +413,26 @@ mod tests {
         assert_nothing(&last);
         end(&mut last, 2, 20);
         assert_done(&last, 20);
+    }
+
+    #[test]
+    fn a_clear_leaves_only_the_models_file_and_the_order_of_the_insertions() {
+        let mut log = Log::default();
+        log.record(Gesture::EscPassed, false, 0);
+        log.insertion.begin(1);
+        log.insertion.begin(2);
+        end(&mut log.insertion, 2, 20);
+        log.on_diagnosis(told("models-file"));
+        log.on_diagnosis(told("dictation"));
+
+        log.clear();
+        let cleared = log.snapshot();
+        assert!(cleared.gestures.is_empty());
+        assert!(cleared.insertion.is_none());
+        assert!(cleared.dictation.is_none());
+        assert!(cleared.models_file.is_some());
+        end(&mut log.insertion, 1, 10);
+        assert_nothing(&log.insertion);
     }
 
     #[test]
