@@ -54,6 +54,7 @@ pub trait Platform: Send + Sync + 'static {
     fn start_recording(&self, id: Id, has_sound: bool);
     fn stop_recording(&self, id: Id);
     fn discard_recording(&self, id: Id);
+    /// It does not wait for Windows, which may take long to begin the sound.
     fn play(&self, sound: Sound);
 
     fn tell_core_started(&self, id: Id);
@@ -419,8 +420,9 @@ impl<P: Platform> Dictation<P> {
 }
 
 /// The only thread that waits: gives each event to the session at its time, until
-/// the app closes. An effect that takes long has a thread of its own, so none of
-/// them holds the next event.
+/// the app closes. The effects of an event run here too, so what takes long has a
+/// thread of its own. Two things may still hold the next event: a line for the
+/// log, up to the limit of its turn, and the disk, which has none.
 fn keep_time<P: Platform>(dictation: &Weak<Dictation<P>>, events: &Receiver<(Duration, Event<P>)>) {
     let mut waiting: Vec<(Duration, Event<P>)> = vec![];
     loop {

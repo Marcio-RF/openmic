@@ -1,7 +1,14 @@
 //! The short sounds of the beginning and the end of a recording. They are made
 //! here, so there is no audio file in the app.
 
-use std::{f32::consts::TAU, io::Cursor, sync::LazyLock};
+use std::{
+    f32::consts::TAU,
+    io::Cursor,
+    sync::{
+        LazyLock,
+        mpsc::{Sender, channel},
+    },
+};
 
 use hound::{SampleFormat, WavSpec, WavWriter};
 use windows::{
@@ -12,6 +19,7 @@ use windows::{
 use crate::{
     log_file::{self, Line},
     session::Sound,
+    threads::{self, ThreadName},
 };
 
 const SAMPLE_RATE: u32 = 44_100;
@@ -26,8 +34,36 @@ const HIGH: f32 = 880.0;
 static STARTED: LazyLock<Vec<u8>> = LazyLock::new(|| wav([LOW, HIGH]));
 static FINISHED: LazyLock<Vec<u8>> = LazyLock::new(|| wav([HIGH, LOW]));
 
-/// Returns at once, and takes the place of a sound that is still playing.
-pub fn play(sound: Sound) {
+/// Windows may take long to begin a sound, so this has a thread of its own.
+pub struct Sounds(Sender<Sound>);
+
+impl Sounds {
+    /// If Windows gives no thread for it, the app only has no sounds.
+    pub fn new() -> Self {
+        Self::spawn(play)
+    }
+
+    fn spawn(play: impl Fn(Sound) + Send + 'static) -> Self {
+        let (sender, orders) = channel();
+        let run = move || {
+            for sound in orders {
+                // A panic only loses its own sound.
+                threads::catch(|| play(sound));
+            }
+        };
+        // Without the thread, nobody takes the orders. The log has it.
+        let _ = threads::spawn(ThreadName::SOUNDS, run);
+        Self(sender)
+    }
+
+    /// Only leaves an order, and returns at once. They play in this order.
+    pub fn play(&self, sound: Sound) {
+        let _ = self.0.send(sound);
+    }
+}
+
+/// Takes the place of a sound that is still playing.
+fn play(sound: Sound) {
     let wav = match sound {
         Sound::RecordingStarted => &*STARTED,
         Sound::RecordingFinished => &*FINISHED,
@@ -77,10 +113,56 @@ fn tone(frequency: f32) -> impl Iterator<Item = f32> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use hound::WavReader;
 
     use super::*;
     use crate::level::Meter;
+
+    #[test]
+    fn a_stuck_sound_holds_nobody_and_the_next_ones_come_in_their_order() {
+        let (release, released) = channel();
+        let (sender, played) = channel();
+        let sounds = Sounds::spawn(move |sound| {
+            released.recv_timeout(Duration::from_secs(5)).unwrap();
+            sender.send(sound).unwrap();
+        });
+        let order = [
+            Sound::RecordingStarted,
+            Sound::RecordingFinished,
+            Sound::RecordingStarted,
+        ];
+        for sound in order {
+            sounds.play(sound);
+        }
+        // All of them were asked for, and the first one still did not begin.
+        assert!(played.try_recv().is_err());
+        for sound in order {
+            release.send(()).unwrap();
+            assert_eq!(played.recv_timeout(Duration::from_secs(5)), Ok(sound));
+        }
+    }
+
+    #[test]
+    fn a_sound_that_panics_does_not_stop_the_next_ones() {
+        let (sender, played) = channel();
+        let sounds = Sounds::spawn(move |sound| {
+            assert_eq!(sound, Sound::RecordingFinished, "no sound");
+            sender.send(sound).unwrap();
+        });
+        sounds.play(Sound::RecordingStarted);
+        sounds.play(Sound::RecordingFinished);
+        let next = played.recv_timeout(Duration::from_secs(5));
+        assert_eq!(next, Ok(Sound::RecordingFinished));
+    }
+
+    #[test]
+    fn without_a_thread_a_sound_is_only_not_heard() {
+        // As when Windows does not give it: the other end is gone.
+        let (sender, _) = channel();
+        Sounds(sender).play(Sound::RecordingStarted);
+    }
 
     /// How loud a recording is with only this sound in it.
     fn loudness_with(sound: &[u8], after_ms: usize, has_sound: bool) -> i16 {
