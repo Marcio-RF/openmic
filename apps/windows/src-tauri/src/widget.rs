@@ -754,7 +754,13 @@ fn within(from: i32, wanted: i32, to: i32) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use std::{cell::Cell, thread};
+    use std::{
+        sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        },
+        thread,
+    };
 
     use super::*;
     use crate::{
@@ -787,17 +793,19 @@ mod tests {
         WidgetState::Error { problem }
     }
 
+    type Dies = Box<dyn Fn(usize, &Done) -> bool + Send>;
+
     struct FakeSurface {
         done: Sender<Done>,
-        /// It panics once, in that place of all that it is asked to do.
-        dies_at: Option<usize>,
-        asked: Cell<usize>,
+        /// Whether it panics, by how many things it was asked to do before.
+        dies: Dies,
+        asked: Arc<AtomicUsize>,
     }
 
     impl FakeSurface {
         fn did(&self, done: Done) {
-            let asked = self.asked.replace(self.asked.get() + 1);
-            assert!(self.dies_at != Some(asked), "with {done:?}");
+            let asked = self.asked.fetch_add(1, Ordering::SeqCst);
+            assert!(!(self.dies)(asked, &done), "with {done:?}");
             self.done.send(done).unwrap();
         }
     }
@@ -851,8 +859,8 @@ mod tests {
             {
                 let surface = FakeSurface {
                     done: sender,
-                    dies_at: None,
-                    asked: Cell::new(0),
+                    dies: Box::new(|_, _| false),
+                    asked: Arc::default(),
                 };
                 Widget::spawn(surface).unwrap()
             },
@@ -899,8 +907,8 @@ mod tests {
             let (sender, done) = channel();
             let surface = FakeSurface {
                 done: sender,
-                dies_at: Some(dies_at),
-                asked: Cell::new(0),
+                dies: Box::new(move |asked, _| asked == dies_at),
+                asked: Arc::default(),
             };
             let widget = Widget::spawn(surface).unwrap();
             let press = press(true, LPARAM(0));
@@ -915,9 +923,24 @@ mod tests {
             let done = all(widget, done);
             let end = [Drew(PROCESSING), Appeared(PROCESSING, AboveTaskbar)];
             assert_eq!(done[done.len() - 2..], end, "{dies_at}");
-            // No order is tried again and again.
-            assert!((5..=8).contains(&done.len()), "{dies_at}: {done:?}");
         }
+    }
+
+    #[test]
+    fn a_window_that_always_panics_is_not_tried_again_and_again() {
+        let (sender, done) = channel();
+        let asked = Arc::<AtomicUsize>::default();
+        let surface = FakeSurface {
+            done: sender,
+            dies: Box::new(|_, done| *done == Vanished),
+            asked: asked.clone(),
+        };
+        let widget = Widget::spawn(surface).unwrap();
+        widget.show(WidgetState::Recording);
+        widget.show(WidgetState::Idle);
+        thread::sleep(TIME_TO_CLEAR * 5);
+        assert_eq!(all(widget, done).len(), 3);
+        assert_eq!(asked.load(Ordering::SeqCst), 4);
     }
 
     #[test]
