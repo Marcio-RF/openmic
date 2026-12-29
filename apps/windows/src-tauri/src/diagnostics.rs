@@ -15,6 +15,7 @@ use crate::{
     keyboard_hook,
     log_file::{self, Line},
     screens::DIAGNOSTICS,
+    session::Id,
 };
 
 /// Carries a whole `Snapshot` each time something changes. `onDiagnostics` in
@@ -32,7 +33,7 @@ struct Log {
     dictating: bool,
     last_id: u64,
     gestures: VecDeque<GestureEntry>,
-    insertion: Option<Insertion>,
+    insertion: LastInsertion,
 }
 
 /// The last attempt to insert the text of a Ditado. The window does not get
@@ -42,6 +43,52 @@ struct Log {
 pub enum Insertion {
     Running,
     Done { at: u128, attempt: Box<Attempt> },
+}
+
+/// Which insertion the window shows, so that what comes late from one does not
+/// hide a newer one. Each Ditado has at most one, and a newer one has a higher
+/// `Id`.
+#[derive(Default)]
+struct LastInsertion {
+    /// The newest one that began.
+    begun: Id,
+    /// The newest one that the session gave up.
+    given_up: Id,
+    shown: Option<(Id, Insertion)>,
+}
+
+impl LastInsertion {
+    fn begin(&mut self, id: Id) {
+        if id <= self.begun {
+            return;
+        }
+        self.begun = id;
+        if id > self.given_up {
+            self.shown = Some((id, Insertion::Running));
+        }
+    }
+
+    /// Also for one that was given up: it is what came of it after all.
+    fn end(&mut self, id: Id, at: u128, attempt: Attempt) {
+        if id < self.begun {
+            return;
+        }
+        let attempt = Box::new(attempt);
+        self.shown = Some((id, Insertion::Done { at, attempt }));
+    }
+
+    /// There may never be a result. One that is already there stays.
+    fn give_up(&mut self, id: Id) {
+        self.given_up = self.given_up.max(id);
+        if matches!(self.shown, Some((shown, Insertion::Running)) if shown == id) {
+            self.shown = None;
+        }
+    }
+
+    /// One that is running shows up again with its result.
+    fn clear(&mut self) {
+        self.shown = None;
+    }
 }
 
 #[derive(Clone, Default, Serialize)]
@@ -98,7 +145,7 @@ impl Log {
             slowest_callback_micros: keyboard_hook::slowest_callback_micros(),
             dictating: self.dictating,
             gestures: self.gestures.clone(),
-            insertion: self.insertion.clone(),
+            insertion: self.insertion.shown.as_ref().map(|(_, last)| last.clone()),
         }
     }
 }
@@ -115,18 +162,17 @@ fn now() -> u128 {
         .as_millis()
 }
 
-pub fn record_insertion_running(app: &AppHandle) {
-    change(app, |log| log.insertion = Some(Insertion::Running));
+pub fn record_insertion_running(app: &AppHandle, id: Id) {
+    change(app, |log| log.insertion.begin(id));
 }
 
-pub fn record_insertion(app: &AppHandle, attempt: Attempt) {
+pub fn record_insertion(app: &AppHandle, id: Id, attempt: Attempt) {
     let at = now();
-    change(app, |log| {
-        log.insertion = Some(Insertion::Done {
-            at,
-            attempt: Box::new(attempt),
-        });
-    });
+    change(app, |log| log.insertion.end(id, at, attempt));
+}
+
+pub fn record_insertion_given_up(app: &AppHandle, id: Id) {
+    change(app, |log| log.insertion.give_up(id));
 }
 
 pub fn record_hook_status(app: &AppHandle, status: HookStatus) {
@@ -157,7 +203,7 @@ pub fn diagnostics(diagnostics: State<'_, Diagnostics>) -> Snapshot {
 pub fn clear_diagnostics(app: AppHandle) {
     change(&app, |log| {
         log.gestures.clear();
-        log.insertion = None;
+        log.insertion.clear();
     });
 }
 
@@ -176,9 +222,9 @@ mod tests {
     fn the_snapshot_has_the_shape_that_the_window_reads() {
         let mut in_use = Log {
             hook: HookStatus::Listening,
-            insertion: Some(Insertion::Running),
             ..Log::default()
         };
+        in_use.insertion.begin(1);
         let started = Gesture::Started {
             pressed_last: Modifier::Win,
         };
@@ -226,6 +272,118 @@ mod tests {
                 attempt: Box::new(insertion::tests::inserted()),
             },
         });
+    }
+
+    fn end(last: &mut LastInsertion, id: Id, at: u128) {
+        last.end(id, at, insertion::tests::inserted());
+    }
+
+    #[track_caller]
+    fn assert_running(last: &LastInsertion) {
+        assert!(matches!(last.shown, Some((_, Insertion::Running))));
+    }
+
+    #[track_caller]
+    fn assert_done(last: &LastInsertion, wanted: u128) {
+        let Some((_, Insertion::Done { at, .. })) = last.shown else {
+            panic!("there is no result");
+        };
+        assert_eq!(at, wanted);
+    }
+
+    #[track_caller]
+    fn assert_nothing(last: &LastInsertion) {
+        assert!(last.shown.is_none());
+    }
+
+    #[test]
+    fn an_insertion_that_ends_without_a_result_is_no_longer_shown() {
+        let mut last = LastInsertion::default();
+        last.begin(1);
+        assert_running(&last);
+        last.give_up(1);
+        assert_nothing(&last);
+        last.begin(2);
+        assert_running(&last);
+    }
+
+    #[test]
+    fn a_result_stays_when_its_insertion_is_given_up() {
+        let mut last = LastInsertion::default();
+        last.begin(1);
+        end(&mut last, 1, 10);
+        last.give_up(1);
+        assert_done(&last, 10);
+    }
+
+    #[test]
+    fn the_late_end_of_an_older_insertion_does_not_change_a_newer_one() {
+        let ends: [fn(&mut LastInsertion); 2] = [|last| last.give_up(1), |last| end(last, 1, 10)];
+        for late_end in ends {
+            let mut last = LastInsertion::default();
+            last.begin(1);
+            last.begin(2);
+            late_end(&mut last);
+            assert_running(&last);
+            end(&mut last, 2, 20);
+            late_end(&mut last);
+            assert_done(&last, 20);
+        }
+    }
+
+    #[test]
+    fn the_late_beginning_of_an_older_insertion_does_not_change_a_newer_one() {
+        let mut last = LastInsertion::default();
+        last.begin(2);
+        end(&mut last, 2, 20);
+        last.begin(1);
+        assert_done(&last, 20);
+    }
+
+    #[test]
+    fn an_insertion_that_begins_after_it_was_given_up_is_not_shown_as_running() {
+        let mut last = LastInsertion::default();
+        last.give_up(1);
+        last.begin(1);
+        assert_nothing(&last);
+
+        last.begin(2);
+        end(&mut last, 2, 20);
+        last.give_up(3);
+        last.give_up(1);
+        last.begin(3);
+        assert_done(&last, 20);
+    }
+
+    #[test]
+    fn a_late_result_is_shown_if_no_other_insertion_began() {
+        let mut last = LastInsertion::default();
+        last.begin(1);
+        last.give_up(1);
+        end(&mut last, 1, 10);
+        assert_done(&last, 10);
+
+        // Neither of these two began in time, and the third one never did.
+        last.give_up(2);
+        last.begin(2);
+        last.give_up(3);
+        end(&mut last, 2, 20);
+        assert_done(&last, 20);
+    }
+
+    #[test]
+    fn a_clear_hides_a_running_insertion_only_until_its_result() {
+        let mut last = LastInsertion::default();
+        last.begin(1);
+        last.begin(2);
+        last.clear();
+        assert_nothing(&last);
+        end(&mut last, 1, 10);
+        assert_nothing(&last);
+        last.give_up(2);
+        assert_nothing(&last);
+        end(&mut last, 2, 20);
+        assert_done(&last, 20);
     }
 
     #[test]

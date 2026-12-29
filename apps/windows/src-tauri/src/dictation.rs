@@ -245,12 +245,16 @@ impl Platform for Windows {
         WindowsDesktop::new()
     }
 
-    fn on_insertion_started(&self) {
-        diagnostics::record_insertion_running(&self.app);
+    fn on_insertion_started(&self, id: Id) {
+        diagnostics::record_insertion_running(&self.app, id);
     }
 
-    fn on_insertion_ended(&self, attempt: Attempt) {
-        diagnostics::record_insertion(&self.app, attempt);
+    fn on_insertion_ended(&self, id: Id, attempt: Attempt) {
+        diagnostics::record_insertion(&self.app, id, attempt);
+    }
+
+    fn on_insertion_given_up(&self, id: Id) {
+        diagnostics::record_insertion_given_up(&self.app, id);
     }
 
     fn copy_for_the_user(&self, text: &str) -> Result<(), CopyError> {

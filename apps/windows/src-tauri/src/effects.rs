@@ -20,7 +20,7 @@ use crate::{
     log_file::{self, Line},
     recorder::{self, Audio, Audios},
     session::{
-        DONE_TIME, DictatedText, Effect, Id, NOTICE_TIME, Session, Sound, Wait, WidgetState,
+        DONE_TIME, DictatedText, Effect, Id, NOTICE_TIME, Session, Sound, Step, Wait, WidgetState,
     },
     threads::{self, ThreadName},
 };
@@ -63,13 +63,19 @@ pub trait Platform: Send + Sync + 'static {
 
     /// A new one for each step of an insertion, in the thread of that step.
     fn desktop(&self) -> Self::Desktop;
-    fn on_insertion_started(&self);
-    fn on_insertion_ended(&self, attempt: Attempt);
+    /// This and the next two are only for the diagnostics. They may panic.
+    fn on_insertion_started(&self, id: Id);
+    /// After the session knows it.
+    fn on_insertion_ended(&self, id: Id, attempt: Attempt);
+    /// The session no longer waits for it, because it died or because its time is
+    /// over. That time also passes for one that ended or was cancelled, and one
+    /// that was stuck may still start or end after this.
+    fn on_insertion_given_up(&self, id: Id);
     fn copy_for_the_user(&self, text: &str) -> Result<(), CopyError>;
 }
 
-/// Something that happens to the session, at a time of its clock.
-type Event = Box<dyn FnOnce(&mut Session, Duration) -> Vec<Effect> + Send>;
+/// Something that happens at a time of the clock of the session, which it gets.
+type Event<P> = Box<dyn FnOnce(&Arc<Dictation<P>>, Duration) + Send>;
 
 /// The session, and all that carries out what it decides.
 pub struct Dictation<P> {
@@ -77,7 +83,7 @@ pub struct Dictation<P> {
     platform: P,
     audios: Arc<Audios>,
     /// Each event, and when it is to happen.
-    later: Sender<(Duration, Event)>,
+    later: Sender<(Duration, Event<P>)>,
 }
 
 #[derive(Default)]
@@ -213,6 +219,20 @@ impl<P: Platform> Dictation<P> {
     fn fail(self: &Arc<Self>, wait: Wait) {
         let now = self.platform.now();
         self.advance(|session| session.on_failed(wait, now));
+        self.give_up(wait);
+    }
+
+    /// Tells the diagnostics, even if the session says nothing because the Ditado
+    /// was cancelled.
+    fn give_up(&self, wait: Wait) {
+        if wait.step == Step::Insertion {
+            self.tell_diagnostics(|platform| platform.on_insertion_given_up(wait.id));
+        }
+    }
+
+    /// Whatever happens to them, the Ditado goes on.
+    fn tell_diagnostics(&self, tell: impl FnOnce(&P)) {
+        threads::catch(|| tell(&self.platform));
     }
 
     /// The Widget, Esc and the deadline follow the session while nobody else can
@@ -228,12 +248,20 @@ impl<P: Platform> Dictation<P> {
         if awaited != current.awaited {
             current.awaited = awaited;
             if let Some(wait) = awaited {
-                self.later(wait.step.limit(), move |session, now| {
-                    session.on_deadline(wait, now)
-                });
+                self.set_deadline(wait);
             }
         }
         result
+    }
+
+    /// On its own because the type of a closure in `change`, which `advance` calls,
+    /// would have itself in it.
+    fn set_deadline(&self, wait: Wait) {
+        let time = self.platform.now() + wait.step.limit();
+        self.wake(time, move |dictation, now| {
+            dictation.advance(|session| session.on_deadline(wait, now));
+            dictation.give_up(wait);
+        });
     }
 
     /// Gives the event to the session after that time.
@@ -251,6 +279,12 @@ impl<P: Platform> Dictation<P> {
         time: Duration,
         event: impl FnOnce(&mut Session, Duration) -> Vec<Effect> + Send + 'static,
     ) {
+        self.wake(time, move |dictation, now| {
+            dictation.advance(|session| event(session, now));
+        });
+    }
+
+    fn wake(&self, time: Duration, event: impl FnOnce(&Arc<Self>, Duration) + Send + 'static) {
         // The thread that receives it lives as long as `self`.
         let _ = self.later.send((time, Box::new(event)));
     }
@@ -278,14 +312,18 @@ impl<P: Platform> Dictation<P> {
                     move |dictation| {
                         insertion::find_origin(&mut dictation.platform.desktop(), window)
                     },
-                    move |session, origin| session.on_origin(id, origin),
+                    move |dictation, origin| {
+                        dictation.advance(|session| session.on_origin(id, origin));
+                    },
                 );
             }
             Effect::CheckForPassword(id) => {
                 return self.apart(
                     wait,
                     |dictation| insertion::is_password_in_focus(&mut dictation.platform.desktop()),
-                    move |session, is_password| session.on_password_check(id, is_password),
+                    move |dictation, is_password| {
+                        dictation.advance(|session| session.on_password_check(id, is_password));
+                    },
                 );
             }
             Effect::Insert {
@@ -297,7 +335,13 @@ impl<P: Platform> Dictation<P> {
                 return self.apart(
                     wait,
                     move |dictation| dictation.insert(id, window, &origin, &text),
-                    move |session, outcome| session.on_inserted(id, Ok(outcome)),
+                    move |dictation, attempt| {
+                        let outcome = attempt.outcome.clone();
+                        dictation.advance(|session| session.on_inserted(id, Ok(outcome)));
+                        dictation.tell_diagnostics(|platform| {
+                            platform.on_insertion_ended(id, attempt);
+                        });
+                    },
                 );
             }
             Effect::Copy { id, text } => {
@@ -310,7 +354,9 @@ impl<P: Platform> Dictation<P> {
                         }
                         copied.is_ok()
                     },
-                    move |session, is_copied| session.on_copied(id, is_copied),
+                    move |dictation, is_copied| {
+                        dictation.advance(|session| session.on_copied(id, is_copied));
+                    },
                 );
             }
             Effect::DeleteAudio(id) => self.audios.delete(id),
@@ -330,18 +376,18 @@ impl<P: Platform> Dictation<P> {
         true
     }
 
-    /// Runs an effect that may take seconds in a thread of its own, and gives its
-    /// end to the session, or its failure if it panics. `false` if there is no
-    /// thread.
+    /// Runs an effect that may take seconds in a thread of its own. `on_end` gives
+    /// its end to the session, which gets a failure instead if it panics. `false`
+    /// if there is no thread.
     fn apart<T>(
         self: &Arc<Self>,
         wait: Option<Wait>,
         run: impl FnOnce(&Self) -> T + Send + 'static,
-        on_end: impl FnOnce(&mut Session, T) -> Vec<Effect> + Send + 'static,
+        on_end: impl FnOnce(&Arc<Self>, T) + Send + 'static,
     ) -> bool {
         let dictation = self.clone();
         let run = move || match threads::catch(|| run(&dictation)) {
-            Some(end) => dictation.advance(|session| on_end(session, end)),
+            Some(end) => on_end(&dictation, end),
             None => wait.into_iter().for_each(|wait| dictation.fail(wait)),
         };
         self.platform.spawn(Box::new(run)).is_ok()
@@ -353,8 +399,8 @@ impl<P: Platform> Dictation<P> {
         window: Option<Window>,
         origin: &Origin,
         text: &DictatedText,
-    ) -> Outcome {
-        self.platform.on_insertion_started();
+    ) -> Attempt {
+        self.tell_diagnostics(|platform| platform.on_insertion_started(id));
         // Not if the Ditado was cancelled, or went on without this insertion.
         let may_paste = || {
             self.change(|session| session.on_pasting(id))
@@ -362,23 +408,21 @@ impl<P: Platform> Dictation<P> {
         };
         let mut desktop = self.platform.desktop();
         let attempt = insertion::insert(&mut desktop, window, origin, &text.0, may_paste);
-        let outcome = attempt.outcome.clone();
         if !matches!(
-            outcome,
+            attempt.outcome,
             Outcome::Inserted | Outcome::Refused(Refusal::Cancelled)
         ) {
-            log_file::log(&Line::MaybeNotInserted(&outcome));
+            log_file::log(&Line::MaybeNotInserted(&attempt.outcome));
         }
-        self.platform.on_insertion_ended(attempt);
-        outcome
+        attempt
     }
 }
 
 /// The only thread that waits: gives each event to the session at its time, until
 /// the app closes. An effect that takes long has a thread of its own, so none of
 /// them holds the next event.
-fn keep_time<P: Platform>(dictation: &Weak<Dictation<P>>, events: &Receiver<(Duration, Event)>) {
-    let mut waiting: Vec<(Duration, Event)> = vec![];
+fn keep_time<P: Platform>(dictation: &Weak<Dictation<P>>, events: &Receiver<(Duration, Event<P>)>) {
+    let mut waiting: Vec<(Duration, Event<P>)> = vec![];
     loop {
         let next = waiting.iter().map(|(time, _)| *time).min();
         let received = match next {
@@ -405,7 +449,7 @@ fn keep_time<P: Platform>(dictation: &Weak<Dictation<P>>, events: &Receiver<(Dur
         // In the order of their times, even if the PC was asleep.
         due.sort_by_key(|(time, _)| *time);
         for (_, event) in due {
-            dictation.advance(|session| event(session, now));
+            event(&dictation, now);
         }
     }
 }
@@ -435,7 +479,7 @@ mod tests {
             Recorder,
             tests::{FakeMicrophone, half_a_second},
         },
-        session::{Answer, Notice, Problem, Step},
+        session::{Answer, Notice, Problem},
         threads::tests::{is_alone, run_alone},
     };
 
@@ -459,6 +503,16 @@ mod tests {
         Stuck,
         /// The same, but only once it is too late to cancel.
         StuckPasting,
+        /// The same as `Stuck`, and then it panics.
+        StuckThenPanic,
+    }
+
+    /// What the diagnostics are told about an insertion.
+    #[derive(Clone, Debug, PartialEq)]
+    enum Told {
+        Started(Id),
+        Ended(Id, Outcome),
+        GivenUp(Id),
     }
 
     thread_local! {
@@ -492,6 +546,8 @@ mod tests {
         /// For the effects that have no thread of their own.
         of_step: Mutex<Option<(Step, Trouble)>>,
         sounds_panic: AtomicBool,
+        told: Mutex<Vec<Told>>,
+        diagnostics_panic: AtomicBool,
         /// The next ones, before those that take the text.
         desktops: Mutex<VecDeque<FakeDesktop>>,
         running: Arc<AtomicUsize>,
@@ -535,6 +591,21 @@ mod tests {
             self.done.lock().unwrap().push(done);
         }
 
+        fn tell(&self, told: Told) {
+            self.check_free("the diagnostics");
+            self.told.lock().unwrap().push(told);
+            let panics = self.diagnostics_panic.load(Ordering::SeqCst);
+            assert!(!panics, "no diagnostics");
+        }
+
+        /// The session goes first.
+        fn check_over(&self, id: Id) {
+            let step = Step::Insertion;
+            if self.dictation().lock().session.awaits() == Some(Wait { id, step }) {
+                self.broken.lock().unwrap().push("the session still waits");
+            }
+        }
+
         /// Whether the effect of that step goes on.
         fn begins(&self, step: Step) -> bool {
             let trouble = *self.of_step.lock().unwrap();
@@ -550,6 +621,10 @@ mod tests {
             match TROUBLE.get() {
                 Some(Trouble::Panic) => panic!("not a char boundary in {TEXT:?}"),
                 Some(Trouble::Stuck) => wait_for(&self.is_released),
+                Some(Trouble::StuckThenPanic) => {
+                    wait_for(&self.is_released);
+                    panic!("not a char boundary in {TEXT:?}");
+                }
                 _ => {}
             }
         }
@@ -675,12 +750,22 @@ mod tests {
             }
         }
 
-        fn on_insertion_started(&self) {
-            self.check_free("on_insertion_started");
+        fn on_insertion_started(&self, id: Id) {
+            self.tell(Told::Started(id));
         }
 
-        fn on_insertion_ended(&self, attempt: Attempt) {
-            self.did("on_insertion_ended", Done::Inserted(attempt.outcome));
+        fn on_insertion_ended(&self, id: Id, attempt: Attempt) {
+            self.check_over(id);
+            self.did(
+                "on_insertion_ended",
+                Done::Inserted(attempt.outcome.clone()),
+            );
+            self.tell(Told::Ended(id, attempt.outcome));
+        }
+
+        fn on_insertion_given_up(&self, id: Id) {
+            self.check_over(id);
+            self.tell(Told::GivenUp(id));
         }
 
         fn copy_for_the_user(&self, text: &str) -> Result<(), CopyError> {
@@ -765,6 +850,8 @@ mod tests {
                 of_threads: Mutex::default(),
                 of_step: Mutex::default(),
                 sounds_panic: AtomicBool::default(),
+                told: Mutex::default(),
+                diagnostics_panic: AtomicBool::default(),
                 desktops: Mutex::default(),
                 running: Arc::default(),
                 is_released: Arc::default(),
@@ -840,6 +927,10 @@ mod tests {
             self.platform.is_released.store(true, Ordering::SeqCst);
         }
 
+        fn told(&self) -> Vec<Told> {
+            self.platform.told.lock().unwrap().clone()
+        }
+
         fn done(&self) -> Vec<Done> {
             self.platform.done.lock().unwrap().clone()
         }
@@ -854,7 +945,7 @@ mod tests {
             self.finish();
             until(|| self.is_over());
             assert_eq!(self.widget(), WidgetState::Done);
-            assert!(self.done().contains(&Done::Inserted(Outcome::Inserted)));
+            until(|| self.done().contains(&Done::Inserted(Outcome::Inserted)));
             // The Widget shows the end before the clock is asked to wait.
             until(|| {
                 self.skip(DONE_TIME);
@@ -1026,6 +1117,81 @@ mod tests {
         assert_eq!(fixture.done().last(), Some(&Done::Copied(TEXT.into())));
         until(|| fixture.audios.read(&recorder::reference(1)).is_none());
         fixture.assert_works();
+    }
+
+    /// Its first Ditado is over, and its insertion ended with that trouble.
+    #[track_caller]
+    fn after_insertion_with(trouble: Trouble, diagnostics_panic: bool) -> Fixture {
+        let fixture = Fixture::with(Step::Insertion, trouble);
+        let panics = &fixture.platform.diagnostics_panic;
+        panics.store(diagnostics_panic, Ordering::SeqCst);
+        fixture.record();
+        fixture.finish();
+        if trouble == Trouble::Stuck {
+            until(|| fixture.awaits() == Some(Step::Insertion));
+            until(|| fixture.told() == [Told::Started(1)]);
+            fixture.skip(Step::Insertion.limit());
+        }
+        until(|| fixture.is_over());
+        fixture
+    }
+
+    #[test]
+    fn the_diagnostics_know_of_an_insertion_that_ends_without_a_result() {
+        for (trouble, told) in [
+            (Trouble::Panic, vec![Told::Started(1), Told::GivenUp(1)]),
+            (Trouble::NoThread, vec![Told::GivenUp(1)]),
+            (Trouble::Stuck, vec![Told::Started(1), Told::GivenUp(1)]),
+        ] {
+            let fixture = after_insertion_with(trouble, false);
+            // The text is only copied if the session got the failure.
+            assert_eq!(fixture.widget(), COPIED, "{trouble:?}");
+            until(|| fixture.told().len() >= told.len());
+            assert_eq!(fixture.told(), told, "{trouble:?}");
+        }
+    }
+
+    #[test]
+    fn the_diagnostics_know_of_a_cancelled_insertion_that_ends_without_a_result() {
+        for trouble in [Trouble::StuckThenPanic, Trouble::Stuck] {
+            let fixture = Fixture::with(Step::Insertion, trouble);
+            fixture.record();
+            fixture.finish();
+            until(|| fixture.told() == [Told::Started(1)]);
+            fixture.advance(Session::on_cancel);
+            assert_eq!(fixture.widget(), WidgetState::Idle);
+            if trouble == Trouble::Stuck {
+                fixture.skip(Step::Insertion.limit());
+            } else {
+                fixture.release();
+            }
+            until(|| fixture.told().len() >= 2);
+            let told = [Told::Started(1), Told::GivenUp(1)];
+            assert_eq!(fixture.told(), told, "{trouble:?}");
+        }
+    }
+
+    #[test]
+    fn the_diagnostics_know_which_insertion_ended() {
+        let fixture = Fixture::new();
+        for id in [1, 2] {
+            fixture.platform.told.lock().unwrap().clear();
+            fixture.record();
+            fixture.finish();
+            until(|| fixture.told().len() >= 2);
+            let ended = Told::Ended(id, Outcome::Inserted);
+            assert_eq!(fixture.told(), [Told::Started(id), ended]);
+        }
+    }
+
+    #[test]
+    fn diagnostics_that_panic_change_no_ditado() {
+        for trouble in [Trouble::Panic, Trouble::NoThread, Trouble::Stuck] {
+            let fixture = after_insertion_with(trouble, true);
+            assert_eq!(fixture.widget(), COPIED, "{trouble:?}");
+            // Its insertion works, and only the diagnostics do not.
+            fixture.assert_works();
+        }
     }
 
     #[test]
