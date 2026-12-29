@@ -593,7 +593,7 @@ pub mod tests {
     use crate::wire::{assert_same, assert_variants};
 
     const TEXT: &str = "Olá! Tudo certo?";
-    const WINDOW: Window = Window(7);
+    pub const WINDOW: Window = Window(7);
 
     /// With a code that Windows has no message for, which would be in the
     /// language of the system.
@@ -602,7 +602,7 @@ pub mod tests {
     }
 
     /// An app with one field, which pastes what is in the clipboard.
-    struct FakeDesktop {
+    pub struct FakeDesktop {
         foreground: Window,
         target: Target,
         content: Content,
@@ -666,6 +666,22 @@ pub mod tests {
                 sent: vec![],
                 pending: None,
                 field_reads: 0,
+            }
+        }
+    }
+
+    impl FakeDesktop {
+        pub fn not_editable() -> Self {
+            Self {
+                content: Content::NotEditable,
+                ..Self::default()
+            }
+        }
+
+        pub fn without_input() -> Self {
+            Self {
+                takes_input: false,
+                ..Self::default()
             }
         }
     }

@@ -366,7 +366,7 @@ pub mod tests {
     use super::*;
 
     /// Hears the same thing each time, at once.
-    struct FakeMicrophone(Result<Vec<f32>, Cause>);
+    pub struct FakeMicrophone(pub Result<Vec<f32>, Cause>);
 
     impl Microphone for FakeMicrophone {
         type Capture = Sender<Vec<f32>>;
@@ -410,7 +410,7 @@ pub mod tests {
     }
 
     /// Half a second in stereo, with a voice only on the left.
-    fn half_a_second() -> Vec<f32> {
+    pub fn half_a_second() -> Vec<f32> {
         [0.5, 0.0].repeat(24_000)
     }
 

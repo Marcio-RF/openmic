@@ -9,6 +9,7 @@ mod clipboard;
 mod desktop;
 mod diagnostics;
 mod dictation;
+mod effects;
 mod escape;
 mod focused_field;
 mod gesture;

@@ -1,6 +1,6 @@
 //! What a Ditado does, from the gesture that starts it to the text in the field.
 //!
-//! This is pure logic: each event gives the effects that `dictation.rs` carries
+//! This is pure logic: each event gives the effects that `effects.rs` carries
 //! out. An effect that takes long comes back later as another event, and the
 //! Ditado goes on without the one that does not come within its `Step`. What the
 //! Widget shows is no effect: it follows from where the Ditado is, in `widget`.
@@ -175,6 +175,37 @@ pub enum Effect {
     Report(Failure),
     /// The Ditado goes on, or ends, without this. It goes to the log.
     ReportNoAnswer(Step),
+}
+
+impl Effect {
+    /// What the Ditado waits for after this effect, if it promises to come back.
+    /// Those of the clock always do.
+    pub fn awaited(&self) -> Option<Wait> {
+        let (id, step) = match self {
+            Self::StartRecording { id, .. } => (id, Step::Microphone),
+            Self::StopRecording(id) => (id, Step::Recording),
+            Self::FindOrigin { id, .. } => (id, Step::Origin),
+            Self::CheckForPassword(id) => (id, Step::PasswordCheck),
+            Self::AskCore { id, .. } => (id, Step::Answer),
+            Self::Insert { id, .. } => (id, Step::Insertion),
+            Self::Copy { id, .. } => (id, Step::Copy),
+            Self::OpenKeySettings
+            | Self::OpenMicrophoneSettings
+            | Self::DiscardRecording(_)
+            | Self::TellCoreStarted(_)
+            | Self::TellCoreCancelled(_)
+            | Self::DeleteAudio(_)
+            | Self::ReportNothingHeard
+            | Self::WakeAt { .. }
+            | Self::KeepDone(_)
+            | Self::KeepNotice(_)
+            | Self::PlaySound(_)
+            | Self::Warn(_)
+            | Self::Report(_)
+            | Self::ReportNoAnswer(_) => return None,
+        };
+        Some(Wait { id: *id, step })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -741,7 +772,7 @@ impl Session {
     }
 
     /// The step will not come back by itself. `now` is as in `on_time`.
-    fn on_failed(&mut self, Wait { id, step }: Wait, now: Duration) -> Vec<Effect> {
+    pub fn on_failed(&mut self, Wait { id, step }: Wait, now: Duration) -> Vec<Effect> {
         match step {
             // The microphone may still open, or be open.
             Step::Microphone => {
