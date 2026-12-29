@@ -68,12 +68,18 @@ pub enum KeyError {
     Vault,
 }
 
-impl fmt::Display for KeyError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
+impl KeyError {
+    pub fn text(self) -> &'static str {
+        match self {
             Self::Malformed => "this cannot be a Groq key",
             Self::Vault => "Credential Manager failed",
-        })
+        }
+    }
+}
+
+impl fmt::Display for KeyError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.text())
     }
 }
 
@@ -176,7 +182,9 @@ fn save(vault: &Vault, text: &str) -> Result<SavedKey, KeyError> {
     Ok(SavedKey::from(&key))
 }
 
-#[tauri::command]
+/// Not on the main thread: in development, it prints the message of a panic,
+/// which could have the key.
+#[tauri::command(async)]
 pub fn saved_groq_key(vault: State<'_, Arc<Vault>>) -> Result<Option<SavedKey>, KeyError> {
     saved(&vault)
 }

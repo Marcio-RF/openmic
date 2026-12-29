@@ -34,6 +34,7 @@ pub struct FakeServer {
 
 impl FakeServer {
     /// `respond` gets the path and gives the whole response, as text.
+    #[expect(clippy::disallowed_methods, reason = "a thread of the test")]
     pub fn start(respond: impl Fn(&str) -> String + Send + 'static) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();

@@ -26,7 +26,9 @@ use crate::{
     screens::{self, SETTINGS},
     session::{Answer, DictatedText, Effect, Failure, Id, Session, WidgetState},
     settings::Settings,
-    sounds, tray,
+    sounds,
+    threads::{self, ThreadName},
+    tray,
     widget::{Place, Widget},
 };
 
@@ -76,8 +78,6 @@ struct RecordingRef {
     duration_ms: u64,
 }
 
-const INSERTION_THREAD: &str = "insertion";
-
 pub struct Dictation {
     session: Mutex<Session>,
     recorder: Recorder,
@@ -88,7 +88,6 @@ pub struct Dictation {
 
 /// Gives the Widget, which still has to `take_mouse` once its window exists.
 pub fn set_up(app: &AppHandle) -> Widget {
-    hide_panic_messages_of_insertion();
     let widget = Widget::new(app);
     let on_event = {
         let app = app.clone();
@@ -265,7 +264,7 @@ fn advance_later(
     event: impl FnOnce(&mut Session) -> Vec<Effect> + Send + 'static,
 ) {
     let app = app.clone();
-    thread::spawn(move || {
+    threads::spawn(ThreadName::LATER, move || {
         thread::sleep(time);
         advance(&app, event);
     });
@@ -382,19 +381,6 @@ pub fn tell_main_webview(app: &AppHandle, event: &str, payload: impl Serialize +
     }
 }
 
-/// Rust prints the message of a panic, even of one that is caught. In the
-/// insertion it may have the text, so only the place in the code is logged.
-fn hide_panic_messages_of_insertion() {
-    let print = panic::take_hook();
-    panic::set_hook(Box::new(move |panic| {
-        if thread::current().name() != Some(INSERTION_THREAD) {
-            print(panic);
-        } else if let Some(place) = panic.location() {
-            log_file::log(&Line::InsertionPanicked(place));
-        }
-    }));
-}
-
 /// For each step of an insertion. It may take seconds, so it has a thread of its
 /// own. `on_end` runs there too, even if `step` panics: without it, no other
 /// Ditado would start.
@@ -408,10 +394,7 @@ fn spawn_insertion<T: 'static>(
         let end = panic::catch_unwind(AssertUnwindSafe(step));
         on_end(end.map_err(|_| Failure::InsertionDied));
     };
-    thread::Builder::new()
-        .name(INSERTION_THREAD.into())
-        .spawn(run)
-        .expect("Windows gave no thread for the insertion");
+    threads::spawn(ThreadName::INSERTION, run);
 }
 
 fn insert(
@@ -443,18 +426,18 @@ fn insert(
 
 #[cfg(test)]
 mod tests {
-    use std::{env, fs, process::Command, sync::mpsc::channel};
+    use std::sync::mpsc::channel;
 
     use super::*;
     use crate::{
         gesture::{FinishedBy, Modifier},
         insertion::{CopyError, Desktop, Field, FieldError, Key, Stroke, Target},
         recorder,
+        threads::tests::{is_alone, run_alone},
         wire::assert_variants,
     };
 
     const TEXT: &str = "segredo";
-    const LOG_FOLDER: &str = "OPENMIC_TEST_LOG_FOLDER";
 
     /// Panics with the text in the message, as an operation on a string may.
     struct DyingDesktop;
@@ -497,53 +480,32 @@ mod tests {
         }
     }
 
+    /// The only line of `output` tells where it was, without the text.
+    fn assert_hides_the_text(output: &str) {
+        let place = r"OpenMic panicked at src\dictation.rs:";
+        assert_eq!(output.matches(place).count(), 1, "{output}");
+        assert!(output.contains(", in the thread: insertion\n"), "{output}");
+        assert!(!output.contains(TEXT), "{output}");
+    }
+
     #[test]
     fn a_panic_in_the_insertion_is_printed_without_the_text() {
-        let test = "a_panic_in_the_insertion_ends_the_ditado_and_leaves_room_for_another";
-        let run = Command::new(env::current_exe().unwrap())
-            .args([&format!("dictation::tests::{test}"), "--exact"])
-            .arg("--nocapture")
-            .output()
-            .unwrap();
-        let printed = String::from_utf8_lossy(&run.stderr);
-        assert!(run.status.success(), "{printed}");
-        assert!(
-            printed.contains("The insertion panicked at src\\dictation.rs:"),
-            "{printed}"
-        );
-        assert!(!printed.contains(TEXT), "{printed}");
+        assert_hides_the_text(&run_alone("dictation::tests::dies_inserting").printed);
     }
 
     #[test]
     fn a_panic_in_the_insertion_goes_to_the_log_file_without_the_text() {
-        let folder = env::temp_dir().join(format!("openmic-log-panic-{}", std::process::id()));
-        let run = Command::new(env::current_exe().unwrap())
-            .args(["dictation::tests::dies_with_a_log_file", "--exact"])
-            .arg("--ignored")
-            .env(LOG_FOLDER, &folder)
-            .output()
-            .unwrap();
-        let written = fs::read_to_string(folder.join("openmic.log")).unwrap_or_default();
-        let _ = fs::remove_dir_all(&folder);
-        assert!(run.status.success());
+        let written = run_alone("dictation::tests::dies_inserting").written;
         assert_eq!(written.lines().count(), 1, "{written}");
-        assert!(
-            written.contains("The insertion panicked at src\\dictation.rs:"),
-            "{written}"
-        );
-        assert!(!written.contains(TEXT), "{written}");
+        assert_hides_the_text(&written);
     }
 
-    /// In a process of its own, because the log file is of the whole process.
     #[test]
-    #[ignore = "the test above runs it"]
-    fn dies_with_a_log_file() {
-        // Without it, who runs the ignored tests has no folder to write to.
-        let Some(folder) = env::var_os(LOG_FOLDER) else {
+    #[ignore = "the tests above run it"]
+    fn dies_inserting() {
+        if !is_alone() {
             return;
-        };
-        log_file::start(folder.into());
-        hide_panic_messages_of_insertion();
+        }
         let (sender, ends) = channel();
         spawn_insertion(
             || {
@@ -567,7 +529,6 @@ mod tests {
             held_ms: 850,
             released_first: Modifier::Win,
         };
-        hide_panic_messages_of_insertion();
         let window = Some(Window(7));
         let audios = Audios::default();
         let audio = recorder::tests::recorded(1);
