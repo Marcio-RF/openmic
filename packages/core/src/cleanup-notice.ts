@@ -10,17 +10,26 @@ const CLEANUP_NOTICE: DocumentDefinition<{ shownAt: number | null }> = {
   migrations: [],
 };
 
-/**
- * Whether to tell the user now that no model of the Limpeza is left, at most
- * once a day. A yes counts as told.
- */
-export async function takeCleanupNotice({
+/** The notice that no model of the Limpeza is left. */
+export interface CleanupNotice {
+  /**
+   * Whether to tell the user now, at most once a day. A yes counts as told, also
+   * for a Ditado that asks at the same time.
+   */
+  take(): Promise<boolean>;
+}
+
+export function cleanupNotice({
   storage,
   clock,
-}: Pick<Ports, "storage" | "clock">): Promise<boolean> {
-  const notice = dispensableDocument(storage, CLEANUP_NOTICE);
-  const { shownAt } = await notice.read();
-  if (!hasPassed(DAY_MS, shownAt, clock)) return false;
-  await notice.write({ shownAt: clock.now() });
-  return true;
+}: Pick<Ports, "storage" | "clock">): CleanupNotice {
+  const document = dispensableDocument(storage, CLEANUP_NOTICE);
+  return {
+    take: () =>
+      document.change(({ shownAt }) =>
+        hasPassed(DAY_MS, shownAt, clock)
+          ? { data: { shownAt: clock.now() }, result: true }
+          : { result: false },
+      ),
+  };
 }

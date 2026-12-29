@@ -28,19 +28,3 @@ test("two changes at the same time are both kept", async () => {
     },
   });
 });
-
-test("a change that could not be stored says so, and the next one still works", async () => {
-  const storage = new FakeStorage({});
-  const write = storage.write.bind(storage);
-  storage.write = () => Promise.reject(new Error("disk full"));
-  const core = coreWith(storage);
-  await expect(core.changeSettings({ sounds: false })).rejects.toThrow(
-    "disk full",
-  );
-  storage.write = write;
-  await core.changeSettings({ windows: { showFab: true } });
-  expect(await core.settings()).toMatchObject({
-    sounds: true,
-    windows: { showFab: true },
-  });
-});

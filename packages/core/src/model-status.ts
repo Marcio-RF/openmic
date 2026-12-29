@@ -74,24 +74,16 @@ export function modelStatusStore({
   clock,
 }: Pick<Ports, "storage" | "clock">): ModelStatusStore {
   const document = dispensableDocument(storage, MODEL_STATUS);
-  // One save at a time, so that none is lost.
-  let last = Promise.resolve();
-
-  async function apply(changes: readonly Change[]): Promise<void> {
-    // Another Ditado may have stored something since this one started.
-    const data = await document.read();
-    for (const change of changes) change(data);
-    // If it fails, the next Ditado finds out again.
-    await document.write(data);
-  }
-
+  // Another Ditado may have stored something since this one started. If it cannot
+  // be stored, the next Ditado finds out again.
+  const store = (changes: readonly Change[]) =>
+    document.change((data) => {
+      for (const change of changes) change(data);
+      return { data, result: undefined };
+    });
   return {
     async read(models) {
-      const data = await document.read();
-      return new ModelStatus(clock, data, models, (changes) => {
-        last = last.then(() => apply(changes));
-        return last;
-      });
+      return new ModelStatus(clock, await document.read(), models, store);
     },
   };
 }
