@@ -1270,6 +1270,16 @@ mod tests {
         until(|| fixture.is_over());
         let notice = Notice::EndMissing;
         assert_eq!(fixture.widget(), WidgetState::Notice { notice });
+
+        // The cut is known first: without it, this one would have "nothing heard".
+        let fixture = Fixture::with(Step::Recording, Trouble::Stuck);
+        fixture.record();
+        fixture.finish();
+        let mut audio = recorded(1);
+        audio.cut_by = Some(Cause::WRITER_PANICKED);
+        audio.duration = Duration::from_millis(100);
+        fixture.on_recorder(recorder::Event::Recorded(1, audio));
+        assert_eq!(fixture.widget(), error(Problem::RecordingFailed));
     }
 
     #[test]
