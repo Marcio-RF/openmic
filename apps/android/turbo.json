@@ -3,7 +3,7 @@
   "extends": ["//"],
   "tasks": {
     // Without the Android SDK, outside CI, `gradle.ts` skips Gradle and
-    // passes. A skip must never be remembered as a pass, so neither task is
+    // passes. A skip must never be remembered as a pass, so no task is
     // cached here. Gradle has its own cache.
     "build": {
       "cache": false,
@@ -13,6 +13,12 @@
       // The Android lint runs here too, and only after `build`: two Gradle
       // builds must not write to the same folder at the same time.
       "dependsOn": ["^build", "build"],
+      "cache": false,
+      "passThroughEnv": ["ANDROID_*", "GRADLE_*", "JAVA_HOME", "CI"]
+    },
+    // For while you work: no APK and no lint. `test` runs these tests too.
+    "test:unit": {
+      "dependsOn": ["^build"],
       "cache": false,
       "passThroughEnv": ["ANDROID_*", "GRADLE_*", "JAVA_HOME", "CI"]
     }

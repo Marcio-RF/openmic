@@ -28,6 +28,10 @@ import type { ScheduledHttpResult } from "./fakes";
  * The first four fields are the ports. The core may not use one that is missing:
  * the case fails, even if the core hides the error. `documents: {}` is an empty
  * storage, which the core may use.
+ *
+ * The base of the Ditados, `dictation-transcribed.json`, read the models file
+ * exactly an hour before its clock: too recent for the read of each day, and just
+ * old enough for the one of each hour, when both models of a step are gone.
  */
 export interface CoreCase {
   description: string;

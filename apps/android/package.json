@@ -8,6 +8,7 @@
     "build": "node gradle.ts assembleDebug",
     "lint": "eslint .",
     "test": "node gradle.ts lintDebug testDebugUnitTest",
+    "test:unit": "node gradle.ts testDebugUnitTest",
     "typecheck": "tsc -p ."
   },
   "dependencies": {
