@@ -5,11 +5,20 @@
 //! the thread.
 
 use std::{
-    fmt, panic,
+    fmt,
+    panic::{self, AssertUnwindSafe},
     thread::{self, JoinHandle},
 };
 
-use crate::log_file::{self, Line};
+use crate::{
+    cause::Cause,
+    log_file::{self, Line},
+};
+
+// Without the unwinding, `catch` would do nothing, and any panic would close the
+// app.
+#[cfg(panic = "abort")]
+compile_error!("the app has to go on after a panic: build it with panic = \"unwind\"");
 
 /// The name of a thread, always written in this file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,15 +69,24 @@ impl fmt::Display for ThreadName {
     }
 }
 
-/// The only way to start a thread, so that the log can tell which one panicked.
+/// The only way to start a thread, so that the log can tell which one panicked,
+/// or that Windows did not give it.
 pub fn spawn<T: Send + 'static>(
     name: ThreadName,
     run: impl FnOnce() -> T + Send + 'static,
-) -> JoinHandle<T> {
-    thread::Builder::new()
-        .name(name.0.into())
-        .spawn(run)
-        .expect("Windows gave no thread")
+) -> Result<JoinHandle<T>, Cause> {
+    let started = thread::Builder::new().name(name.0.into()).spawn(run);
+    started.map_err(|error| {
+        let cause = Cause::from(error);
+        log_file::log(&Line::ThreadNotStarted(name, cause.clone()));
+        cause
+    })
+}
+
+/// `None` if it panics. What it was using may be left half done. The message of
+/// the panic is not read, because it may have the text.
+pub fn catch<T>(run: impl FnOnce() -> T) -> Option<T> {
+    panic::catch_unwind(AssertUnwindSafe(run)).ok()
 }
 
 /// From here on, each panic of any thread leaves a line in the log, even one
@@ -178,7 +196,7 @@ pub mod tests {
         }
         let die = || -> () { panic!("{SECRET}") };
         let of_another = thread::Builder::new().name(NAME_OF_ANOTHER.into());
-        assert!(spawn(ThreadName::RECORDER, die).join().is_err());
+        assert!(spawn(ThreadName::RECORDER, die).unwrap().join().is_err());
         assert!(thread::spawn(die).join().is_err());
         assert!(of_another.spawn(die).unwrap().join().is_err());
     }

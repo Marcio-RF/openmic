@@ -128,7 +128,7 @@ fn prepare(app: &App, instance: SingleInstance) -> Result<(), Box<dyn Error>> {
     let data = app.path().app_local_data_dir()?;
     app.manage(Documents::new(data.join("documents")));
     recorder::delete_left_behind();
-    let widget = dictation::set_up(app.handle());
+    let widget = dictation::set_up(app.handle())?;
 
     let strings = Language::of_system().strings();
     screens::create(app, &strings)?;
@@ -138,13 +138,13 @@ fn prepare(app: &App, instance: SingleInstance) -> Result<(), Box<dyn Error>> {
     screens::create_main(app, &strings)?;
 
     let handle = app.handle().clone();
-    instance.on_second_launch(move || screens::show(&handle, screens::SETTINGS));
+    instance.on_second_launch(move || screens::show(&handle, screens::SETTINGS))?;
 
-    listen_to_hotkey(app.handle());
+    listen_to_hotkey(app.handle())?;
     Ok(())
 }
 
-fn listen_to_hotkey(app: &AppHandle) {
+fn listen_to_hotkey(app: &AppHandle) -> Result<(), Cause> {
     let on_installed = {
         let app = app.clone();
         move |result: windows::core::Result<()>| {
@@ -169,7 +169,7 @@ fn listen_to_hotkey(app: &AppHandle) {
     hotkey::spawn(on_installed, is_recording, move |gesture| {
         dictation::on_gesture(&app, gesture);
         diagnostics::record_gesture(&app, gesture, dictation::is_recording(&app));
-    });
+    })
 }
 
 /// Whether this is "OpenMic Dev", built with `tauri.dev.conf.json`.

@@ -246,14 +246,14 @@ struct Press {
 }
 
 impl Widget {
-    pub fn new(app: &AppHandle) -> Self {
+    pub fn new(app: &AppHandle) -> Result<Self, Cause> {
         Self::spawn(WidgetWindow(app.clone()))
     }
 
-    fn spawn(surface: impl Surface + Send + 'static) -> Self {
+    fn spawn(surface: impl Surface + Send + 'static) -> Result<Self, Cause> {
         let (sender, orders) = channel();
-        threads::spawn(ThreadName::WIDGET, move || obey(&orders, &surface));
-        Self(sender)
+        threads::spawn(ThreadName::WIDGET, move || obey(&orders, &surface))?;
+        Ok(Self(sender))
     }
 
     /// Nothing happens if it already shows this.
@@ -828,7 +828,7 @@ mod tests {
 
     fn widget() -> (Widget, Receiver<Done>) {
         let (sender, done) = channel();
-        (Widget::spawn(FakeSurface(sender)), done)
+        (Widget::spawn(FakeSurface(sender)).unwrap(), done)
     }
 
     /// All that is done until the app closes.

@@ -6,6 +6,7 @@ use std::{
 };
 
 use crate::{
+    cause::Cause,
     gesture::{Gesture, KeyEvent, Recognizer},
     keyboard_hook,
     threads::{self, ThreadName},
@@ -22,9 +23,9 @@ pub fn spawn(
     on_installed: impl FnOnce(windows::core::Result<()>) + Send + 'static,
     is_recording: impl Fn() -> bool + Send + 'static,
     on_gesture: impl Fn(Gesture) + Send + 'static,
-) {
+) -> Result<(), Cause> {
     let (sender, events) = channel();
-    keyboard_hook::spawn(sender, on_installed);
+    keyboard_hook::spawn(sender, on_installed)?;
     threads::spawn(ThreadName::GESTURES, move || {
         let mut recognizer = Recognizer::default();
         while let Some(gestures) = next(&events, &mut recognizer, &is_recording) {
@@ -32,7 +33,8 @@ pub fn spawn(
                 on_gesture(gesture);
             }
         }
-    });
+    })
+    .map(drop)
 }
 
 /// Waits for the next key event. `None` when the hook is gone.

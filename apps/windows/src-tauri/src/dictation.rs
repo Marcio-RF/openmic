@@ -4,7 +4,6 @@
 //! No message here may have what the user said.
 
 use std::{
-    panic::{self, AssertUnwindSafe},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     thread,
     time::{Duration, Instant},
@@ -14,6 +13,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::{
+    cause::Cause,
     desktop::{self, WindowsDesktop},
     diagnostics,
     gesture::Gesture,
@@ -86,8 +86,8 @@ impl Dictation {
 }
 
 /// Gives the Widget, which still has to `take_mouse` once its window exists.
-pub fn set_up(app: &AppHandle) -> Widget {
-    let widget = Widget::new(app);
+pub fn set_up(app: &AppHandle) -> Result<Widget, Cause> {
+    let widget = Widget::new(app)?;
     let on_event = {
         let app = app.clone();
         move |event| on_recorder(&app, event)
@@ -96,14 +96,14 @@ pub fn set_up(app: &AppHandle) -> Widget {
         let widget = widget.clone();
         move |level| widget.show_level(level)
     };
-    let recorder = Recorder::spawn(DefaultMicrophone, on_event, on_level);
+    let recorder = Recorder::spawn(DefaultMicrophone, on_event, on_level)?;
     app.manage(Dictation {
         session: Mutex::default(),
         recorder,
         widget: widget.clone(),
         opened: Instant::now(),
     });
-    widget
+    Ok(widget)
 }
 
 pub fn is_recording(app: &AppHandle) -> bool {
@@ -278,7 +278,7 @@ fn advance_later(
     event: impl FnOnce(&mut Session) -> Vec<Effect> + Send + 'static,
 ) {
     let app = app.clone();
-    threads::spawn(ThreadName::LATER, move || {
+    let _ = threads::spawn(ThreadName::LATER, move || {
         thread::sleep(time);
         advance(&app, event);
     });
@@ -400,12 +400,9 @@ fn spawn_insertion<T: 'static>(
     on_end: impl FnOnce(Result<T, Failure>) + Send + 'static,
 ) {
     let run = move || {
-        // What it was using goes with it. The message of the panic is not read,
-        // because it may have the text.
-        let end = panic::catch_unwind(AssertUnwindSafe(step));
-        on_end(end.map_err(|_| Failure::InsertionDied));
+        on_end(threads::catch(step).ok_or(Failure::InsertionDied));
     };
-    threads::spawn(ThreadName::INSERTION, run);
+    let _ = threads::spawn(ThreadName::INSERTION, run);
 }
 
 fn insert(

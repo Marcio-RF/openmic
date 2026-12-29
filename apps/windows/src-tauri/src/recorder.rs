@@ -77,11 +77,11 @@ impl Recorder {
         microphone: impl Microphone + Send + 'static,
         on_event: impl Fn(Event) + Send + 'static,
         on_level: impl Fn(f32) + Clone + Send + 'static,
-    ) -> Self {
+    ) -> Result<Self, Cause> {
         let (sender, orders) = channel();
         let run = move || obey(&orders, &microphone, on_event, &on_level);
-        threads::spawn(ThreadName::RECORDER, run);
-        Self(sender)
+        threads::spawn(ThreadName::RECORDER, run)?;
+        Ok(Self(sender))
     }
 
     /// `has_sound` is whether the app makes its sound when the recording starts.
@@ -153,7 +153,7 @@ impl<Capture> Recording<Capture> {
         let (capture, format) = microphone.open(sender)?;
         let meter = Meter::new(format.sample_rate, has_sound);
         let run = move || write(&samples, format, meter, on_level);
-        let writer = threads::spawn(ThreadName::RECORDING_WRITER, run);
+        let writer = threads::spawn(ThreadName::RECORDING_WRITER, run)?;
         Ok(Self { capture, writer })
     }
 
@@ -279,8 +279,9 @@ fn temporary_file() -> io::Result<(PathBuf, File)> {
 /// Deletes the recordings that nobody can try again: those of a PC that was
 /// switched off with the app open. In any other end, Windows deletes them.
 pub fn delete_left_behind() {
-    // The folder may have many files, and the app does not wait for them.
-    threads::spawn(ThreadName::OLD_RECORDINGS, || {
+    // The folder may have many files, and the app does not wait for them. If
+    // there is no thread, the next start deletes them.
+    let _ = threads::spawn(ThreadName::OLD_RECORDINGS, || {
         delete_left_behind_in(&env::temp_dir());
     });
 }
@@ -399,7 +400,8 @@ pub mod tests {
             move |level| {
                 let _ = level_sender.send(level);
             },
-        );
+        )
+        .unwrap();
         (recorder, events, levels)
     }
 
