@@ -75,7 +75,11 @@ Windows, and the sounds.
 A dictation always ends. When a part of it crashes, does not get a thread from
 Windows or does not answer within its deadline (`src-tauri/src/session.rs`), the
 dictation goes on without it if it can, or ends in an error, and the next one can
-start. A text whose insertion is stuck is left in the clipboard.
+start. A text whose insertion is stuck is left in the clipboard. The exception is
+an insertion stuck because an app does not hand over what it has in the clipboard:
+nobody else can use the clipboard then, so the dictation ends in an error, with
+its audio kept. That insertion may still go in later, so look at the field before
+you try again, or the text may be there twice.
 
 The log file tells, with the date and time, when a dictation fails or gives up
 waiting for something, when its text could not be cleaned or may not be in the

@@ -33,9 +33,11 @@ const SHORTEST_RECORDING: Duration = Duration::from_millis(500);
 /// Ditado is worse than a request in vain.
 const SILENCE_THRESHOLD_DB: i16 = -55;
 
-/// How long each `Step` may take. Each one is longer than all that the step can
-/// wait for by itself, so that nothing that would still answer is cut off. A test
-/// has the same accounts. The log waits up to 0.5 s for each line.
+/// How long each `Step` may take. Each one is longer than the sum of the limits
+/// of what the step waits for, so that nothing that keeps to them is cut off. A
+/// test has the same accounts. The log waits up to 0.5 s for each line. What has
+/// no limit of its own only gets the time that is left over, and may be cut off:
+/// the microphone, the disk, and the app that has the clipboard.
 ///
 /// 10 s was chosen and not measured: nobody knows how long Windows may take to
 /// open a microphone.
@@ -56,7 +58,10 @@ const ANSWER_LIMIT: Duration = Duration::from_secs(60);
 /// clipboard (0.52 s), another read of the field (1.5 s), the confirmation
 /// (3.55 s), the clipboard again (0.52 s) and up to 5 lines in the log (2.5 s)
 /// are 12.69 s. The other 7.31 s are for an app that takes long to give what it
-/// has in the clipboard, which has no limit of its own.
+/// has in the clipboard, which has no limit of its own. One that takes longer
+/// also keeps the clipboard open, so the copy that comes next fails too: the
+/// Ditado ends in `TextLost`, with the audio kept. If the paste then goes in after
+/// all, a retry puts the text in the field a second time.
 const INSERTION_LIMIT: Duration = Duration::from_secs(20);
 /// The clipboard (3.02 s) and up to 3 lines in the log (1.5 s) are 4.52 s, so
 /// 3.48 s are left over.
@@ -786,14 +791,12 @@ impl Session {
     pub fn on_failed(&mut self, Wait { id, step }: Wait, now: Duration) -> Vec<Effect> {
         match step {
             // The microphone may still open, or be open.
-            Step::Microphone => {
+            Step::Microphone | Step::Recording => {
                 let mut effects = vec![Effect::DiscardRecording(id)];
-                effects.extend(self.on_recording_failed(id));
-                effects
-            }
-            Step::Recording => {
-                let mut effects = vec![Effect::DiscardRecording(id)];
-                effects.extend(self.on_recording_lost(id));
+                effects.extend(match step {
+                    Step::Microphone => self.on_recording_failed(id),
+                    _ => self.on_recording_lost(id),
+                });
                 effects
             }
             Step::Origin => self.on_origin(id, Err(Refusal::NotResponding)),
