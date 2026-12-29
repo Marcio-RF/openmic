@@ -12,7 +12,10 @@ use windows::{
     core::HSTRING,
 };
 
-use crate::threads::{self, ThreadName};
+use crate::{
+    cause::Cause,
+    threads::{self, ThreadName},
+};
 
 /// Shared by production and development on purpose. Never derive it from the
 /// identifier of the app.
@@ -51,7 +54,7 @@ impl SingleInstance {
     }
 
     /// Calls `show` each time the user tries to open another instance.
-    pub fn on_second_launch(self, show: impl Fn() + Send + 'static) {
+    pub fn on_second_launch(self, show: impl Fn() + Send + 'static) -> Result<(), Cause> {
         threads::spawn(ThreadName::SECOND_LAUNCH, move || {
             // SAFETY: this thread owns the handle, so it stays open.
             while unsafe { WaitForSingleObject(HANDLE(self.0.as_raw_handle()), INFINITE) }
@@ -59,7 +62,8 @@ impl SingleInstance {
             {
                 show();
             }
-        });
+        })
+        .map(drop)
     }
 }
 
@@ -85,7 +89,9 @@ mod tests {
         let name = r"Local\openmic-test-show";
         let first = SingleInstance::acquire_named(name).unwrap().unwrap();
         let (sender, shown) = channel();
-        first.on_second_launch(move || sender.send(()).unwrap());
+        first
+            .on_second_launch(move || sender.send(()).unwrap())
+            .unwrap();
 
         SingleInstance::acquire_named(name).unwrap();
 

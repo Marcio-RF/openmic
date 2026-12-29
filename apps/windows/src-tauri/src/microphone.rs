@@ -56,9 +56,10 @@ where
     f32: FromSample<T>,
 {
     // The log may wait for the disk, and the thread of the capture would lose
-    // audio meanwhile. This one ends when the capture is gone.
+    // audio meanwhile. This one ends when the capture is gone. Without it, only
+    // those lines of the log are lost.
     let (failed, causes) = channel();
-    threads::spawn(ThreadName::MICROPHONE_LOG, move || {
+    let _ = threads::spawn(ThreadName::MICROPHONE_LOG, move || {
         for cause in causes {
             log_file::log(&Line::MicrophoneFailed(cause));
         }

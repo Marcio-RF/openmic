@@ -246,14 +246,14 @@ struct Press {
 }
 
 impl Widget {
-    pub fn new(app: &AppHandle) -> Self {
+    pub fn new(app: &AppHandle) -> Result<Self, Cause> {
         Self::spawn(WidgetWindow(app.clone()))
     }
 
-    fn spawn(surface: impl Surface + Send + 'static) -> Self {
+    fn spawn(surface: impl Surface + Send + 'static) -> Result<Self, Cause> {
         let (sender, orders) = channel();
-        threads::spawn(ThreadName::WIDGET, move || obey(&orders, &surface));
-        Self(sender)
+        threads::spawn(ThreadName::WIDGET, move || obey(&orders, &surface))?;
+        Ok(Self(sender))
     }
 
     /// Nothing happens if it already shows this.
@@ -305,24 +305,26 @@ fn obey(orders: &Receiver<Order>, surface: &impl Surface) {
     let mut fitted = WidgetState::Idle;
     let mut center = Point { x: 0, y: 0 };
     let mut grab: Option<Grab> = None;
-    loop {
+    // A panic only loses the order that it came with.
+    let mut follow_next = || {
         let order = if shown != fitted && grab.is_none() {
             match orders.recv_timeout(TIME_TO_CLEAR) {
                 Err(RecvTimeoutError::Timeout) => {
+                    // Before the rest, so that a panic is not repeated for good.
+                    fitted = shown;
                     if shown == WidgetState::Idle {
                         surface.vanish();
                     } else {
                         center = surface.appear(shown, place);
                     }
-                    fitted = shown;
-                    continue;
+                    return true;
                 }
                 order => order.ok(),
             }
         } else {
             orders.recv().ok()
         };
-        let Some(order) = order else { return };
+        let Some(order) = order else { return false };
         // Any end of the drag leaves the FAB where it is.
         let is_end = match order {
             Order::Mouse(Mouse::Up(_) | Mouse::Lost) => true,
@@ -388,7 +390,9 @@ fn obey(orders: &Receiver<Order>, surface: &impl Surface) {
             }
             _ => {}
         }
-    }
+        true
+    };
+    while threads::catch(&mut follow_next).unwrap_or(true) {}
 }
 
 /// The FAB, from the press to the release of the button.
@@ -750,6 +754,14 @@ fn within(from: i32, wanted: i32, to: i32) -> i32 {
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        },
+        thread,
+    };
+
     use super::*;
     use crate::{
         session::{Notice, Problem},
@@ -781,24 +793,39 @@ mod tests {
         WidgetState::Error { problem }
     }
 
-    struct FakeSurface(Sender<Done>);
+    type Dies = Box<dyn Fn(usize, &Done) -> bool + Send>;
+
+    struct FakeSurface {
+        done: Sender<Done>,
+        /// Whether it panics, by how many things it was asked to do before.
+        dies: Dies,
+        asked: Arc<AtomicUsize>,
+    }
+
+    impl FakeSurface {
+        fn did(&self, done: Done) {
+            let asked = self.asked.fetch_add(1, Ordering::SeqCst);
+            assert!(!(self.dies)(asked, &done), "with {done:?}");
+            self.done.send(done).unwrap();
+        }
+    }
 
     impl Surface for FakeSurface {
         fn draw(&self, state: WidgetState) {
-            self.0.send(Drew(state)).unwrap();
+            self.did(Drew(state));
         }
 
         fn draw_level(&self, level: f32) {
-            self.0.send(DrewLevel(level)).unwrap();
+            self.did(DrewLevel(level));
         }
 
         fn press(&self, press: Press) {
-            self.0.send(Pressed(press)).unwrap();
+            self.did(Pressed(press));
         }
 
         /// On a screen where the circle can go from 100 to 900, both ways.
         fn appear(&self, state: WidgetState, place: Place) -> Point {
-            self.0.send(Appeared(state, place)).unwrap();
+            self.did(Appeared(state, place));
             match place {
                 Place::Fab(Some(Point { x, y })) => at(x.clamp(100, 900), y.clamp(100, 900)),
                 _ => at(500, 900),
@@ -806,19 +833,19 @@ mod tests {
         }
 
         fn drag_to(&self, center: Point) {
-            self.0.send(Dragged(center)).unwrap();
+            self.did(Dragged(center));
         }
 
         fn click_fab(&self) {
-            self.0.send(Clicked).unwrap();
+            self.did(Clicked);
         }
 
         fn keep_place(&self, center: Point) {
-            self.0.send(Kept(center)).unwrap();
+            self.did(Kept(center));
         }
 
         fn vanish(&self) {
-            self.0.send(Vanished).unwrap();
+            self.did(Vanished);
         }
     }
 
@@ -828,7 +855,17 @@ mod tests {
 
     fn widget() -> (Widget, Receiver<Done>) {
         let (sender, done) = channel();
-        (Widget::spawn(FakeSurface(sender)), done)
+        (
+            {
+                let surface = FakeSurface {
+                    done: sender,
+                    dies: Box::new(|_, _| false),
+                    asked: Arc::default(),
+                };
+                Widget::spawn(surface).unwrap()
+            },
+            done,
+        )
     }
 
     /// All that is done until the app closes.
@@ -861,6 +898,49 @@ mod tests {
             assert_eq!(next, Ok(expected));
         }
         assert_eq!(all(widget, done), []);
+    }
+
+    #[test]
+    fn a_panic_with_an_order_does_not_stop_the_next_ones() {
+        // Each of what the surface is asked to do.
+        for dies_at in 0..6 {
+            let (sender, done) = channel();
+            let surface = FakeSurface {
+                done: sender,
+                dies: Box::new(move |asked, _| asked == dies_at),
+                asked: Arc::default(),
+            };
+            let widget = Widget::spawn(surface).unwrap();
+            let press = press(true, LPARAM(0));
+            widget.show(WidgetState::Recording);
+            widget.show_level(0.2);
+            widget.send(Order::Press(press));
+            widget.show(WidgetState::Idle);
+            // Longer than `TIME_TO_CLEAR`, for it to vanish.
+            thread::sleep(TIME_TO_CLEAR * 3);
+            widget.show(PROCESSING);
+
+            let done = all(widget, done);
+            let end = [Drew(PROCESSING), Appeared(PROCESSING, AboveTaskbar)];
+            assert_eq!(done[done.len() - 2..], end, "{dies_at}");
+        }
+    }
+
+    #[test]
+    fn a_window_that_always_panics_is_not_tried_again_and_again() {
+        let (sender, done) = channel();
+        let asked = Arc::<AtomicUsize>::default();
+        let surface = FakeSurface {
+            done: sender,
+            dies: Box::new(|_, done| *done == Vanished),
+            asked: asked.clone(),
+        };
+        let widget = Widget::spawn(surface).unwrap();
+        widget.show(WidgetState::Recording);
+        widget.show(WidgetState::Idle);
+        thread::sleep(TIME_TO_CLEAR * 5);
+        assert_eq!(all(widget, done).len(), 3);
+        assert_eq!(asked.load(Ordering::SeqCst), 4);
     }
 
     #[test]

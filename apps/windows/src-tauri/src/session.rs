@@ -1,7 +1,8 @@
 //! What a Ditado does, from the gesture that starts it to the text in the field.
 //!
-//! This is pure logic: each event gives the effects that `dictation.rs` carries
-//! out. An effect that takes long comes back later as another event. What the
+//! This is pure logic: each event gives the effects that `effects.rs` carries
+//! out. An effect that takes long comes back later as another event, and the
+//! Ditado goes on without the one that does not come within its `Step`. What the
 //! Widget shows is no effect: it follows from where the Ditado is, in `widget`.
 
 use std::{collections::VecDeque, fmt, time::Duration};
@@ -32,8 +33,78 @@ const SHORTEST_RECORDING: Duration = Duration::from_millis(500);
 /// Ditado is worse than a request in vain.
 const SILENCE_THRESHOLD_DB: i16 = -55;
 
+/// How long each `Step` may take. Each one is longer than all that the step can
+/// wait for by itself, so that nothing that would still answer is cut off. A test
+/// has the same accounts. The log waits up to 0.5 s for each line.
+///
+/// 10 s was chosen and not measured: nobody knows how long Windows may take to
+/// open a microphone.
+const MICROPHONE_LIMIT: Duration = Duration::from_secs(10);
+/// The microphone may still be opening (10 s), and up to 4 lines go to the log
+/// (2 s). The other 8 s are for closing it and for the disk, which have no limit
+/// of their own.
+const RECORDING_LIMIT: Duration = Duration::from_secs(20);
+/// The search for a field (1.5 s), a pause (0.05 s) and a last read of it
+/// (1.5 s) are 3.05 s, so 1.95 s are left over.
+const ORIGIN_LIMIT: Duration = Duration::from_secs(5);
+/// One read of the field (1.5 s), so 1.5 s are left over.
+const PASSWORD_CHECK_LIMIT: Duration = Duration::from_secs(3);
+/// The core has its own time limits. This is only for a webview that does not
+/// work.
+const ANSWER_LIMIT: Duration = Duration::from_secs(60);
+/// The release of the keys (1.05 s), the search for the field (3.05 s), the
+/// clipboard (0.52 s), another read of the field (1.5 s), the confirmation
+/// (3.55 s), the clipboard again (0.52 s) and up to 5 lines in the log (2.5 s)
+/// are 12.69 s. The other 7.31 s are for an app that takes long to give what it
+/// has in the clipboard, which has no limit of its own.
+const INSERTION_LIMIT: Duration = Duration::from_secs(20);
+/// The clipboard (3.02 s) and up to 3 lines in the log (1.5 s) are 4.52 s, so
+/// 3.48 s are left over.
+const COPY_LIMIT: Duration = Duration::from_secs(8);
+
+/// How long the Widget says that the text went in. The spec has it under 1 s.
+pub const DONE_TIME: Duration = Duration::from_millis(800);
+/// How long the Widget shows a notice: enough to read one line without hurry.
+pub const NOTICE_TIME: Duration = Duration::from_secs(4);
+
 /// Tells one Ditado from another, so that nothing late reaches the next one.
 pub type Id = u64;
+
+/// Something out of the session that a Ditado cannot go on without.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    /// To be open.
+    Microphone,
+    /// The end of the recording.
+    Recording,
+    Origin,
+    PasswordCheck,
+    /// Of the core.
+    Answer,
+    Insertion,
+    Copy,
+}
+
+impl Step {
+    pub fn limit(self) -> Duration {
+        match self {
+            Self::Microphone => MICROPHONE_LIMIT,
+            Self::Recording => RECORDING_LIMIT,
+            Self::Origin => ORIGIN_LIMIT,
+            Self::PasswordCheck => PASSWORD_CHECK_LIMIT,
+            Self::Answer => ANSWER_LIMIT,
+            Self::Insertion => INSERTION_LIMIT,
+            Self::Copy => COPY_LIMIT,
+        }
+    }
+}
+
+/// A `Step` of one Ditado, which has each of them at most once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Wait {
+    pub id: Id,
+    pub step: Step,
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Effect {
@@ -47,7 +118,7 @@ pub enum Effect {
         /// The microphone may hear the sound of the start.
         has_sound: bool,
     },
-    /// Looks for the field where the user is. Comes back as `on_origin`, always.
+    /// Looks for the field where the user is. Comes back as `on_origin`.
     FindOrigin {
         id: Id,
         window: Option<Window>,
@@ -60,9 +131,9 @@ pub enum Effect {
     /// Its text is no longer wanted.
     TellCoreCancelled(Id),
     /// Looks once at the field in focus now, because nobody knows the one where
-    /// the Ditado started. Comes back as `on_password_check`, always.
+    /// the Ditado started. Comes back as `on_password_check`.
     CheckForPassword(Id),
-    /// Comes back as `on_answer`, always.
+    /// Comes back as `on_answer`.
     AskCore {
         id: Id,
         /// The Ditado that recorded it. A retry uses the audio of another.
@@ -83,7 +154,7 @@ pub enum Effect {
         text: DictatedText,
     },
     /// Leaves the text in the clipboard for the user, because it did not go in.
-    /// Comes back as `on_copied`, always.
+    /// Comes back as `on_copied`.
     Copy {
         id: Id,
         text: DictatedText,
@@ -102,6 +173,39 @@ pub enum Effect {
     Warn(Warning),
     /// The Ditado ended badly, for this reason. It goes to the log.
     Report(Failure),
+    /// The Ditado goes on, or ends, without this. It goes to the log.
+    ReportNoAnswer(Step),
+}
+
+impl Effect {
+    /// What the Ditado waits for after this effect, if it promises to come back.
+    /// Those of the clock always do.
+    pub fn awaited(&self) -> Option<Wait> {
+        let (id, step) = match self {
+            Self::StartRecording { id, .. } => (id, Step::Microphone),
+            Self::StopRecording(id) => (id, Step::Recording),
+            Self::FindOrigin { id, .. } => (id, Step::Origin),
+            Self::CheckForPassword(id) => (id, Step::PasswordCheck),
+            Self::AskCore { id, .. } => (id, Step::Answer),
+            Self::Insert { id, .. } => (id, Step::Insertion),
+            Self::Copy { id, .. } => (id, Step::Copy),
+            Self::OpenKeySettings
+            | Self::OpenMicrophoneSettings
+            | Self::DiscardRecording(_)
+            | Self::TellCoreStarted(_)
+            | Self::TellCoreCancelled(_)
+            | Self::DeleteAudio(_)
+            | Self::ReportNothingHeard
+            | Self::WakeAt { .. }
+            | Self::KeepDone(_)
+            | Self::KeepNotice(_)
+            | Self::PlaySound(_)
+            | Self::Warn(_)
+            | Self::Report(_)
+            | Self::ReportNoAnswer(_) => return None,
+        };
+        Some(Wait { id: *id, step })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -261,8 +365,8 @@ pub enum Failure {
     /// The webview did not answer. It never says so itself.
     #[serde(skip)]
     Silence,
-    /// The insertion panicked. The text may be in the field or not. The webview
-    /// never says so.
+    /// The insertion panicked, never began or never ended. The text may be in the
+    /// field or not. The webview never says so.
     #[serde(skip)]
     InsertionDied,
 }
@@ -307,6 +411,8 @@ pub struct Session {
     /// Of the current Ditado, or of the last one.
     id: Id,
     phase: Phase,
+    /// Whether the microphone of the current Ditado opened.
+    is_open: bool,
     /// Whether the Widget is on the screen even at rest.
     has_fab: bool,
     is_silent: bool,
@@ -462,6 +568,7 @@ impl Session {
             _ => None,
         };
         self.phase = Phase::Recording { seconds_left: None };
+        self.is_open = false;
         self.speech = Speech {
             audio: id,
             window,
@@ -629,6 +736,63 @@ impl Session {
         effects
     }
 
+    /// What the current Ditado waits for now. When this changes, `on_deadline` is to
+    /// be called with it after its `limit`.
+    pub fn awaits(&self) -> Option<Wait> {
+        let speech = &self.speech;
+        let step = match self.phase {
+            Phase::Recording { .. } if !self.is_open => Step::Microphone,
+            // In the order of `ask_core`.
+            Phase::Processing if speech.duration.is_none() => Step::Recording,
+            Phase::Processing => match &speech.origin {
+                None => Step::Origin,
+                Some(Err(_)) if !speech.is_checked => Step::PasswordCheck,
+                Some(_) => Step::Answer,
+            },
+            Phase::Inserting | Phase::Pasting => Step::Insertion,
+            Phase::Copying => Step::Copy,
+            Phase::Recording { .. }
+            | Phase::Idle
+            | Phase::Done
+            | Phase::Notice(_)
+            | Phase::Failed(_) => return None,
+        };
+        Some(Wait { id: self.id, step })
+    }
+
+    /// Nothing, if the current Ditado does not wait for that any more. `now` is as
+    /// in `on_time`.
+    pub fn on_deadline(&mut self, wait: Wait, now: Duration) -> Vec<Effect> {
+        if self.awaits() != Some(wait) {
+            return vec![];
+        }
+        let mut effects = vec![Effect::ReportNoAnswer(wait.step)];
+        effects.extend(self.on_failed(wait, now));
+        effects
+    }
+
+    /// The step will not come back by itself. `now` is as in `on_time`.
+    pub fn on_failed(&mut self, Wait { id, step }: Wait, now: Duration) -> Vec<Effect> {
+        match step {
+            // The microphone may still open, or be open.
+            Step::Microphone => {
+                let mut effects = vec![Effect::DiscardRecording(id)];
+                effects.extend(self.on_recording_failed(id));
+                effects
+            }
+            Step::Recording => {
+                let mut effects = vec![Effect::DiscardRecording(id)];
+                effects.extend(self.on_recording_lost(id));
+                effects
+            }
+            Step::Origin => self.on_origin(id, Err(Refusal::NotResponding)),
+            Step::PasswordCheck => self.on_password_check(id, false),
+            Step::Answer => self.on_answer(id, now, Failure::Silence.into()),
+            Step::Insertion => self.on_inserted(id, Err(Failure::InsertionDied)),
+            Step::Copy => self.on_copied(id, false),
+        }
+    }
+
     /// `now` is the time since any fixed moment, always the same one.
     pub fn on_time(&mut self, id: Id, now: Duration) -> Vec<Effect> {
         match self.phase_of(id) {
@@ -710,6 +874,7 @@ impl Session {
     pub fn on_recording_started(&mut self, id: Id, now: Duration) -> Vec<Effect> {
         match self.phase_of(id) {
             Phase::Recording { .. } => {
+                self.is_open = true;
                 let mut effects = vec![Effect::TellCoreStarted(id)];
                 effects.extend(self.play(Sound::RecordingStarted));
                 self.limit = now + LONGEST_RECORDING;
@@ -756,6 +921,15 @@ impl Session {
         if is_password {
             return self.refuse_password();
         }
+        if self.awaits()
+            != Some(Wait {
+                id,
+                step: Step::PasswordCheck,
+            })
+        {
+            // Too late: the core was already asked.
+            return vec![];
+        }
         self.speech.is_checked = true;
         self.ask_core().into_iter().collect()
     }
@@ -772,6 +946,10 @@ impl Session {
         };
         if origin == Err(Refusal::Password) {
             return self.refuse_password();
+        }
+        if self.speech.origin.is_some() {
+            // Too late: the Ditado already goes on without it.
+            return vec![];
         }
         self.speech.origin = Some(origin);
         self.ask_core().into_iter().collect()
@@ -949,8 +1127,10 @@ mod tests {
 
     use super::*;
     use crate::{
+        clipboard, desktop,
         gesture::{FinishedBy, Modifier},
-        insertion::Doubt,
+        insertion::{self, Doubt},
+        log_file,
         wire::assert_variants,
     };
 
@@ -2137,6 +2317,248 @@ mod tests {
         assert_eq!(session.answer(1, Failure::Silence.into()), []);
         assert_eq!(session.widget(), PROCESSING);
         assert_eq!(session.answer(2, text("Olá!")).len(), 1);
+    }
+
+    /// Checks that it waits for that, and lets the time of it pass.
+    #[track_caller]
+    fn let_pass(session: &mut Session, step: Step) -> Vec<Effect> {
+        let id = session.id;
+        assert_eq!(session.awaits(), Some(Wait { id, step }));
+        session.on_deadline(Wait { id, step }, ANSWERED)
+    }
+
+    #[test]
+    fn a_microphone_that_never_opens_ends_the_ditado() {
+        let mut session = Session::default();
+        session.gesture(STARTED);
+        assert_eq!(
+            let_pass(&mut session, Step::Microphone),
+            [
+                Effect::ReportNoAnswer(Step::Microphone),
+                Effect::DiscardRecording(1)
+            ]
+        );
+        assert_eq!(session.widget(), error(Problem::Microphone));
+        // It opens after all, and is then discarded.
+        assert_eq!(session.on_recording_started(1, OPENED), []);
+        assert_eq!(session.widget(), error(Problem::Microphone));
+        assert_eq!(session.gesture(STARTED), started(2));
+    }
+
+    #[test]
+    fn a_recording_that_never_ends_ends_the_ditado() {
+        let mut session = recording();
+        assert_eq!(session.awaits(), None);
+        session.on_finish();
+        assert_eq!(
+            let_pass(&mut session, Step::Recording),
+            [
+                Effect::ReportNoAnswer(Step::Recording),
+                Effect::DiscardRecording(1),
+                Effect::TellCoreCancelled(1)
+            ]
+        );
+        assert_eq!(session.widget(), error(Problem::RecordingFailed));
+        assert_eq!(
+            session.on_recorded(1, DURATION, VOICE),
+            [Effect::DeleteAudio(1)]
+        );
+        assert_eq!(session.gesture(STARTED), started(2));
+    }
+
+    #[test]
+    fn a_field_of_origin_that_is_never_known_does_not_hold_the_ditado() {
+        let mut session = Session::default();
+        session.gesture(STARTED);
+        session.on_recording_started(1, OPENED);
+        session.on_finish();
+        session.on_recorded(1, DURATION, VOICE);
+        assert_eq!(
+            let_pass(&mut session, Step::Origin),
+            [
+                Effect::ReportNoAnswer(Step::Origin),
+                Effect::CheckForPassword(1)
+            ]
+        );
+        session.on_password_check(1, false);
+        let effects = session.answer(1, text("Olá!"));
+        let [Effect::Insert { origin, .. }] = &effects[..] else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(*origin, Err(Refusal::NotResponding));
+    }
+
+    #[test]
+    fn a_last_look_at_the_field_that_never_ends_does_not_hold_the_ditado() {
+        let mut session = without_origin();
+        assert_eq!(
+            let_pass(&mut session, Step::PasswordCheck),
+            [
+                Effect::ReportNoAnswer(Step::PasswordCheck),
+                ask(1, 1, DURATION)
+            ]
+        );
+    }
+
+    #[test]
+    fn the_core_is_asked_once_even_if_the_field_is_known_too_late() {
+        let mut session = Session::default();
+        session.gesture(STARTED);
+        session.on_recording_started(1, OPENED);
+        session.on_finish();
+        session.on_recorded(1, DURATION, VOICE);
+        let_pass(&mut session, Step::Origin);
+        assert_eq!(session.on_origin(1, origin()), []);
+        let_pass(&mut session, Step::PasswordCheck);
+        assert_eq!(session.on_origin(1, origin()), []);
+        assert_eq!(session.on_password_check(1, false), []);
+
+        // Its text must still not go anywhere.
+        assert_eq!(
+            session.on_password_check(1, true),
+            [
+                Effect::DeleteAudio(1),
+                Effect::TellCoreCancelled(1),
+                Effect::KeepNotice(1)
+            ]
+        );
+        assert_eq!(session.widget(), notice(Notice::PasswordField));
+    }
+
+    #[test]
+    fn a_core_that_never_answers_leaves_the_audio_for_a_retry() {
+        let mut session = processing();
+        assert_eq!(
+            let_pass(&mut session, Step::Answer),
+            [
+                Effect::ReportNoAnswer(Step::Answer),
+                Effect::Report(Failure::Silence)
+            ]
+        );
+        assert_eq!(session.widget(), error(Problem::Unavailable));
+        assert_eq!(session.on_retry(), [ask(2, 1, DURATION)]);
+        // It has a time of its own.
+        let_pass(&mut session, Step::Answer);
+        assert_eq!(session.widget(), error(Problem::Unavailable));
+    }
+
+    #[test]
+    fn a_text_whose_insertion_never_ends_is_copied() {
+        for is_pasting in [false, true] {
+            let mut session = inserting();
+            if is_pasting {
+                session.on_pasting(1);
+            }
+            assert_eq!(
+                let_pass(&mut session, Step::Insertion),
+                [
+                    Effect::ReportNoAnswer(Step::Insertion),
+                    Effect::Report(Failure::InsertionDied),
+                    copy("Olá!")
+                ]
+            );
+            // It goes on after all, and may still ask.
+            assert!(!session.on_pasting(1));
+            assert_eq!(session.on_inserted(1, Ok(Outcome::Inserted)), []);
+            session.on_copied(1, true);
+            assert_eq!(session.widget(), notice(Notice::Copied));
+        }
+    }
+
+    #[test]
+    fn a_copy_that_never_ends_leaves_the_audio_for_a_retry() {
+        let mut session = inserting();
+        session.on_inserted(1, Ok(Outcome::Refused(Refusal::NotEditable)));
+        assert_eq!(
+            let_pass(&mut session, Step::Copy),
+            [Effect::ReportNoAnswer(Step::Copy)]
+        );
+        assert_eq!(session.widget(), error(Problem::TextLost));
+        assert!(!session.takes_esc());
+        assert_eq!(session.on_copied(1, true), []);
+        assert_eq!(session.on_retry(), [ask(2, 1, DURATION)]);
+    }
+
+    #[test]
+    fn a_deadline_that_is_late_does_not_reach_what_the_ditado_waits_for_now() {
+        type Next = fn(&mut Session);
+        // Each one gets to where the Ditado waits for the next step.
+        const ROAD: [(Step, Next); 7] = [
+            (Step::Microphone, |session| {
+                session.on_recording_started(1, OPENED);
+                session.on_finish();
+            }),
+            (Step::Recording, |session| {
+                session.on_recorded(1, DURATION, VOICE);
+            }),
+            (Step::Origin, |session| {
+                session.on_origin(1, Err(Refusal::NotEditable));
+            }),
+            (Step::PasswordCheck, |session| {
+                session.on_password_check(1, false);
+            }),
+            (Step::Answer, |session| {
+                session.answer(1, text("Olá!"));
+            }),
+            (Step::Insertion, |session| {
+                session.on_inserted(1, Ok(Outcome::Refused(Refusal::NotEditable)));
+            }),
+            (Step::Copy, |session| {
+                session.on_copied(1, true);
+            }),
+        ];
+        let mut session = Session::default();
+        assert_eq!(session.awaits(), None);
+        session.gesture(STARTED);
+        let mut passed = vec![];
+        for (step, next) in ROAD {
+            let current = Some(Wait { id: 1, step });
+            assert_eq!(session.awaits(), current);
+            for late in &passed {
+                assert_eq!(session.on_deadline(*late, ANSWERED), []);
+                assert_eq!(session.awaits(), current);
+            }
+            passed.extend(current);
+            next(&mut session);
+        }
+        assert_eq!(session.awaits(), None);
+        for late in passed {
+            assert_eq!(session.on_deadline(late, ANSWERED), []);
+        }
+        assert_eq!(session.widget(), notice(Notice::Copied));
+
+        // Nor does it reach the next Ditado, in the same step.
+        session.gesture(STARTED);
+        let step = Step::Microphone;
+        assert_eq!(session.on_deadline(Wait { id: 1, step }, ANSWERED), []);
+        assert_eq!(session.widget(), WidgetState::Recording);
+    }
+
+    #[test]
+    fn no_deadline_cuts_off_something_that_would_still_answer() {
+        const LINE: Duration = Duration::from_millis(log_file::TURN_LIMIT_MS as u64);
+        let retry = insertion::RETRY_INTERVAL;
+        let field = insertion::FIELD_LIMIT + retry + desktop::FIELD_READ_LIMIT;
+        let clipboard = |limit| limit + clipboard::RETRY_INTERVAL;
+        let insertion = insertion::RELEASE_LIMIT
+            + retry
+            + field
+            + clipboard(desktop::CLIPBOARD_LIMIT)
+            + desktop::FIELD_READ_LIMIT
+            + insertion::CONFIRMATION_LIMIT
+            + retry
+            + desktop::FIELD_READ_LIMIT
+            + clipboard(desktop::CLIPBOARD_LIMIT);
+        for (step, longest) in [
+            (Step::Recording, Step::Microphone.limit() + LINE * 4),
+            (Step::Origin, field),
+            (Step::PasswordCheck, desktop::FIELD_READ_LIMIT),
+            (Step::Insertion, insertion + LINE * 5),
+            (Step::Copy, clipboard(desktop::COPY_LIMIT) + LINE * 3),
+        ] {
+            let slack = step.limit().saturating_sub(longest);
+            assert!(slack >= Duration::from_secs(1), "{step:?}: {longest:?}");
+        }
     }
 
     #[test]

@@ -69,9 +69,15 @@ Widget or from the tray menu. The General section of the settings has the FAB, a
 button that is always on the screen to dictate with the mouse, the start with
 Windows, and the sounds.
 
-The log file tells, with the date and time, when a dictation fails, when its
-text could not be cleaned or may not be in the field, and when the microphone,
-the keyboard hook, Credential Manager or a window has a problem. It also has the
+A dictation always ends. When a part of it crashes, does not get a thread from
+Windows or does not answer within its deadline (`src-tauri/src/session.rs`), the
+dictation goes on without it if it can, or ends in an error, and the next one can
+start. A text whose insertion is stuck is left in the clipboard.
+
+The log file tells, with the date and time, when a dictation fails or gives up
+waiting for something, when its text could not be cleaned or may not be in the
+field, and when the microphone, the keyboard hook, Credential Manager or a window
+has a problem. It also has the
 duration and the loudness of each finished recording, only as numbers, to adjust
 what counts as silent. When the app crashes (a panic in Rust), it has the place in
 the code and the name of the thread, or `unknown` if the thread is not one that

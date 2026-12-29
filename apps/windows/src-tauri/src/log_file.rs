@@ -31,7 +31,7 @@ use crate::{
     cause::Cause,
     insertion::{CopyError, Outcome},
     screens,
-    session::{Failure, Warning},
+    session::{Failure, Step, Warning},
     threads::ThreadName,
 };
 
@@ -41,6 +41,7 @@ pub enum Line<'a> {
     NotStarted(Cause),
     /// Never its message, which may have a secret.
     Panicked(ThreadName, &'a Location<'a>),
+    ThreadNotStarted(ThreadName, Cause),
     KeyboardFailed(Cause),
     RecordingFailed(Cause),
     RecordingCut(Cause),
@@ -57,6 +58,7 @@ pub enum Line<'a> {
     NothingHeard,
     Warned(Warning),
     DitadoFailed(Failure),
+    NoAnswer(Step),
     MaybeNotInserted(&'a Outcome),
     TextNotCopied(&'a CopyError),
     ClipboardNotGivenBack(&'a CopyError),
@@ -91,6 +93,9 @@ impl fmt::Display for Line<'_> {
             Self::Panicked(thread, place) => {
                 write!(f, "OpenMic panicked at {place}, in the thread: {thread}")
             }
+            Self::ThreadNotStarted(thread, cause) => {
+                write!(f, "Windows gave no thread for: {thread}: {cause}")
+            }
             Self::KeyboardFailed(cause) => write!(f, "Could not listen to the keyboard: {cause}"),
             Self::RecordingFailed(cause) => write!(f, "Could not record: {cause}"),
             Self::RecordingCut(cause) => {
@@ -115,6 +120,9 @@ impl fmt::Display for Line<'_> {
             }
             Self::Warned(warning) => write!(f, "About the text of the Ditado: {warning:?}"),
             Self::DitadoFailed(failure) => write!(f, "The Ditado failed: {failure:?}"),
+            Self::NoAnswer(step) => {
+                write!(f, "The Ditado gave up waiting for a step: {step:?}")
+            }
             Self::MaybeNotInserted(outcome) => {
                 write!(f, "The text may not be in the field: {outcome:?}")
             }
@@ -200,7 +208,7 @@ fn write_to(line: &Line, mut terminal: impl Write, file: Option<&LogFile>) {
 /// Of each of the two files.
 const MAX_BYTES: u64 = 1_000_000;
 /// A write takes much less. The Ditado waits for it.
-const TURN_LIMIT_MS: u32 = 500;
+pub const TURN_LIMIT_MS: u32 = 500;
 
 struct LogFile {
     folder: PathBuf,
@@ -502,6 +510,10 @@ mod tests {
             Line::OpenCheckFailed(of_windows().into()),
             Line::NotStarted(Cause::of_start(of_start.as_ref())),
             Line::Panicked(ThreadName::of(Some(secret)), place),
+            Line::ThreadNotStarted(
+                ThreadName::of(Some(secret)),
+                io::Error::other(secret).into(),
+            ),
             Line::KeyboardFailed(of_windows().into()),
             Line::RecordingFailed(io::Error::other(secret).into()),
             Line::RecordingFailed(hound::Error::IoError(io::Error::other(secret)).into()),
@@ -522,6 +534,7 @@ mod tests {
             Line::NothingHeard,
             Line::Warned(Warning::CleanupUnavailable),
             Line::DitadoFailed(Failure::InsertionDied),
+            Line::NoAnswer(Step::Insertion),
             Line::TextNotCopied(&copy_error),
             Line::ClipboardNotGivenBack(&copy_error),
             Line::KeyNotKept,
@@ -544,10 +557,10 @@ mod tests {
             lines.extend(of_tauri);
         }
         let (name_of, names) = variants!(
-            AlreadyOpen OpenCheckFailed NotStarted Panicked KeyboardFailed
+            AlreadyOpen OpenCheckFailed NotStarted Panicked ThreadNotStarted KeyboardFailed
             RecordingFailed RecordingCut
             RecordingLost MicrophoneFailed AudioNotRead AudioLeftBehind Recorded
-            NothingHeard Warned DitadoFailed MaybeNotInserted
+            NothingHeard Warned DitadoFailed NoAnswer MaybeNotInserted
             TextNotCopied ClipboardNotGivenBack MainWebviewNotReached
             DiagnosticsNotUpdated KeyNotKept VaultFailed WindowsSettingsNotOpened
             WindowNotShown WindowNotHidden WidgetNotUpdated WidgetNotMoved

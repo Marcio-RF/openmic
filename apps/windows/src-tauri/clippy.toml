@@ -1,5 +1,5 @@
 disallowed-methods = [
-  { path = "std::thread::spawn", reason = "use `threads::spawn`, so that the log can tell which thread panicked" },
+  { path = "std::thread::spawn", reason = "use `threads::spawn`, which gives a failure if there is no thread, and lets the log tell which one panicked" },
   # They give the focus to the window. The Widget must never have it: the text
   # goes to the field in focus.
   { path = "tauri::webview::WebviewWindow::show", reason = "use `screens::show`, or `widget.rs` for the Widget" },

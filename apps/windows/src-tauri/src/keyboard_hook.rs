@@ -32,6 +32,7 @@ use windows::Win32::{
 };
 
 use crate::{
+    cause::Cause,
     escape::Escape,
     gesture::{HeldKeys, Key, KeyEvent},
     threads::{self, ThreadName},
@@ -70,7 +71,7 @@ pub fn take_esc(takes: bool) {
 pub fn spawn(
     events: Sender<KeyEvent>,
     on_installed: impl FnOnce(windows::core::Result<()>) + Send + 'static,
-) {
+) -> Result<(), Cause> {
     threads::spawn(ThreadName::KEYBOARD_HOOK, move || {
         LISTENER.with(|listener| {
             let _ = listener.set(Listener {
@@ -87,7 +88,8 @@ pub fn spawn(
         // SAFETY: `message` is valid for the call. The loop only exists for
         // Windows to run the callback: nothing posts messages to this thread.
         while unsafe { GetMessageW(&mut message, None, 0, 0) }.as_bool() {}
-    });
+    })
+    .map(drop)
 }
 
 /// The slowest that the callback has been since the app opened.

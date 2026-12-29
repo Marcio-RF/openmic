@@ -119,7 +119,8 @@ fn within(
     threads::spawn(ThreadName::FIELD_READER, move || {
         // It only fails if the time was over and nobody waits any more.
         let _ = sender.send(read());
-    });
+    })
+    .map_err(FieldError::Failed)?;
     match result.recv_timeout(limit) {
         Ok(Ok(field)) => Ok(field),
         Ok(Err(error)) if error.code().0.cast_unsigned() == UIA_E_TIMEOUT => {

@@ -53,6 +53,7 @@ const OF_CREDENTIAL_MANAGER: [&str; 5] = [
 ];
 
 impl Cause {
+    pub const RECORDER_PANICKED: Self = Self(Kind::Known("the recorder panicked"));
     pub const WRITER_PANICKED: Self = Self(Kind::Known("the writer panicked"));
 
     /// Why the app could not start: any error that `set_up` or Tauri gives.
@@ -61,6 +62,8 @@ impl Cause {
             Self::of_tauri(error)
         } else if let Some(error) = error.downcast_ref::<KeyError>() {
             Self(Kind::Known(error.text()))
+        } else if let Some(cause) = error.downcast_ref::<Self>() {
+            cause.clone()
         } else if error.is::<reqwest::Error>() {
             Self(Kind::Known("the HTTP client could not be made"))
         } else {
@@ -153,6 +156,9 @@ impl From<tauri_plugin_opener::Error> for Cause {
     }
 }
 
+/// Some steps of the start fail with one.
+impl std::error::Error for Cause {}
+
 impl fmt::Display for Cause {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.0 {
@@ -192,7 +198,7 @@ mod tests {
         const SECRET: &str = "a senha do cofre";
         let of_http = reqwest::Client::builder().user_agent("\n").build();
         let of_os = || io::Error::from_raw_os_error(5);
-        let errors: [(Box<dyn std::error::Error>, &str); 9] = [
+        let errors: [(Box<dyn std::error::Error>, &str); 10] = [
             (KeyError::Vault.into(), "Credential Manager failed"),
             (
                 of_http.unwrap_err().into(),
@@ -217,6 +223,7 @@ mod tests {
                 "an unexpected error",
             ),
             (SECRET.into(), "an unexpected error"),
+            (Cause::from(of_os()).into(), &of_os().to_string()),
         ];
         for (error, expected) in errors {
             assert_eq!(Cause::of_start(error.as_ref()).to_string(), expected);
