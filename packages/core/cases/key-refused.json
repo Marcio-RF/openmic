@@ -1,41 +1,16 @@
 {
+  "base": "key-valid",
   "description": "A key that Groq does not recognize is refused",
-  "documents": {},
-  "clock": "2026-01-02T03:04:05.000Z",
-  "systemLanguage": "pt-BR",
-  "http": [
-    {
-      "type": "response",
-      "status": 401,
-      "headers": {
-        "content-type": "application/json"
-      },
-      "body": {
-        "error": {
-          "message": "Invalid API Key",
-          "type": "invalid_request_error",
-          "code": "invalid_api_key"
-        }
-      }
-    }
-  ],
-  "call": {
-    "operation": "validateKey",
-    "input": null
-  },
-  "expect": {
-    "result": {
-      "value": {
-        "type": "refused"
+  "change": {
+    "http.0.status": 401,
+    "http.0.body": {
+      "error": {
+        "message": "Invalid API Key",
+        "type": "invalid_request_error",
+        "code": "invalid_api_key"
       }
     },
-    "requests": [
-      {
-        "method": "GET",
-        "url": "https://api.groq.com/openai/v1/models",
-        "timeoutMs": 10000
-      }
-    ],
-    "documents": {}
-  }
+    "expect.result.value.type": "refused"
+  },
+  "remove": ["documents", "clock", "systemLanguage"]
 }

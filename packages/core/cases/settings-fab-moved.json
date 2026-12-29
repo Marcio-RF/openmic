@@ -1,42 +1,11 @@
 {
+  "base": "settings-stored",
   "description": "The place of the FAB is stored with the other options of Windows",
-  "documents": {
-    "settings": {
-      "version": 1,
-      "data": {
-        "sounds": false,
+  "change": {
+    "call": {
+      "operation": "changeSettings",
+      "input": {
         "windows": {
-          "showFab": true,
-          "startWithWindows": false,
-          "fabPosition": {
-            "x": -1200,
-            "y": 640
-          }
-        }
-      }
-    }
-  },
-  "clock": "2026-01-02T03:04:05.000Z",
-  "systemLanguage": "pt-BR",
-  "http": [],
-  "call": {
-    "operation": "changeSettings",
-    "input": {
-      "windows": {
-        "fabPosition": {
-          "x": 10,
-          "y": 20
-        }
-      }
-    }
-  },
-  "expect": {
-    "result": {
-      "value": {
-        "sounds": false,
-        "windows": {
-          "showFab": true,
-          "startWithWindows": false,
           "fabPosition": {
             "x": 10,
             "y": 20
@@ -44,19 +13,20 @@
         }
       }
     },
-    "requests": [],
-    "documents": {
-      "settings": {
-        "version": 1,
-        "data": {
-          "sounds": false,
-          "windows": {
-            "showFab": true,
-            "startWithWindows": false,
-            "fabPosition": {
-              "x": 10,
-              "y": 20
-            }
+    "expect.result.value.windows.fabPosition.x": 10,
+    "expect.result.value.windows.fabPosition.y": 20
+  },
+  "add": {
+    "expect.documents.settings": {
+      "version": 1,
+      "data": {
+        "sounds": false,
+        "windows": {
+          "showFab": true,
+          "startWithWindows": false,
+          "fabPosition": {
+            "x": 10,
+            "y": 20
           }
         }
       }

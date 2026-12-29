@@ -1,4 +1,4 @@
-import embedded from "./models.v1.json";
+import embedded from "./models.v1.json" with { type: "json" };
 
 /**
  * The file `models.v1.json`, which says what each step of a Ditado asks Groq

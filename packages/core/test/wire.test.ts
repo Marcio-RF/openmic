@@ -15,7 +15,7 @@ import httpResult from "../wire/http-result.json";
 import storage from "../wire/storage.json";
 import systemLanguage from "../wire/system-language.json";
 import { FakeClock, FakeHttp, FakeStorage, FakeSystem } from "./fakes";
-import { parseWithModels } from "./run-case";
+import { parseWithModels } from "./expand-cases.ts";
 
 // The files in `wire/` have what crosses between the core and its adapters.
 // The Rust tests of the Windows app read them too. The annotations below only
