@@ -148,6 +148,24 @@ fn each_window_can_call_only_its_own_commands() {
     }
 }
 
+/// The effects of a Ditado wait for the main thread, and in development that thread
+/// prints the message of a panic, which could have the Groq key.
+#[test]
+fn the_commands_of_the_ditado_and_of_the_key_are_not_on_the_main_thread() {
+    let sources = [include_str!("dictation.rs"), include_str!("groq_key.rs")];
+    let on_the_main_thread: Vec<_> = sources
+        .iter()
+        .flat_map(|source| source.split("#[tauri::command").skip(1))
+        .filter(|command| !command.starts_with("(async)]"))
+        .map(|command| {
+            let (_, name) = command.split_once("fn ").unwrap();
+            name.split('(').next().unwrap()
+        })
+        .collect();
+    // It only reads the state.
+    assert_eq!(on_the_main_thread, ["widget_state"]);
+}
+
 #[test]
 fn the_commands_are_found_in_any_form_of_the_call() {
     let source = r#"
