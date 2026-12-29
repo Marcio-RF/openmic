@@ -1,75 +1,14 @@
-import type { Core, HttpRequest, JsonValue, Ports } from "../src/index";
-import { EMBEDDED_FINGERPRINT } from "../src/models";
-import models from "../../../models.v1.json";
+import type { Core, JsonValue, Ports } from "../src/index";
+import type { CoreCase, Observed } from "./expand-cases.ts";
 import {
   FakeClock,
   FakeHttp,
   FakeStorage,
   FakeSystem,
   throughJson,
-  type ScheduledHttpResult,
 } from "./fakes";
 
-/**
- * The format of the files in `cases/`. Every field is required, except `tookMs`.
- *
- * `{{cleanup.default.prompt}}` and `{{cleanup.reserve.prompt}}` stand for those
- * prompts of `models.v1.json`, and `{{embedded.fingerprint}}` for what tells the
- * copy in the app from another, so that a change to the file does not change the
- * cases. In a request of the Limpeza, `{{maxTokens}}` stands for the limit of
- * the answer, by the words of its `<ditado>`, and `{{maxTokensWithReasoning}}`
- * for that of a model that reasons. `dictation-transcribed.json` and
- * `cleanup-reserve-model-not-found.json` have the real numbers.
- */
-export interface CoreCase {
-  description: string;
-  documents: Record<string, JsonValue>;
-  clock: string;
-  /** The language tag of the system, such as `pt-BR`. */
-  systemLanguage: string;
-  http: ScheduledHttpResult[];
-  call: { operation: keyof Core; input: JsonValue };
-  expect: Observed;
-}
-
-/** Reads a JSON file of the tests, with the values in their places. */
-export function parseWithModels(json: string): unknown {
-  return JSON.parse(json, (key, value: unknown) =>
-    key === "value"
-      ? withMaxTokens(value)
-      : typeof value === "string"
-        ? value
-            .replace(
-              /\{\{cleanup\.(default|reserve)\.prompt\}\}/,
-              (_, role: "default" | "reserve") => models.cleanup[role].prompt,
-            )
-            .replace("{{embedded.fingerprint}}", EMBEDDED_FINGERPRINT)
-        : value,
-  );
-}
-
-/** The body of a Limpeza, with the number in its place. */
-function withMaxTokens(value: unknown): unknown {
-  const body = value as {
-    max_completion_tokens?: unknown;
-    messages: [unknown, { content: string }];
-  } | null;
-  const margin = { "{{maxTokens}}": 64, "{{maxTokensWithReasoning}}": 576 }[
-    String(body?.max_completion_tokens)
-  ];
-  if (!body || margin === undefined) return value;
-  const words = body.messages[1].content.split(" ").length;
-  return { ...body, max_completion_tokens: words * 3 + margin };
-}
-
-export interface Observed {
-  /** What the call returned, or the name of the error it threw. */
-  result: { value: JsonValue } | { error: string };
-  requests: HttpRequest[];
-  /** Only the documents the call wrote, in their final state. */
-  documents: Record<string, JsonValue>;
-}
-
+/** Runs a case in full, which has no base and no placeholder. */
 export async function runCase(
   createCore: (ports: Ports) => Core,
   {
@@ -81,14 +20,37 @@ export async function runCase(
     expect: expected,
   }: CoreCase,
 ): Promise<Observed> {
-  const fakeClock = new FakeClock(clock);
-  const http = new FakeHttp(scheduled, fakeClock);
-  const storage = new FakeStorage(documents);
+  /** The core may take the error of a missing port for a failure of the platform. */
+  const usedWithout = new Set<keyof CoreCase>();
+  const without = (field: keyof CoreCase): Error => {
+    usedWithout.add(field);
+    return new Error(`The core used a port without \`${field}\` in the case`);
+  };
+
+  // Without a clock, nobody sees the time that the responses take.
+  const fakeClock = new FakeClock(clock ?? "1970-01-01T00:00:00.000Z");
+  const http = new FakeHttp(scheduled ?? [], fakeClock);
+  const storage = new FakeStorage(documents ?? {});
   const core = createCore({
-    http,
-    storage,
-    clock: fakeClock,
-    system: new FakeSystem(systemLanguage),
+    http: scheduled ? http : { send: () => Promise.reject(without("http")) },
+    storage: documents
+      ? storage
+      : {
+          read: () => Promise.reject(without("documents")),
+          write: () => Promise.reject(without("documents")),
+        },
+    clock:
+      clock === undefined
+        ? {
+            now: () => {
+              throw without("clock");
+            },
+          }
+        : fakeClock,
+    system:
+      systemLanguage === undefined
+        ? { language: () => Promise.reject(without("systemLanguage")) }
+        : new FakeSystem(systemLanguage),
   });
   // A case is untyped JSON, so the core is called the way Kotlin will call it.
   const operations = core as unknown as Record<
@@ -112,6 +74,10 @@ export async function runCase(
   // need microtasks, which are all over by the next task.
   await new Promise((resolve) => setTimeout(resolve));
 
+  if (usedWithout.size > 0) {
+    const fields = [...usedWithout].join();
+    throw new Error(`The core used ports without ${fields} in the case`);
+  }
   if (http.unused > 0) {
     throw new Error(`${String(http.unused)} scheduled HTTP responses not used`);
   }

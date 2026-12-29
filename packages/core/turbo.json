@@ -1,0 +1,10 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      // The cache only adds files. With it, the expanded copy of a case that was
+      // deleted would stay in `dist/cases`. The build takes about a second.
+      "cache": false
+    }
+  }
+}

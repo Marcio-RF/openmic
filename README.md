@@ -27,7 +27,7 @@ You need Node 22.18 or newer and [pnpm](https://pnpm.io).
 ```sh
 pnpm install
 pnpm check   # lint, types and tests of every package
-pnpm build   # bundles of the core, in packages/core/dist
+pnpm build   # bundles and expanded cases of the core, in packages/core/dist
 ```
 
 GitHub Actions runs `pnpm check` on every push and pull request, on Linux. The
@@ -114,10 +114,27 @@ Node or browser API. HTTP, storage, the clock and the language of the system are
 ports that each platform provides (`packages/core/src/ports.ts`).
 
 Its tests are JSON files in `packages/core/cases`. Each one gives the stored
-documents, the clock, the system language, the scheduled HTTP responses and a call, and states the
-expected result, HTTP requests and written documents. To add a test, add a file:
-the format is `CoreCase` in `packages/core/test/run-case.ts`. Every case runs
-against both the source and the QuickJS bundle.
+documents, the clock, the system language, the scheduled HTTP responses and a
+call, and states the expected result, HTTP requests and written documents. The
+first four are the ports: the core may not use one that the case does not have.
+Every case runs against both the source and the QuickJS bundle.
+
+To add a test, add a file. It can have a whole case, or name another one as its
+`base` and give only the differences:
+
+```json
+{
+  "base": "dictation-reserve-offline",
+  "description": "With both models marked as offline, the reserve is still asked",
+  "add": { "documents.model-status.data.offline.1": "whisper-large-v3" }
+}
+```
+
+Besides `add`, there are `change`, which also has a value for each path, and
+`remove`, a list of paths. The formats are `CoreCase` and `CaseDifferences` in
+`packages/core/test/expand-cases.ts`. A change to a case also reaches those that
+start from it. `pnpm build` writes every case in full in
+`packages/core/dist/cases`, for the runners that are not in TypeScript.
 
 `models.v1.json` has the default and the reserve model of the transcription and
 of the cleanup of the text, each with its parameters and, for the cleanup, its
