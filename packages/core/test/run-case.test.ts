@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { Core, Ports } from "../src/index";
 import type { CoreCase } from "./expand-cases.ts";
-import { runCase } from "./run-case";
+import { runCase, type CoreModule } from "./run-case";
 
 const withoutPorts: CoreCase = {
   description: "",
@@ -11,14 +11,15 @@ const withoutPorts: CoreCase = {
 const request = { method: "GET", url: "https://a.test", timeoutMs: 1 } as const;
 
 /** A core whose only operation uses the ports, and gives nothing back. */
-const coreThat =
-  (use: (ports: Ports) => unknown) =>
-  (ports: Ports): Core =>
+const coreThat = (use: (ports: Ports) => unknown): CoreModule => ({
+  createCore: (ports) =>
     ({
       settings: async () => {
         await use(ports);
       },
-    }) as unknown as Core;
+    }) as unknown as Core,
+  checkPorts: () => Promise.reject(new Error("Not in these tests")),
+});
 
 const uses: [string, (ports: Ports) => unknown][] = [
   ["http", ({ http }) => http.send(request)],

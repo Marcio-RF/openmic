@@ -36,9 +36,12 @@ export interface CoreCase {
   /** The language tag of the system, such as `pt-BR`. */
   systemLanguage?: string;
   http?: ScheduledHttpResult[];
-  call: { operation: keyof Core; input: JsonValue };
+  call: { operation: Operation; input: JsonValue };
   expect: Observed;
 }
+
+/** What a case can call: the operations of the core, and the port check. */
+export type Operation = keyof Core | "checkPorts";
 
 export interface Observed {
   /** What the call returned, or the name of the error it threw. */

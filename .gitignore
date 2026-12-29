@@ -6,6 +6,7 @@ dist/
 build/
 target/
 .gradle/
+.kotlin/
 *.tsbuildinfo
 # Written by every build of the Windows app
 apps/windows/src-tauri/gen/

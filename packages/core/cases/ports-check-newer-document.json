@@ -1,0 +1,10 @@
+{
+  "base": "ports-check",
+  "description": "A document from a newer app is an error, and it is not overwritten",
+  "change": {
+    "documents.port-check": { "version": 2, "data": {} },
+    "http.0": { "type": "network-error" },
+    "expect.result": { "error": "UnsupportedDocumentVersionError" }
+  },
+  "remove": ["expect.documents.port-check"]
+}
