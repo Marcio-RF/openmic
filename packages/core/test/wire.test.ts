@@ -124,9 +124,13 @@ test("the adapters are tested with the documents that the core stores", async ()
       parseWithModels(JSON.stringify(storage.written)),
     );
   });
-  expect(read.mock.settledResults.map(({ value }) => value as unknown)).toEqual(
-    Object.keys(storage.written).map(() => storage.neverWritten),
+  // Some are read more than once before the first write.
+  expect(new Set(read.mock.calls.map(([name]) => name))).toEqual(
+    new Set(Object.keys(storage.written)),
   );
+  for (const { value } of read.mock.settledResults) {
+    expect(value).toEqual(storage.neverWritten);
+  }
 });
 
 test.each([
