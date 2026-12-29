@@ -15,7 +15,6 @@ export { DictationCancelled } from "./dictation";
 export type {
   Cancellation,
   DictatedText,
-  DictationError,
   DictationResult,
   DictationWarning,
   Recording,
@@ -32,6 +31,7 @@ export type {
   SettingsChange,
   WindowsSettings,
 } from "./settings";
+export type { DictationError } from "./transcription";
 
 export interface Core {
   /** Checks with Groq the key that the platform has saved. */
@@ -71,7 +71,7 @@ export function createCore(ports: Ports, modelsFile?: ModelsFile): Core {
   return {
     validateKey: () => validateKey(ports),
     processDictation: (recording, cancellation = { cancelled: false }) =>
-      processDictation(ports, models, modelStatus, recording, cancellation),
+      processDictation({ ports, models, modelStatus }, recording, cancellation),
     refreshModels: () => models.refresh(),
     settings: () => settings.read(),
     changeSettings: (change) => settings.change(change),
