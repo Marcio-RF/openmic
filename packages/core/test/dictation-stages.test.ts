@@ -35,10 +35,17 @@ function coreWith(
 }
 
 test("a Ditado cancelled during a transcription that fails is cancelled, without the error", async () => {
-  const { core } = coreWith([response(401, "")]);
+  const { http, core } = coreWith([response(401, "")]);
+  const cancellation = { cancelled: false };
+  const send = http.send.bind(http);
+  vi.spyOn(http, "send").mockImplementation((request) => {
+    cancellation.cancelled = true;
+    return send(request);
+  });
   await expect(
-    core.processDictation(recording, { cancelled: true }),
+    core.processDictation(recording, cancellation),
   ).rejects.toBeInstanceOf(DictationCancelled);
+  expect(http.requests[0]?.method).toBe("POST");
 });
 
 // The default model of the transcription is gone, which is worth storing.
