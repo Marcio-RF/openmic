@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 
 /** What Android gives the core: `Ports` in `packages/core/src/ports.ts`. */
-class Ports(val http: HttpPort, val storage: StoragePort, val clock: ClockPort)
+class Ports(val http: HttpPort, val storage: StoragePort, val clock: ClockPort, val system: SystemPort)
 
 interface HttpPort {
     /** Throws only when the request could not be sent at all. */
@@ -22,6 +22,11 @@ interface StoragePort {
 fun interface ClockPort {
     /** Milliseconds since the Unix epoch. */
     fun now(): Long
+}
+
+fun interface SystemPort {
+    /** The language tag of the system, such as `pt-BR`. Empty when it is not known. */
+    suspend fun language(): String
 }
 
 @Serializable

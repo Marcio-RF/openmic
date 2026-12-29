@@ -3,10 +3,13 @@ package io.github.marciorf.openmic.core
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -98,6 +101,21 @@ class HttpAdapterTest {
     }
 
     @Test
+    fun `the models file is asked of GitHub without an authorization`() {
+        val request = Json.decodeFromJsonElement<HttpRequest>(wire("http-request.json").getValue("models"))
+        val address = request.url.toHttpUrl()
+        assertEquals("raw.githubusercontent.com", address.host)
+        server.enqueue(MockResponse.Builder().body("{}").build())
+
+        val result = send(request.copy(url = server.url(address.encodedPath).toString())) as HttpResult.Response
+
+        assertEquals("{}", result.body)
+        val received = server.takeRequest()
+        assertEquals("GET /Marcio-RF/openmic/main/models.v1.json HTTP/1.1", received.requestLine)
+        assertNull(received.headers["Authorization"])
+    }
+
+    @Test
     fun `an address with a user and a password is refused`() {
         assertThrows(IllegalArgumentException::class.java) {
             send(request().copy(url = url.replace("http://", "http://user:password@")))
@@ -119,7 +137,7 @@ class HttpAdapterTest {
         """
         val input = JsonObject(mapOf("url" to JsonPrimitive(url), "fileRef" to JsonPrimitive("speech.m4a")))
 
-        val answer = Core.load(bundle, Ports(HttpAdapter(files.root), DocumentFolder(files.root)) { 0 })
+        val answer = Core.load(bundle, Ports(HttpAdapter(files.root), DocumentFolder(files.root), { 0 }, { "" }))
             .use { it.call("upload", input) }
 
         assertEquals(JsonPrimitive("response"), answer)

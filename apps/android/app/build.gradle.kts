@@ -49,7 +49,9 @@ android {
 
     testOptions {
         unitTests.all {
-            it.inputs.dir(core.dir("cases")).withPropertyName("coreCases").withPathSensitivity(PathSensitivity.RELATIVE)
+            // The cases in full, which the build of the core writes.
+            it.inputs.dir(core.dir("dist/cases")).withPropertyName("coreCases").withPathSensitivity(PathSensitivity.RELATIVE)
+            it.inputs.dir(core.dir("wire")).withPropertyName("coreWire").withPathSensitivity(PathSensitivity.RELATIVE)
             it.inputs.file(coreBundle).withPropertyName("coreBundle").withPathSensitivity(PathSensitivity.NONE)
             it.systemProperty("openmic.core", core.asFile.path)
         }

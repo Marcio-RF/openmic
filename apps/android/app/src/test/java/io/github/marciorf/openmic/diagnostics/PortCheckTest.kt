@@ -33,7 +33,7 @@ class PortCheckTest {
         val http = object : HttpPort {
             override suspend fun send(request: HttpRequest) = response
         }
-        return Core.load(coreBundle, Ports(http, DocumentFolder(documents.root)) { NOW }).use {
+        return Core.load(coreBundle, Ports(http, DocumentFolder(documents.root), { NOW }, { "" })).use {
             Json.decodeFromJsonElement(it.call("checkPorts"))
         }
     }

@@ -46,6 +46,24 @@ class CoreTest {
     }
 
     @Test
+    fun `work that a call leaves in the background ends after the answer, without another call`() = test {
+        val response = CompletableDeferred<HttpResult>()
+        val written = CompletableDeferred<JsonElement>()
+        val storage = object : StoragePort by NoStorage {
+            override suspend fun write(name: String, document: JsonElement) {
+                written.complete(document)
+            }
+        }
+        val start = "{ start: () => { http.send($REQUEST).then((r) => storage.write('late', r.type)); return 'started'; } }"
+        load(start, http { response.await() }, storage).use { core ->
+            assertEquals(JsonPrimitive("started"), core.call("start"))
+
+            response.complete(HttpResult.Timeout)
+            assertEquals(JsonPrimitive("timeout"), written.await())
+        }
+    }
+
+    @Test
     fun `the state of the core stays from one call to the next`() = test {
         load("(() => { let count = 0; return { next: () => ++count }; })()").use { core ->
             core.call("next")
@@ -143,12 +161,16 @@ class CoreTest {
         withTimeout(10_000) { block() }
     }
 
-    private suspend fun load(operations: String, http: HttpPort = http { HttpResult.Timeout }) = Core.load(
-        "var OpenMicCore = { createCore: ({ http, storage, clock }) => ($operations), checkPorts: () => {} };",
-        ports(http),
+    private suspend fun load(
+        operations: String,
+        http: HttpPort = http { HttpResult.Timeout },
+        storage: StoragePort = NoStorage,
+    ) = Core.load(
+        "var OpenMicCore = { createCore: ({ http, storage, clock, system }) => ($operations), checkPorts: () => {} };",
+        ports(http, storage),
     )
 
-    private fun ports(http: HttpPort) = Ports(http, NoStorage) { 0 }
+    private fun ports(http: HttpPort, storage: StoragePort = NoStorage) = Ports(http, storage, { 0 }, { "" })
 
     private fun http(send: suspend (HttpRequest) -> HttpResult) = object : HttpPort {
         override suspend fun send(request: HttpRequest) = send(request)

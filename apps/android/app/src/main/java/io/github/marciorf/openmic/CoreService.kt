@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.res.Resources
 import android.graphics.drawable.Icon
 import android.os.Binder
 import android.os.Build
@@ -14,11 +15,11 @@ import android.os.IBinder
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.MainThread
-import io.github.marciorf.openmic.core.ClockPort
 import io.github.marciorf.openmic.core.Core
 import io.github.marciorf.openmic.core.DocumentFolder
 import io.github.marciorf.openmic.core.HttpAdapter
 import io.github.marciorf.openmic.core.Ports
+import io.github.marciorf.openmic.core.SystemAdapter
 import io.github.marciorf.openmic.core.keepOpen
 import io.github.marciorf.openmic.diagnostics.Diagnostics
 import io.github.marciorf.openmic.diagnostics.DiagnosticsActivity
@@ -71,9 +72,12 @@ class CoreService : Service() {
         core = scope.keepOpen(Dispatchers.IO) {
             val bundle = assets.open("core.quickjs.js").bufferedReader().use { it.readText() }
             val http = HttpAdapter(File(cacheDir, "audio"))
-            Core.load(bundle, Ports(http, DocumentFolder(File(filesDir, "documents")), ClockPort(System::currentTimeMillis)))
+            val storage = DocumentFolder(File(filesDir, "documents"))
+            val system = SystemAdapter { Resources.getSystem().configuration.locales[0] }
+            Core.load(bundle, Ports(http, storage, System::currentTimeMillis, system))
         }
         checkPorts()
+        refreshModels()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -101,9 +105,9 @@ class CoreService : Service() {
     suspend fun call(operation: String, input: JsonElement = JsonNull): JsonElement = core.await().call(operation, input)
 
     /**
-     * Makes the core use its three ports. The result goes to [diagnostics] and
-     * to the notification. It does nothing while a check runs, because two at
-     * the same time would count as one in the document.
+     * Makes the core use HTTP, storage and the clock. The result goes to
+     * [diagnostics] and to the notification. It does nothing while a check runs,
+     * because two at the same time would count as one in the document.
      */
     @MainThread
     fun checkPorts() {
@@ -116,6 +120,19 @@ class CoreService : Service() {
             state.update { it.copy(lastCheck = result) }
             Log.i(TAG, "${state.value}")
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification())
+        }
+    }
+
+    /** For each start of the service. The core takes other calls while it waits for the file. */
+    private fun refreshModels() {
+        scope.launch {
+            try {
+                call("refreshModels")
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.e(TAG, "The models file could not be read", error)
+            }
         }
     }
 

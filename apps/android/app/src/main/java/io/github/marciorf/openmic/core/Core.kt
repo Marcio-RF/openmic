@@ -8,9 +8,11 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -34,6 +36,7 @@ class Core private constructor(private val quickJs: QuickJs) : AutoCloseable {
     private val calls = Channel<Call>(Channel.UNLIMITED)
     private val answers = ConcurrentHashMap<Long, CompletableDeferred<JsonElement>>()
     private val lastId = AtomicLong()
+    private val serving = CoroutineScope(job + Dispatchers.Default).launch(start = CoroutineStart.LAZY) { serve() }
 
     /** Calls an operation of `Core` in `packages/core/src/index.ts`, or `checkPorts`. */
     suspend fun call(operation: String, input: JsonElement = JsonNull): JsonElement {
@@ -41,12 +44,21 @@ class Core private constructor(private val quickJs: QuickJs) : AutoCloseable {
         val answer = CompletableDeferred<JsonElement>(job)
         answers[id] = answer
         try {
-            calls.trySend(Call(id, operation, input))
+            calls.trySend(Call(id, operation, input)).getOrThrow()
             return answer.await()
         } finally {
             answers.remove(id)
             answer.cancel()
         }
+    }
+
+    /**
+     * Takes no more calls, and returns when the core has nothing left to do, also
+     * in the background. The app never stops like this: it is for the tests.
+     */
+    internal suspend fun finish() {
+        calls.close()
+        serving.join()
     }
 
     /** The calls in progress are cancelled. */
@@ -66,6 +78,7 @@ class Core private constructor(private val quickJs: QuickJs) : AutoCloseable {
             ports.storage.write(name as String, Json.parseToJsonElement(document as String))
         }
         quickJs.function("openMicNow") { ports.clock.now() }
+        quickJs.asyncFunction("openMicLanguage") { ports.system.language() }
         quickJs.evaluate<Any?>(bundle, "core.quickjs.js")
         quickJs.evaluate<Any?>(HOST, "host.js")
     }
@@ -80,28 +93,27 @@ class Core private constructor(private val quickJs: QuickJs) : AutoCloseable {
         }
     }
 
-    private fun serve() {
-        CoroutineScope(job + Dispatchers.Default).launch {
-            while (true) {
-                try {
-                    quickJs.evaluate<Any?>("openMicServe()", "serve.js")
-                } catch (error: Exception) {
-                    ensureActive()
-                    // A rejection that nothing handled ends the evaluation, and
-                    // with it the calls in progress. The core keeps its state.
-                    val stopped = CoreException("CoreStopped", error.message.orEmpty())
-                    answers.values.forEach { it.completeExceptionally(stopped) }
-                }
+    private suspend fun serve() {
+        while (true) {
+            try {
+                quickJs.evaluate<Any?>("openMicServe()", "serve.js")
+                return
+            } catch (error: Exception) {
+                currentCoroutineContext().ensureActive()
+                // A rejection that nothing handled ends the evaluation, and
+                // with it the calls in progress. The core keeps its state.
+                val stopped = CoreException("CoreStopped", error.message.orEmpty())
+                answers.values.forEach { it.completeExceptionally(stopped) }
             }
         }
     }
 
-    /** Skips the calls that ended while they were in the queue. */
-    private suspend fun nextCall(): Call {
-        while (true) {
-            val call = calls.receive()
+    /** Skips the calls that ended while they were in the queue. Null when there will be no more. */
+    private suspend fun nextCall(): Call? {
+        for (call in calls) {
             if (answers.containsKey(call.id)) return call
         }
+        return null
     }
 
     @Serializable
@@ -123,7 +135,7 @@ class Core private constructor(private val quickJs: QuickJs) : AutoCloseable {
                 core.close()
                 throw error
             }
-            core.serve()
+            core.serving.start()
             return core
         }
     }
@@ -144,6 +156,7 @@ private const val HOST = """
       },
     },
     clock: { now: () => openMicNow() },
+    system: { language: () => openMicLanguage() },
   };
   const operations = {
     ...OpenMicCore.createCore(ports),
@@ -170,7 +183,8 @@ private const val HOST = """
     openMicAnswer(id, JSON.stringify(outcome));
   };
   globalThis.openMicServe = async () => {
-    while (true) run(JSON.parse(await openMicNextCall()));
+    let call;
+    while ((call = JSON.parse(await openMicNextCall()))) run(call);
   };
 }
 """
