@@ -176,13 +176,14 @@ class CoreTest {
         override suspend fun send(request: HttpRequest) = send(request)
     }
 
-    private object NoStorage : StoragePort {
-        override suspend fun read(name: String): JsonElement = JsonNull
-
-        override suspend fun write(name: String, document: JsonElement) = Unit
-    }
-
     private companion object {
         const val REQUEST = "{ method: 'GET', url: 'https://example.test/', timeoutMs: 1000 }"
     }
+}
+
+/** A storage without documents, which forgets what is written. */
+internal object NoStorage : StoragePort {
+    override suspend fun read(name: String): JsonElement = JsonNull
+
+    override suspend fun write(name: String, document: JsonElement) = Unit
 }

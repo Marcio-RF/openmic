@@ -3,7 +3,6 @@ package io.github.marciorf.openmic.core
 import java.util.Locale
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -26,12 +25,7 @@ class SystemAdapterTest {
         val noHttp = object : HttpPort {
             override suspend fun send(request: HttpRequest) = HttpResult.NetworkError
         }
-        val noStorage = object : StoragePort {
-            override suspend fun read(name: String) = JsonNull
-
-            override suspend fun write(name: String, document: JsonElement) = Unit
-        }
         val bundle = "var OpenMicCore = { createCore: ({ system }) => ({ language: () => system.language() }) };"
-        Core.load(bundle, Ports(noHttp, noStorage, { 0 }, SystemAdapter { locale })).use { it.call("language") }
+        Core.load(bundle, Ports(noHttp, NoStorage, { 0 }, SystemAdapter { locale })).use { it.call("language") }
     }
 }

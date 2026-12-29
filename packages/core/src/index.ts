@@ -6,6 +6,7 @@ import {
   type Recording,
 } from "./dictation";
 import { validateKey, type KeyState } from "./key";
+import { modelStatusStore } from "./model-status";
 import type { ModelsFile } from "./models";
 import type { Ports } from "./ports";
 import { settingsStore, type Settings, type SettingsChange } from "./settings";
@@ -65,11 +66,12 @@ export interface Core {
 /** With a models file, the core uses only that one and never reads another. */
 export function createCore(ports: Ports, modelsFile?: ModelsFile): Core {
   const models = modelsFile ? fixedModels(modelsFile) : repositoryModels(ports);
+  const modelStatus = modelStatusStore(ports);
   const settings = settingsStore(ports.storage);
   return {
     validateKey: () => validateKey(ports),
     processDictation: (recording, cancellation = { cancelled: false }) =>
-      processDictation(ports, models, recording, cancellation),
+      processDictation(ports, models, modelStatus, recording, cancellation),
     refreshModels: () => models.refresh(),
     settings: () => settings.read(),
     changeSettings: (change) => settings.change(change),

@@ -39,14 +39,13 @@ const portCheckDocument: DocumentDefinition<PortCheckDocument> = {
 
 /**
  * Uses HTTP, storage and the clock, for the diagnostics of a platform. It is
- * not part of `Core`, so an app that does not provide every port yet can still
- * create one.
+ * not part of `Core`, which only has what the product does.
  */
 export async function checkPorts({
   http,
   storage,
   clock,
-}: Ports): Promise<PortCheck> {
+}: Pick<Ports, "http" | "storage" | "clock">): Promise<PortCheck> {
   const now = clock.now();
   const result = await http.send({
     method: "GET",

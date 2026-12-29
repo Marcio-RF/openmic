@@ -36,6 +36,10 @@ class Core private constructor(private val quickJs: QuickJs) : AutoCloseable {
     private val calls = Channel<Call>(Channel.UNLIMITED)
     private val answers = ConcurrentHashMap<Long, CompletableDeferred<JsonElement>>()
     private val lastId = AtomicLong()
+
+    /** The first rejection that nothing handled, for [finish]. */
+    @Volatile
+    private var unhandled: CoreException? = null
     private val serving = CoroutineScope(job + Dispatchers.Default).launch(start = CoroutineStart.LAZY) { serve() }
 
     /** Calls an operation of `Core` in `packages/core/src/index.ts`, or `checkPorts`. */
@@ -54,11 +58,13 @@ class Core private constructor(private val quickJs: QuickJs) : AutoCloseable {
 
     /**
      * Takes no more calls, and returns when the core has nothing left to do, also
-     * in the background. The app never stops like this: it is for the tests.
+     * in the background. Throws if a rejection was not handled since the start.
+     * The app never stops like this: it is for the tests.
      */
     internal suspend fun finish() {
         calls.close()
         serving.join()
+        unhandled?.let { throw it }
     }
 
     /** The calls in progress are cancelled. */
@@ -103,6 +109,7 @@ class Core private constructor(private val quickJs: QuickJs) : AutoCloseable {
                 // A rejection that nothing handled ends the evaluation, and
                 // with it the calls in progress. The core keeps its state.
                 val stopped = CoreException("CoreStopped", error.message.orEmpty())
+                unhandled = unhandled ?: stopped
                 answers.values.forEach { it.completeExceptionally(stopped) }
             }
         }

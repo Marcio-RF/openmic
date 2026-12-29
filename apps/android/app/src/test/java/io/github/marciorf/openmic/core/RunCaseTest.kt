@@ -91,6 +91,16 @@ class RunCaseTest {
         )
     }
 
+    @Test
+    fun `a rejection in the background that nothing handles fails the case`() {
+        assertFails("lost", "{ Promise.reject(new Error('lost')); return 'answer'; }", withoutPorts)
+        assertFails(
+            "lost",
+            "{ (async () => { await storage.read('list'); throw new Error('lost'); })(); return 'answer'; }",
+            withoutPorts.copy(documents = emptyMap()),
+        )
+    }
+
     /** [use] is the body of the only operation of the core: an expression, or a block. */
     private fun run(use: String, case: CoreCase): Observed = runBlocking {
         runCase("var OpenMicCore = { createCore: ({ http, storage, clock, system }) => ({ use: () => $use }) };", case)

@@ -129,11 +129,11 @@ QuickJS. The app opens in Diagnostics, which makes the core use HTTP, storage an
 the clock. The notification of the service has the same test, for when the screen
 is closed. `adb logcat -s OpenMic` shows the results.
 
-| To add                   | Where                                                          |
-| ------------------------ | -------------------------------------------------------------- |
-| An operation of the core | Nothing here: call it by its name with `CoreService.call`      |
-| A port of the core       | `core/Ports.kt`, its adapter, and the script in `core/Core.kt` |
-| Interface texts          | `res/values` (English) and `res/values-pt`                     |
+| To add                   | Where                                                                                                                         |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| An operation of the core | Nothing here: call it by its name with `CoreService.call`                                                                     |
+| A port of the core       | `core/Ports.kt`, its adapter, the script in `core/Core.kt`, and examples in `packages/core/wire/` for the tests of both sides |
+| Interface texts          | `res/values` (English) and `res/values-pt`                                                                                    |
 
 ### The core
 
@@ -155,7 +155,12 @@ To add a test, add a file. It can have a whole case, or name another one as its
 {
   "base": "dictation-reserve-offline",
   "description": "With both models marked as offline, the reserve is still asked",
-  "add": { "documents.model-status.data.offline.1": "whisper-large-v3" }
+  "add": {
+    "documents.model-status.data.offline.1": {
+      "model": "whisper-large-v3",
+      "markedAt": 1767236645001
+    }
+  }
 }
 ```
 

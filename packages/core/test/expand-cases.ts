@@ -182,6 +182,10 @@ function merge(
       const [parent, key] = placeOf(merged, path, "change");
       parent[key] = structuredClone(value);
     }
+    const twice = remove?.find((path, index) => remove.indexOf(path) < index);
+    if (twice !== undefined) {
+      throw new Error(`remove: ${twice} is there more than once`);
+    }
     // From the last position to the first, so that none moves before its turn.
     const fromTheEnd = [...(remove ?? [])].sort((one, other) =>
       other.localeCompare(one, "en", { numeric: true }),
@@ -290,6 +294,9 @@ function checkFields(
     (name) => (value as Fields)[name] === undefined,
   );
   if (missing !== undefined) throw new Error(`${path}${missing} is missing`);
+  // A field that is not there is left out, and never null.
+  const empty = optional.find((name) => (value as Fields)[name] === null);
+  if (empty !== undefined) throw new Error(`${path}${empty} is null`);
   const known = [...required, ...optional];
   const unknown = Object.keys(value).find((name) => !known.includes(name));
   if (unknown !== undefined) {
