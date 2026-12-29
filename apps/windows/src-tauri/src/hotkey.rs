@@ -8,6 +8,7 @@ use std::{
 use crate::{
     gesture::{Gesture, KeyEvent, Recognizer},
     keyboard_hook,
+    threads::{self, ThreadName},
 };
 
 /// How often to check, while Ctrl+Win is held, that it really still is.
@@ -24,7 +25,7 @@ pub fn spawn(
 ) {
     let (sender, events) = channel();
     keyboard_hook::spawn(sender, on_installed);
-    std::thread::spawn(move || {
+    threads::spawn(ThreadName::GESTURES, move || {
         let mut recognizer = Recognizer::default();
         while let Some(gestures) = next(&events, &mut recognizer, &is_recording) {
             for gesture in gestures {

@@ -14,7 +14,7 @@ use std::{
         atomic::{AtomicU64, Ordering},
         mpsc::{Receiver, Sender, channel},
     },
-    thread::{self, JoinHandle},
+    thread::JoinHandle,
     time::Duration,
 };
 
@@ -30,6 +30,7 @@ use crate::{
     log_file::{self, Line},
     resampler::Resampler,
     session::Id,
+    threads::{self, ThreadName},
 };
 
 const SAMPLE_RATE: u32 = 16_000;
@@ -78,7 +79,8 @@ impl Recorder {
         on_level: impl Fn(f32) + Clone + Send + 'static,
     ) -> Self {
         let (sender, orders) = channel();
-        thread::spawn(move || obey(&orders, &microphone, on_event, &on_level));
+        let run = move || obey(&orders, &microphone, on_event, &on_level);
+        threads::spawn(ThreadName::RECORDER, run);
         Self(sender)
     }
 
@@ -150,7 +152,8 @@ impl<Capture> Recording<Capture> {
         let (sender, samples) = channel();
         let (capture, format) = microphone.open(sender)?;
         let meter = Meter::new(format.sample_rate, has_sound);
-        let writer = thread::spawn(move || write(&samples, format, meter, on_level));
+        let run = move || write(&samples, format, meter, on_level);
+        let writer = threads::spawn(ThreadName::RECORDING_WRITER, run);
         Ok(Self { capture, writer })
     }
 
@@ -277,7 +280,9 @@ fn temporary_file() -> io::Result<(PathBuf, File)> {
 /// switched off with the app open. In any other end, Windows deletes them.
 pub fn delete_left_behind() {
     // The folder may have many files, and the app does not wait for them.
-    thread::spawn(|| delete_left_behind_in(&env::temp_dir()));
+    threads::spawn(ThreadName::OLD_RECORDINGS, || {
+        delete_left_behind_in(&env::temp_dir());
+    });
 }
 
 fn delete_left_behind_in(folder: &Path) {

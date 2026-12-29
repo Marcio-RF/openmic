@@ -9,7 +9,6 @@
 
 use std::{
     sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel},
-    thread,
     time::Duration,
 };
 
@@ -45,6 +44,7 @@ use crate::{
     screens::WIDGET,
     session::WidgetState,
     settings::{self, WindowsChange},
+    threads::{self, ThreadName},
 };
 
 /// Carries a `WidgetState`. `onWidgetState` in `src/native.ts` listens to it.
@@ -252,7 +252,7 @@ impl Widget {
 
     fn spawn(surface: impl Surface + Send + 'static) -> Self {
         let (sender, orders) = channel();
-        thread::spawn(move || obey(&orders, &surface));
+        threads::spawn(ThreadName::WIDGET, move || obey(&orders, &surface));
         Self(sender)
     }
 

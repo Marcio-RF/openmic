@@ -9,6 +9,8 @@ use std::{fmt, io};
 use serde::{Serialize, Serializer};
 use windows::core::HRESULT;
 
+use crate::groq_key::KeyError;
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct Cause(Kind);
 
@@ -23,8 +25,9 @@ enum Kind {
     Known(&'static str),
 }
 
-/// What Tauri may say of a window that does not answer.
-const OF_TAURI: [&str; 7] = [
+/// What Tauri may say of a window that does not answer, or that it could not
+/// make when the app started.
+const OF_TAURI: [&str; 10] = [
     "runtime error: failed to send message to the webview",
     "runtime error: failed to receive message from webview",
     "runtime error: the event loop has been closed",
@@ -32,7 +35,13 @@ const OF_TAURI: [&str; 7] = [
     "failed to receive message",
     "window not found",
     "webview not found",
+    "runtime error: Could not find the webview runtime, make sure it is installed",
+    "runtime error: failed to create window",
+    // The folder of the data of the app.
+    "unknown path",
 ];
+
+const UNEXPECTED: &str = "an unexpected error";
 
 /// The errors that the vault tells by name.
 const OF_CREDENTIAL_MANAGER: [&str; 5] = [
@@ -45,6 +54,26 @@ const OF_CREDENTIAL_MANAGER: [&str; 5] = [
 
 impl Cause {
     pub const WRITER_PANICKED: Self = Self(Kind::Known("the writer panicked"));
+
+    /// Why the app could not start: any error that `set_up` or Tauri gives.
+    pub fn of_start(error: &(dyn std::error::Error + 'static)) -> Self {
+        if let Some(error) = error.downcast_ref::<tauri::Error>() {
+            Self::of_tauri(error)
+        } else if let Some(error) = error.downcast_ref::<KeyError>() {
+            Self(Kind::Known(error.text()))
+        } else if error.is::<reqwest::Error>() {
+            Self(Kind::Known("the HTTP client could not be made"))
+        } else {
+            Self(Kind::Known(UNEXPECTED))
+        }
+    }
+
+    fn of_tauri(error: &tauri::Error) -> Self {
+        Self(match error {
+            tauri::Error::Io(error) => of_io(error),
+            error => known(&error.to_string(), &OF_TAURI),
+        })
+    }
 
     /// The reason that the vault gives. Its type is private to the library.
     pub fn of_credential_manager(reason: &(dyn std::error::Error + Send + Sync)) -> Self {
@@ -62,7 +91,14 @@ impl Cause {
 /// The text of `texts` that is equal to `message`, and never `message`.
 fn known(message: &str, texts: &[&'static str]) -> Kind {
     let text = texts.iter().find(|text| **text == message);
-    Kind::Known(text.unwrap_or(&"an unexpected error"))
+    Kind::Known(text.unwrap_or(&UNEXPECTED))
+}
+
+fn of_io(error: &io::Error) -> Kind {
+    match error.raw_os_error() {
+        Some(code) => Kind::Os(code),
+        None => Kind::Io(error.kind()),
+    }
 }
 
 impl From<windows::core::Error> for Cause {
@@ -75,10 +111,7 @@ impl From<windows::core::Error> for Cause {
 
 impl From<io::Error> for Cause {
     fn from(error: io::Error) -> Self {
-        Self(match error.raw_os_error() {
-            Some(code) => Kind::Os(code),
-            None => Kind::Io(error.kind()),
-        })
+        Self(of_io(&error))
     }
 }
 
@@ -107,10 +140,7 @@ impl From<hound::Error> for Cause {
 
 impl From<tauri::Error> for Cause {
     fn from(error: tauri::Error) -> Self {
-        match error {
-            tauri::Error::Io(error) => error.into(),
-            error => Self(known(&error.to_string(), &OF_TAURI)),
-        }
+        Self::of_tauri(&error)
     }
 }
 
@@ -118,7 +148,7 @@ impl From<tauri_plugin_opener::Error> for Cause {
     fn from(error: tauri_plugin_opener::Error) -> Self {
         match error {
             tauri_plugin_opener::Error::Io(error) => error.into(),
-            _ => Self(Kind::Known("an unexpected error")),
+            _ => Self(Kind::Known(UNEXPECTED)),
         }
     }
 }
@@ -155,6 +185,42 @@ mod tests {
 
     fn shown(cause: impl Into<Cause>) -> String {
         cause.into().to_string()
+    }
+
+    #[test]
+    fn what_stops_the_app_from_starting_has_a_cause_without_its_message() {
+        const SECRET: &str = "a senha do cofre";
+        let of_http = reqwest::Client::builder().user_agent("\n").build();
+        let of_os = || io::Error::from_raw_os_error(5);
+        let errors: [(Box<dyn std::error::Error>, &str); 9] = [
+            (KeyError::Vault.into(), "Credential Manager failed"),
+            (
+                of_http.unwrap_err().into(),
+                "the HTTP client could not be made",
+            ),
+            (
+                tauri::Error::from(tauri_runtime::Error::WebviewRuntimeNotInstalled).into(),
+                "runtime error: Could not find the webview runtime, make sure it is installed",
+            ),
+            (
+                tauri::Error::from(tauri_runtime::Error::CreateWindow).into(),
+                "runtime error: failed to create window",
+            ),
+            (tauri::Error::UnknownPath.into(), "unknown path"),
+            (tauri::Error::Io(of_os()).into(), &of_os().to_string()),
+            (
+                tauri::Error::from(tauri_runtime::Error::CreateWebview(SECRET.into())).into(),
+                "an unexpected error",
+            ),
+            (
+                tauri::Error::PluginInitialization(SECRET.into(), SECRET.into()).into(),
+                "an unexpected error",
+            ),
+            (SECRET.into(), "an unexpected error"),
+        ];
+        for (error, expected) in errors {
+            assert_eq!(Cause::of_start(error.as_ref()).to_string(), expected);
+        }
     }
 
     #[test]

@@ -34,6 +34,7 @@ use windows::Win32::{
 use crate::{
     escape::Escape,
     gesture::{HeldKeys, Key, KeyEvent},
+    threads::{self, ThreadName},
 };
 
 /// Set in the scan code of the left Ctrl that Windows makes up when AltGr is
@@ -70,7 +71,7 @@ pub fn spawn(
     events: Sender<KeyEvent>,
     on_installed: impl FnOnce(windows::core::Result<()>) + Send + 'static,
 ) {
-    std::thread::spawn(move || {
+    threads::spawn(ThreadName::KEYBOARD_HOOK, move || {
         LISTENER.with(|listener| {
             let _ = listener.set(Listener {
                 started: Instant::now(),

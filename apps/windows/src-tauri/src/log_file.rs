@@ -32,11 +32,15 @@ use crate::{
     insertion::{CopyError, Outcome},
     screens,
     session::{Failure, Warning},
+    threads::ThreadName,
 };
 
 pub enum Line<'a> {
     AlreadyOpen,
     OpenCheckFailed(Cause),
+    NotStarted(Cause),
+    /// Never its message, which may have a secret.
+    Panicked(ThreadName, &'a Location<'a>),
     KeyboardFailed(Cause),
     RecordingFailed(Cause),
     RecordingCut(Cause),
@@ -53,7 +57,6 @@ pub enum Line<'a> {
     NothingHeard,
     Warned(Warning),
     DitadoFailed(Failure),
-    InsertionPanicked(&'a Location<'a>),
     MaybeNotInserted(&'a Outcome),
     TextNotCopied(&'a CopyError),
     ClipboardNotGivenBack(&'a CopyError),
@@ -84,6 +87,10 @@ impl fmt::Display for Line<'_> {
                     "Could not check whether OpenMic is already open: {cause}"
                 )
             }
+            Self::NotStarted(cause) => write!(f, "OpenMic could not start: {cause}"),
+            Self::Panicked(thread, place) => {
+                write!(f, "OpenMic panicked at {place}, in the thread: {thread}")
+            }
             Self::KeyboardFailed(cause) => write!(f, "Could not listen to the keyboard: {cause}"),
             Self::RecordingFailed(cause) => write!(f, "Could not record: {cause}"),
             Self::RecordingCut(cause) => {
@@ -108,7 +115,6 @@ impl fmt::Display for Line<'_> {
             }
             Self::Warned(warning) => write!(f, "About the text of the Ditado: {warning:?}"),
             Self::DitadoFailed(failure) => write!(f, "The Ditado failed: {failure:?}"),
-            Self::InsertionPanicked(place) => write!(f, "The insertion panicked at {place}"),
             Self::MaybeNotInserted(outcome) => {
                 write!(f, "The text may not be in the field: {outcome:?}")
             }
@@ -482,6 +488,7 @@ mod tests {
             ]
         };
         let of_vault: Box<dyn std::error::Error + Send + Sync> = secret.into();
+        let of_start: Box<dyn std::error::Error> = secret.into();
         let place = Location::caller();
         let outcomes = [
             Refusal::FieldFailed(of_windows().into()),
@@ -493,6 +500,8 @@ mod tests {
         let mut lines = vec![
             Line::AlreadyOpen,
             Line::OpenCheckFailed(of_windows().into()),
+            Line::NotStarted(Cause::of_start(of_start.as_ref())),
+            Line::Panicked(ThreadName::of(Some(secret)), place),
             Line::KeyboardFailed(of_windows().into()),
             Line::RecordingFailed(io::Error::other(secret).into()),
             Line::RecordingFailed(hound::Error::IoError(io::Error::other(secret)).into()),
@@ -513,7 +522,6 @@ mod tests {
             Line::NothingHeard,
             Line::Warned(Warning::CleanupUnavailable),
             Line::DitadoFailed(Failure::InsertionDied),
-            Line::InsertionPanicked(place),
             Line::TextNotCopied(&copy_error),
             Line::ClipboardNotGivenBack(&copy_error),
             Line::KeyNotKept,
@@ -536,9 +544,10 @@ mod tests {
             lines.extend(of_tauri);
         }
         let (name_of, names) = variants!(
-            AlreadyOpen OpenCheckFailed KeyboardFailed RecordingFailed RecordingCut
+            AlreadyOpen OpenCheckFailed NotStarted Panicked KeyboardFailed
+            RecordingFailed RecordingCut
             RecordingLost MicrophoneFailed AudioNotRead AudioLeftBehind Recorded
-            NothingHeard Warned DitadoFailed InsertionPanicked MaybeNotInserted
+            NothingHeard Warned DitadoFailed MaybeNotInserted
             TextNotCopied ClipboardNotGivenBack MainWebviewNotReached
             DiagnosticsNotUpdated KeyNotKept VaultFailed WindowsSettingsNotOpened
             WindowNotShown WindowNotHidden WidgetNotUpdated WidgetNotMoved
