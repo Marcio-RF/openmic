@@ -1,3 +1,4 @@
+import { cleanupNotice } from "./cleanup-notice";
 import { fixedModels, repositoryModels } from "./current-models";
 import {
   type Cancellation,
@@ -66,12 +67,17 @@ export interface Core {
 /** With a models file, the core uses only that one and never reads another. */
 export function createCore(ports: Ports, modelsFile?: ModelsFile): Core {
   const models = modelsFile ? fixedModels(modelsFile) : repositoryModels(ports);
-  const modelStatus = modelStatusStore(ports);
+  const dictationDependencies = {
+    ports,
+    models,
+    modelStatus: modelStatusStore(ports),
+    cleanupNotice: cleanupNotice(ports),
+  };
   const settings = settingsStore(ports.storage);
   return {
     validateKey: () => validateKey(ports),
     processDictation: (recording, cancellation = { cancelled: false }) =>
-      processDictation({ ports, models, modelStatus }, recording, cancellation),
+      processDictation(dictationDependencies, recording, cancellation),
     refreshModels: () => models.refresh(),
     settings: () => settings.read(),
     changeSettings: (change) => settings.change(change),

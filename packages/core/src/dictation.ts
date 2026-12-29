@@ -1,5 +1,5 @@
 import { cleanUp } from "./cleanup";
-import { takeCleanupNotice } from "./cleanup-notice";
+import type { CleanupNotice } from "./cleanup-notice";
 import type { CurrentModels } from "./current-models";
 import { whisperLanguage } from "./languages";
 import type { ModelStatus, ModelStatusStore } from "./model-status";
@@ -56,6 +56,7 @@ export interface DictationDependencies {
   ports: Ports;
   models: CurrentModels;
   modelStatus: ModelStatusStore;
+  cleanupNotice: CleanupNotice;
 }
 
 /** Turns the speech in a recording into the text to insert. */
@@ -77,7 +78,7 @@ export async function processDictation(
 }
 
 async function dictate(
-  { ports }: DictationDependencies,
+  { ports, cleanupNotice }: DictationDependencies,
   models: ModelsFile,
   status: ModelStatus,
   { audioRef, durationMs }: Recording,
@@ -111,7 +112,9 @@ async function dictate(
   });
   stopIfCancelled(cancellation);
   const cleaned = cleanedText !== null;
-  const warnings = cleaned ? [] : await warningsWithoutCleanup(ports, status);
+  const warnings = cleaned
+    ? []
+    : await warningsWithoutCleanup(cleanupNotice, status);
 
   // Every Ditado with words ends here, with or without the Limpeza.
   return {
@@ -130,12 +133,11 @@ function stopIfCancelled({ cancelled }: Cancellation): void {
 
 /** For after the Limpeza, which finds out whether it has any model left. */
 async function warningsWithoutCleanup(
-  ports: Ports,
+  cleanupNotice: CleanupNotice,
   status: ModelStatus,
 ): Promise<DictationWarning[]> {
   const isUnavailable =
-    status.stepsWithoutModels.has("cleanup") &&
-    (await takeCleanupNotice(ports));
+    status.stepsWithoutModels.has("cleanup") && (await cleanupNotice.take());
   return isUnavailable
     ? ["inserted-without-cleanup", "cleanup-unavailable"]
     : ["inserted-without-cleanup"];

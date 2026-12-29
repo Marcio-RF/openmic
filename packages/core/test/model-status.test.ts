@@ -289,4 +289,21 @@ describe("two Ditados at the same time", () => {
       data: { offline: [{ model: whisper, markedAt: NOW + 1_000 }] },
     });
   });
+
+  test("only one tells the user that there is no Limpeza", async () => {
+    const app = start();
+    const first = await app.dictate();
+    const second = await app.dictate();
+    await app.answerUntilNext(0, heard("oi"));
+    await app.answerUntilNext(1, heard("oi"));
+    await app.answerUntilNext(2, gone);
+    await app.answerUntilNext(3, gone);
+    app.answer(4, gone);
+    app.answer(5, gone);
+
+    expect(await Promise.all([first.result, second.result])).toMatchObject([
+      { warnings: ["inserted-without-cleanup", "cleanup-unavailable"] },
+      { warnings: ["inserted-without-cleanup"] },
+    ]);
+  });
 });
