@@ -7,7 +7,7 @@ import { ModelStatus } from "./model-status";
 import type { Choices, ModelChoice, ModelsFile } from "./models";
 import type { HttpPort, HttpResult, MultipartPart, Ports } from "./ports";
 import { askWithReserve } from "./reserve";
-import { HOUR_MS } from "./time";
+import { DAY_MS, HOUR_MS } from "./time";
 
 const TRANSCRIPTION_TIMEOUT_MS = 15_000;
 
@@ -79,7 +79,8 @@ export async function processDictation(
   } finally {
     await status.save();
     // In the background: a newer file only helps the next Ditado.
-    if (status.stepsWithoutModels.size > 0) void currentModels.refresh(HOUR_MS);
+    const isWithoutModels = status.stepsWithoutModels.size > 0;
+    void currentModels.refresh(isWithoutModels ? HOUR_MS : DAY_MS);
   }
 }
 

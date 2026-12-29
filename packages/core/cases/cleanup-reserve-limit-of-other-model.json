@@ -3,7 +3,7 @@
   "description": "The limit of a model that is no longer the default does not count",
   "add": {
     "documents.model-status": {
-      "version": 1,
+      "version": 2,
       "data": {
         "offline": [],
         "cleanupLimit": {

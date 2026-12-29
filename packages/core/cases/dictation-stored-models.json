@@ -2,16 +2,6 @@
   "base": "dictation-transcribed",
   "description": "The stored file is used, and the marks of the models that it replaced are dropped",
   "change": {
-    "expect.requests.0.body.parts.0.value": "new-whisper",
-    "expect.requests.1.body.value.model": "new/limpeza",
-    "expect.requests.1.body.value.max_completion_tokens": "{{maxTokensWithReasoning}}",
-    "expect.requests.1.body.value.messages.0.content": "Prompt of the new file.\n\nIdioma do ditado: pt."
-  },
-  "remove": [
-    "expect.requests.1.body.value.reasoning_effort",
-    "expect.requests.1.body.value.reasoning_format"
-  ],
-  "add": {
     "documents.models-file": {
       "version": 1,
       "data": {
@@ -51,15 +41,34 @@
         "embedded": "{{embedded.fingerprint}}"
       }
     },
+    "expect.requests.0.body.parts.0.value": "new-whisper",
+    "expect.requests.1.body.value.model": "new/limpeza",
+    "expect.requests.1.body.value.max_completion_tokens": "{{maxTokensWithReasoning}}",
+    "expect.requests.1.body.value.messages.0.content": "Prompt of the new file.\n\nIdioma do ditado: pt."
+  },
+  "remove": [
+    "expect.requests.1.body.value.reasoning_effort",
+    "expect.requests.1.body.value.reasoning_format"
+  ],
+  "add": {
     "documents.model-status": {
-      "version": 1,
+      "version": 2,
       "data": {
-        "offline": ["whisper-large-v3-turbo", "qwen/qwen3.8-27b"],
+        "offline": [
+          {
+            "model": "whisper-large-v3-turbo",
+            "markedAt": 1767236645001
+          },
+          {
+            "model": "qwen/qwen3.8-27b",
+            "markedAt": 1767236645001
+          }
+        ],
         "cleanupLimit": null
       }
     },
     "expect.documents.model-status": {
-      "version": 1,
+      "version": 2,
       "data": {
         "offline": [],
         "cleanupLimit": null

@@ -1,16 +1,11 @@
 {
   "base": "models-read-the-next-day",
-  "description": "A request that the platform could not send does not make the operation fail",
+  "description": "A request that the platform could not send does not make the operation fail, nor count as the one of the day",
   "change": {
     "http.0": {
       "type": "not-sent",
       "error": "invalidRequest"
     },
-    "expect.documents.models-file.data.file.transcription.default.model": "stored-whisper",
-    "expect.documents.models-file.data.file.transcription.reserve.model": "stored-whisper-reserve",
-    "expect.documents.models-file.data.file.cleanup.default.model": "stored/limpeza",
-    "expect.documents.models-file.data.file.cleanup.default.prompt": "Prompt of the stored file.",
-    "expect.documents.models-file.data.file.cleanup.reserve.model": "stored/limpeza-reserve",
-    "expect.documents.models-file.data.file.cleanup.reserve.prompt": "Reserve prompt of the stored file."
+    "expect.documents": {}
   }
 }

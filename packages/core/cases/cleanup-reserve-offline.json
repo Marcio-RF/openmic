@@ -22,9 +22,14 @@
   },
   "add": {
     "documents.model-status": {
-      "version": 1,
+      "version": 2,
       "data": {
-        "offline": ["qwen/qwen3.8-27b"],
+        "offline": [
+          {
+            "model": "qwen/qwen3.8-27b",
+            "markedAt": 1767236645001
+          }
+        ],
         "cleanupLimit": null
       }
     }

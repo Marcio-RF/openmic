@@ -1,15 +1,10 @@
 {
   "base": "models-read-the-next-day",
-  "description": "Without an answer in time the stored file stays",
+  "description": "Without an answer in time the stored file stays, and the attempt does not count as the one of the day",
   "change": {
     "http.0": {
       "type": "timeout"
     },
-    "expect.documents.models-file.data.file.transcription.default.model": "stored-whisper",
-    "expect.documents.models-file.data.file.transcription.reserve.model": "stored-whisper-reserve",
-    "expect.documents.models-file.data.file.cleanup.default.model": "stored/limpeza",
-    "expect.documents.models-file.data.file.cleanup.default.prompt": "Prompt of the stored file.",
-    "expect.documents.models-file.data.file.cleanup.reserve.model": "stored/limpeza-reserve",
-    "expect.documents.models-file.data.file.cleanup.reserve.prompt": "Reserve prompt of the stored file."
+    "expect.documents": {}
   }
 }

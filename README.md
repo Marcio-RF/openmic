@@ -171,8 +171,10 @@ prompt. Its format is `ModelsFile` in `packages/core/src/models.ts`. The app
 comes with a copy of it, `packages/core/src/models.v1.json`: change both, or the
 tests of the core fail.
 
-The apps read the file from the `main` branch when they start, at most once a
-day, so a merge that changes it reaches the apps already installed. They keep
+The apps read the file from the `main` branch when they start and after each
+dictation, at most once a day, so a merge that changes it reaches the apps
+already installed. Only a try that got an answer counts for that limit, whatever
+the answer was: without network, the next occasion tries again. They keep
 the last valid one in the document `models-file`, until an update of the app
 brings another copy, and drop a field that they do not know. They ignore a file
 without a field that they need, or with a new parameter: such a change needs a
@@ -182,7 +184,8 @@ of the answer by the length of the text (`packages/core/src/cleanup.ts`).
 
 When Groq cannot serve a default model, the core asks the reserve in the same
 dictation (`packages/core/src/reserve.ts`). The document `model-status` keeps
-which models are offline and until when the cleanup one is at its limit. When
+which models are offline and until when the cleanup one is at its limit. A model
+counts as offline for a day, and then the next dictation asks it again. When
 both models of a step are offline, the core reads the file again, at most once
 an hour, and tells the user that there is no cleanup, at most once a day
 (`cleanup-notice`). On Windows, each document is a JSON file in

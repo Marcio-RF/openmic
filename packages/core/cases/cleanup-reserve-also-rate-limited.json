@@ -30,7 +30,7 @@
   "add": {
     "expect.result.value.warnings.0": "inserted-without-cleanup",
     "expect.documents.model-status": {
-      "version": 1,
+      "version": 2,
       "data": {
         "offline": [],
         "cleanupLimit": {

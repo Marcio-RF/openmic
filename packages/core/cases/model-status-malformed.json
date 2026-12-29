@@ -1,6 +1,6 @@
 {
   "base": "dictation-reserve-server-error",
-  "description": "Marks in a shape that the core does not know count as none, and new ones take their place",
+  "description": "Marks without a valid time count as none, and new ones take their place",
   "change": {
     "http.0.status": 404,
     "http.0.body": {
@@ -13,15 +13,26 @@
   },
   "add": {
     "documents.model-status": {
-      "version": 1,
+      "version": 2,
       "data": {
+        "offline": [
+          {
+            "model": "whisper-large-v3-turbo",
+            "markedAt": "yesterday"
+          }
+        ],
         "cleanupLimit": null
       }
     },
     "expect.documents.model-status": {
-      "version": 1,
+      "version": 2,
       "data": {
-        "offline": ["whisper-large-v3-turbo"],
+        "offline": [
+          {
+            "model": "whisper-large-v3-turbo",
+            "markedAt": 1767323045000
+          }
+        ],
         "cleanupLimit": null
       }
     }

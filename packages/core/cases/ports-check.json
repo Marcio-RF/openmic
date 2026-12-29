@@ -3,7 +3,10 @@
   "documents": {
     "port-check": {
       "version": 1,
-      "data": { "runs": 2, "lastRunAt": 1000 }
+      "data": {
+        "runs": 2,
+        "lastRunAt": 1000
+      }
     }
   },
   "clock": "2026-01-02T03:04:05.000Z",
@@ -22,8 +25,14 @@
   "expect": {
     "result": {
       "value": {
-        "http": { "type": "response", "status": 200 },
-        "document": { "runs": 3, "lastRunAt": 1767323045000 },
+        "http": {
+          "type": "response",
+          "status": 200
+        },
+        "document": {
+          "runs": 3,
+          "lastRunAt": 1767323045000
+        },
         "now": 1767323045000
       }
     },
@@ -37,7 +46,10 @@
     "documents": {
       "port-check": {
         "version": 1,
-        "data": { "runs": 3, "lastRunAt": 1767323045000 }
+        "data": {
+          "runs": 3,
+          "lastRunAt": 1767323045000
+        }
       }
     }
   }

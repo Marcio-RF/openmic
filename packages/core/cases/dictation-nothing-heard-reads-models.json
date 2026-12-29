@@ -1,0 +1,28 @@
+{
+  "base": "dictation-nothing-heard",
+  "description": "A Ditado without words also reads the file",
+  "change": {
+    "documents.models-file.data.readAt": 1767236645000
+  },
+  "add": {
+    "http.1": {
+      "type": "response",
+      "status": 503,
+      "headers": {},
+      "body": "Service Unavailable"
+    },
+    "expect.requests.1": {
+      "method": "GET",
+      "url": "https://raw.githubusercontent.com/Marcio-RF/openmic/main/models.v1.json",
+      "timeoutMs": 10000
+    },
+    "expect.documents.models-file": {
+      "version": 1,
+      "data": {
+        "file": null,
+        "readAt": 1767323045000,
+        "embedded": "{{embedded.fingerprint}}"
+      }
+    }
+  }
+}

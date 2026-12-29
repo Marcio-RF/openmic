@@ -1,0 +1,23 @@
+{
+  "base": "cleanup-reserve-model-not-found",
+  "description": "A day after the mark, if Groq still does not have the model, the reserve does the same Limpeza in the time that is left, and the mark starts again",
+  "change": {
+    "expect.requests.2.timeoutMs": 2600,
+    "expect.documents.model-status.data.offline.0.markedAt": 1767323045400
+  },
+  "add": {
+    "documents.model-status": {
+      "version": 2,
+      "data": {
+        "offline": [
+          {
+            "model": "qwen/qwen3.8-27b",
+            "markedAt": 1767236645000
+          }
+        ],
+        "cleanupLimit": null
+      }
+    },
+    "http.1.tookMs": 400
+  }
+}

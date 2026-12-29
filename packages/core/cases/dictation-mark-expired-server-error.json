@@ -1,0 +1,25 @@
+{
+  "base": "dictation-reserve-server-error",
+  "description": "A day after the mark, any other failure of the default model goes to the reserve without a mark",
+  "add": {
+    "documents.model-status": {
+      "version": 2,
+      "data": {
+        "offline": [
+          {
+            "model": "whisper-large-v3-turbo",
+            "markedAt": 1767236645000
+          }
+        ],
+        "cleanupLimit": null
+      }
+    },
+    "expect.documents.model-status": {
+      "version": 2,
+      "data": {
+        "offline": [],
+        "cleanupLimit": null
+      }
+    }
+  }
+}

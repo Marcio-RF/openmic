@@ -1,0 +1,28 @@
+{
+  "base": "cleanup-reserve-also-not-found",
+  "description": "With both marks expired and both models still gone, the user is told again after a day, and the file is read again after an hour",
+  "add": {
+    "documents.model-status": {
+      "version": 2,
+      "data": {
+        "offline": [
+          {
+            "model": "qwen/qwen3.8-27b",
+            "markedAt": 1767236645000
+          },
+          {
+            "model": "openai/gpt-oss-120b",
+            "markedAt": 1767236645000
+          }
+        ],
+        "cleanupLimit": null
+      }
+    },
+    "documents.cleanup-notice": {
+      "version": 1,
+      "data": {
+        "shownAt": 1767236645000
+      }
+    }
+  }
+}

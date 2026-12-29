@@ -1,0 +1,25 @@
+{
+  "base": "dictation-transcribed",
+  "description": "A day after the mark, the default model is asked again, and the mark is dropped when it transcribes",
+  "add": {
+    "documents.model-status": {
+      "version": 2,
+      "data": {
+        "offline": [
+          {
+            "model": "whisper-large-v3-turbo",
+            "markedAt": 1767236645000
+          }
+        ],
+        "cleanupLimit": null
+      }
+    },
+    "expect.documents.model-status": {
+      "version": 2,
+      "data": {
+        "offline": [],
+        "cleanupLimit": null
+      }
+    }
+  }
+}

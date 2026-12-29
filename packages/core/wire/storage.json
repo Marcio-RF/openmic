@@ -1,11 +1,25 @@
 {
   "neverWritten": null,
   "written": {
-    "cleanup-notice": { "version": 1, "data": { "shownAt": 1767323045000 } },
-    "model-status": {
+    "cleanup-notice": {
       "version": 1,
       "data": {
-        "offline": ["qwen/qwen3.8-27b", "openai/gpt-oss-120b"],
+        "shownAt": 1767323045000
+      }
+    },
+    "model-status": {
+      "version": 2,
+      "data": {
+        "offline": [
+          {
+            "model": "qwen/qwen3.8-27b",
+            "markedAt": 1767323045000
+          },
+          {
+            "model": "openai/gpt-oss-120b",
+            "markedAt": 1767323045000
+          }
+        ],
         "cleanupLimit": null
       }
     },

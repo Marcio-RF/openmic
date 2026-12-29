@@ -6,9 +6,14 @@
   },
   "add": {
     "documents.model-status": {
-      "version": 1,
+      "version": 2,
       "data": {
-        "offline": ["whisper-large-v3-turbo"],
+        "offline": [
+          {
+            "model": "whisper-large-v3-turbo",
+            "markedAt": 1767236645001
+          }
+        ],
         "cleanupLimit": null
       }
     }

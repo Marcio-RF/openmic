@@ -2,6 +2,7 @@
   "base": "cleanup-reserve-offline",
   "description": "Within an hour of the last read and a day of the last warning, there is neither",
   "change": {
+    "documents.models-file.data.readAt": 1767319445001,
     "http.1.status": 404,
     "http.1.body": {
       "error": {
@@ -14,14 +15,9 @@
     "expect.result.value.cleaned": false
   },
   "add": {
-    "documents.model-status.data.offline.1": "openai/gpt-oss-120b",
-    "documents.models-file": {
-      "version": 1,
-      "data": {
-        "file": null,
-        "readAt": 1767319445001,
-        "embedded": "{{embedded.fingerprint}}"
-      }
+    "documents.model-status.data.offline.1": {
+      "model": "openai/gpt-oss-120b",
+      "markedAt": 1767236645001
     },
     "documents.cleanup-notice": {
       "version": 1,

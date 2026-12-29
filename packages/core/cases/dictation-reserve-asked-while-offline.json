@@ -2,6 +2,9 @@
   "base": "dictation-reserve-offline",
   "description": "With both models marked as offline, the reserve is still asked",
   "add": {
-    "documents.model-status.data.offline.1": "whisper-large-v3"
+    "documents.model-status.data.offline.1": {
+      "model": "whisper-large-v3",
+      "markedAt": 1767236645001
+    }
   }
 }

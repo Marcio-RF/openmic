@@ -1,0 +1,16 @@
+{
+  "base": "cleanup-reserve-offline",
+  "description": "The marks of the previous version have no time and count as expired, and its limit of the Limpeza still counts",
+  "change": {
+    "documents.model-status": {
+      "version": 1,
+      "data": {
+        "offline": ["whisper-large-v3-turbo"],
+        "cleanupLimit": {
+          "model": "qwen/qwen3.8-27b",
+          "until": 1767323165000
+        }
+      }
+    }
+  }
+}
