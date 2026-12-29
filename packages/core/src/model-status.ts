@@ -1,3 +1,4 @@
+import type { SkippedModel } from "./diagnosis";
 import { dispensableDocument, type DocumentDefinition } from "./documents";
 import { isJsonObject, type JsonValue } from "./json";
 import type { ModelsFile, Step } from "./models";
@@ -141,7 +142,7 @@ export class ModelStatus {
   }
 
   /** Why it makes no sense to ask Groq for this model now. Null if it does. */
-  whyUnavailable(model: string): "offline" | "limit" | null {
+  whyUnavailable(model: string): SkippedModel["because"] | null {
     if (this.#isOffline(model)) return "offline";
     const { cleanupLimit } = this.#data;
     const isLimited =

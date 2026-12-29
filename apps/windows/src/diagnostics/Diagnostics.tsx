@@ -19,18 +19,22 @@ export function Diagnostics() {
   return (
     <main className="diagnostics">
       <h1>{t.title}</h1>
-      {snapshot && (
-        <>
-          <LastDictationSection dictation={snapshot.dictation} />
-          <InsertionSection insertion={snapshot.insertion} />
-          <ModelsFileSection modelsFile={snapshot.modelsFile} />
-          <GesturesSection
-            snapshot={snapshot}
-            onClear={() => void clearDiagnostics()}
-          />
-        </>
-      )}
+      {snapshot && <Sections snapshot={snapshot} />}
     </main>
+  );
+}
+
+export function Sections({ snapshot }: { snapshot: Snapshot }) {
+  return (
+    <>
+      <LastDictationSection dictation={snapshot.dictation} />
+      <InsertionSection insertion={snapshot.insertion} />
+      <ModelsFileSection modelsFile={snapshot.modelsFile} />
+      <GesturesSection
+        snapshot={snapshot}
+        onClear={() => void clearDiagnostics()}
+      />
+    </>
   );
 }
 
