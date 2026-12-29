@@ -53,6 +53,7 @@ const OF_CREDENTIAL_MANAGER: [&str; 5] = [
 ];
 
 impl Cause {
+    pub const RECORDER_PANICKED: Self = Self(Kind::Known("the recorder panicked"));
     pub const WRITER_PANICKED: Self = Self(Kind::Known("the writer panicked"));
 
     /// Why the app could not start: any error that `set_up` or Tauri gives.

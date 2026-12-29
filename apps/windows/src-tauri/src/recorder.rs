@@ -110,29 +110,54 @@ fn obey<M: Microphone>(
     on_event: impl Fn(Event),
     on_level: &(impl Fn(f32) + Clone + Send + 'static),
 ) {
-    let mut current: Option<(Id, Recording<M::Capture>)> = None;
+    let mut current = None;
     for order in orders {
-        match order {
-            Order::Start { id, has_sound } => {
-                match Recording::start(microphone, has_sound, on_level.clone()) {
-                    Ok(recording) => {
-                        current = Some((id, recording));
-                        on_event(Event::Started(id));
-                    }
-                    Err(error) => on_event(Event::Failed(id, error)),
+        if threads::catch(|| follow(&order, &mut current, microphone, &on_event, on_level))
+            .is_some()
+        {
+            continue;
+        }
+        // The microphone goes first: it must not go on recording under an error.
+        let open = current.take();
+        threads::catch(|| drop(open));
+        let event = match order {
+            Order::Start { id, .. } => Event::Failed(id, Cause::RECORDER_PANICKED),
+            Order::Stop(id) => Event::Lost(id, Cause::RECORDER_PANICKED),
+            // Nobody waits for it.
+            Order::Discard(_) => continue,
+        };
+        threads::catch(|| on_event(event));
+    }
+}
+
+/// `current` is the recording that is open.
+fn follow<M: Microphone>(
+    order: &Order,
+    current: &mut Option<(Id, Recording<M::Capture>)>,
+    microphone: &M,
+    on_event: impl Fn(Event),
+    on_level: &(impl Fn(f32) + Clone + Send + 'static),
+) {
+    match *order {
+        Order::Start { id, has_sound } => {
+            match Recording::start(microphone, has_sound, on_level.clone()) {
+                Ok(recording) => {
+                    *current = Some((id, recording));
+                    on_event(Event::Started(id));
                 }
+                Err(error) => on_event(Event::Failed(id, error)),
             }
-            Order::Stop(id) => {
-                if let Some((_, recording)) = current.take_if(|(current, _)| *current == id) {
-                    on_event(match recording.stop() {
-                        Ok(audio) => Event::Recorded(id, audio),
-                        Err(error) => Event::Lost(id, error),
-                    });
-                }
+        }
+        Order::Stop(id) => {
+            if let Some((_, recording)) = current.take_if(|(current, _)| *current == id) {
+                on_event(match recording.stop() {
+                    Ok(audio) => Event::Recorded(id, audio),
+                    Err(error) => Event::Lost(id, error),
+                });
             }
-            Order::Discard(id) => {
-                current.take_if(|(current, _)| *current == id);
-            }
+        }
+        Order::Discard(id) => {
+            current.take_if(|(current, _)| *current == id);
         }
     }
 }
@@ -359,7 +384,7 @@ pub fn reference(id: Id) -> String {
 
 #[cfg(test)]
 pub mod tests {
-    use std::thread;
+    use std::{sync::Arc, thread};
 
     use hound::WavReader;
 
@@ -639,6 +664,98 @@ pub mod tests {
     fn a_disk_with_no_room_for_a_sample_gives_no_audio() {
         for bytes_left in [0, 20, 44, 45] {
             assert!(record_in_disk_with(bytes_left).is_err(), "{bytes_left}");
+        }
+    }
+
+    #[derive(Clone, Copy, PartialEq)]
+    enum Dies {
+        Opening,
+        OnStarted,
+        OnRecorded,
+        Closing,
+    }
+
+    /// Its first capture may panic, and it knows how many are open.
+    struct DyingMicrophone {
+        dies: Dies,
+        opened: AtomicU64,
+        open: Arc<AtomicU64>,
+    }
+
+    struct DyingCapture {
+        dies: bool,
+        open: Arc<AtomicU64>,
+        _samples: Sender<Vec<f32>>,
+    }
+
+    impl Microphone for DyingMicrophone {
+        type Capture = DyingCapture;
+
+        fn open(&self, samples: Sender<Vec<f32>>) -> Result<(DyingCapture, Format), Cause> {
+            let is_first = self.opened.fetch_add(1, Ordering::SeqCst) == 0;
+            assert!(!is_first || self.dies != Dies::Opening, "while it opens");
+            samples.send(half_a_second()).unwrap();
+            self.open.fetch_add(1, Ordering::SeqCst);
+            let capture = DyingCapture {
+                dies: is_first && self.dies == Dies::Closing,
+                open: self.open.clone(),
+                _samples: samples,
+            };
+            let format = Format {
+                channels: 2,
+                sample_rate: 48_000,
+            };
+            Ok((capture, format))
+        }
+    }
+
+    impl Drop for DyingCapture {
+        fn drop(&mut self) {
+            self.open.fetch_sub(1, Ordering::SeqCst);
+            assert!(!self.dies, "while it closes");
+        }
+    }
+
+    #[test]
+    fn after_a_panic_the_microphone_is_closed_and_the_next_recording_works() {
+        for dies in [
+            Dies::Opening,
+            Dies::OnStarted,
+            Dies::OnRecorded,
+            Dies::Closing,
+        ] {
+            let open = Arc::new(AtomicU64::new(0));
+            let microphone = DyingMicrophone {
+                dies,
+                opened: AtomicU64::new(0),
+                open: open.clone(),
+            };
+            let (sender, events) = channel();
+            let on_event = move |event: Event| {
+                let dies_now = match event {
+                    Event::Started(1) => dies == Dies::OnStarted,
+                    Event::Recorded(1, _) => dies == Dies::OnRecorded,
+                    _ => false,
+                };
+                assert!(!dies_now, "with the event");
+                sender.send(event).unwrap();
+            };
+            let recorder = Recorder::spawn(microphone, on_event, |_| {}).unwrap();
+
+            recorder.start(1, false);
+            recorder.stop(1);
+            if let Dies::OnRecorded | Dies::Closing = dies {
+                assert!(matches!(next(&events), Event::Started(1)));
+                assert!(matches!(next(&events), Event::Lost(1, _)));
+            } else {
+                assert!(matches!(next(&events), Event::Failed(1, _)));
+            }
+            assert_eq!(open.load(Ordering::SeqCst), 0);
+
+            recorder.start(2, false);
+            recorder.stop(2);
+            assert!(matches!(next(&events), Event::Started(2)));
+            assert!(matches!(next(&events), Event::Recorded(2, _)));
         }
     }
 
