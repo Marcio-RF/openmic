@@ -1,5 +1,6 @@
-import type { Core, JsonValue, Ports } from "../src/index";
-import type { CoreCase, Observed } from "./expand-cases.ts";
+import type * as source from "../src/index";
+import type { JsonValue, Ports } from "../src/index";
+import type { CoreCase, Observed, Operation } from "./expand-cases.ts";
 import {
   FakeClock,
   FakeHttp,
@@ -8,9 +9,12 @@ import {
   throughJson,
 } from "./fakes";
 
+/** The two exports of the core that a case can reach. */
+export type CoreModule = Pick<typeof source, "createCore" | "checkPorts">;
+
 /** Runs a case in full, which has no base and no placeholder. */
 export async function runCase(
-  createCore: (ports: Ports) => Core,
+  { createCore, checkPorts }: CoreModule,
   {
     documents,
     clock,
@@ -31,7 +35,7 @@ export async function runCase(
   const fakeClock = new FakeClock(clock ?? "1970-01-01T00:00:00.000Z");
   const http = new FakeHttp(scheduled ?? [], fakeClock);
   const storage = new FakeStorage(documents ?? {});
-  const core = createCore({
+  const ports: Ports = {
     http: scheduled ? http : { send: () => Promise.reject(without("http")) },
     storage: documents
       ? storage
@@ -51,12 +55,12 @@ export async function runCase(
       systemLanguage === undefined
         ? { language: () => Promise.reject(without("systemLanguage")) }
         : new FakeSystem(systemLanguage),
-  });
+  };
   // A case is untyped JSON, so the core is called the way Kotlin will call it.
-  const operations = core as unknown as Record<
-    keyof Core,
-    (input: JsonValue) => Promise<JsonValue>
-  >;
+  const operations = {
+    ...createCore(ports),
+    checkPorts: () => checkPorts(ports),
+  } as unknown as Record<Operation, (input: JsonValue) => Promise<JsonValue>>;
 
   let result: Observed["result"];
   try {

@@ -10,6 +10,7 @@ there is no OpenMic server, no account and no telemetry.
 
 | Path                  | What it is                                                 |
 | --------------------- | ---------------------------------------------------------- |
+| `apps/android`        | The Android app: Kotlin, with screens in Jetpack Compose   |
 | `apps/windows`        | The Windows app: Tauri v2, with React in `src`             |
 | `packages/core`       | The product rules, in pure TypeScript, shared by both apps |
 | `models.v1.json`      | The models, prompts and parameters that the apps use       |
@@ -18,16 +19,15 @@ there is no OpenMic server, no account and no telemetry.
 | `docs/adr`            | Architecture decisions (in Portuguese)                     |
 | `GLOSSARY.md`         | The project's vocabulary (in Portuguese)                   |
 
-The Android app will live in `apps/` too.
-
 ## Development
 
-You need Node 22.18 or newer and [pnpm](https://pnpm.io).
+You need Node 22.18 or newer, [pnpm](https://pnpm.io) and, for the Android app,
+what is in [its section](#the-android-app).
 
 ```sh
 pnpm install
 pnpm check   # lint, types and tests of every package
-pnpm build   # bundles and expanded cases of the core, in packages/core/dist
+pnpm build   # the bundles and expanded cases of the core, the Windows web files and the Android dev APK
 ```
 
 GitHub Actions runs `pnpm check` on every push and pull request, on Linux. The
@@ -107,6 +107,34 @@ entry there, `groq-api-key.io.github.marciorf.openmic.dev`.
 | Interface texts                    | A `strings.ts` next to the component, in pt-BR and English                                                                                                                 |
 | A port of the core                 | An adapter in `src-tauri/src` with its command, as above, `src/core.ts`, and examples in `packages/core/wire/` for the tests of both sides                                 |
 
+### The Android app
+
+You need a JDK from 17 on, in `JAVA_HOME`, and the Android SDK, in
+`ANDROID_HOME`. Android Studio brings both. Gradle comes with the project.
+Without `ANDROID_HOME`, `pnpm check` and `pnpm build` skip the Android app
+with a warning and pass; in CI they fail.
+
+```sh
+pnpm turbo run build --filter=@openmic/android   # the dev APK
+pnpm turbo run test --filter=@openmic/android    # Android lint and JUnit
+adb install -r apps/android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Go through Turborepo and not only Gradle: it builds the bundle of the core,
+which Gradle copies to the assets of the app. The dev variant is "OpenMic Dev",
+`io.github.marciorf.openmic.dev`, with its own data.
+
+A foreground service, `CoreService`, keeps the only instance of the core, in
+QuickJS. The app opens in Diagnostics, which makes the core use HTTP, storage and
+the clock. The notification of the service has the same test, for when the screen
+is closed. `adb logcat -s OpenMic` shows the results.
+
+| To add                   | Where                                                          |
+| ------------------------ | -------------------------------------------------------------- |
+| An operation of the core | Nothing here: call it by its name with `CoreService.call`      |
+| A port of the core       | `core/Ports.kt`, its adapter, and the script in `core/Core.kt` |
+| Interface texts          | `res/values` (English) and `res/values-pt`                     |
+
 ### The core
 
 The core runs in a webview on Windows and in QuickJS on Android, so it uses no
@@ -117,7 +145,8 @@ Its tests are JSON files in `packages/core/cases`. Each one gives the stored
 documents, the clock, the system language, the scheduled HTTP responses and a
 call, and states the expected result, HTTP requests and written documents. The
 first four are the ports: the core may not use one that the case does not have.
-Every case runs against both the source and the QuickJS bundle.
+Every case runs against both the source and the bundle in Vitest, and against
+the bundle in QuickJS in the JUnit tests of the Android app.
 
 To add a test, add a file. It can have a whole case, or name another one as its
 `base` and give only the differences:

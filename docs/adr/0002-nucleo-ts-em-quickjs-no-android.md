@@ -14,3 +14,4 @@ A regra do domínio (idiomas, `prompt` do Whisper, Formas ouvidas, Limpeza, troc
 - A fronteira Kotlin↔JS é serializada. O áudio nunca a atravessa: passa só a referência ao arquivo.
 - Os casos de teste do núcleo ficam em JSON no pacote. O Vitest e o JUnit (contra o bundle) rodam os mesmos casos.
 - Se o `quickjs-kt` for abandonado, troca-se o binding sem mexer no núcleo.
+- O `quickjs-kt` roda uma avaliação por vez, até o fim dos pedidos dela. Por isso o app mantém uma só avaliação, que não termina e recebe as chamadas (`Core.kt`).

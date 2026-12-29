@@ -1,0 +1,176 @@
+package io.github.marciorf.openmic.core
+
+import com.dokar.quickjs.QuickJs
+import com.dokar.quickjs.QuickJsException
+import com.dokar.quickjs.binding.asyncFunction
+import com.dokar.quickjs.binding.function
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+
+/** An error that the core threw, with the name of its JavaScript class. */
+class CoreException(val name: String, message: String) : Exception("$name: $message")
+
+/**
+ * The core of `packages/core`, running in one QuickJS instance. Everything
+ * that crosses between Kotlin and JavaScript is JSON text.
+ *
+ * quickjs-kt runs one evaluation at a time, and an evaluation only ends after
+ * every request it made. So there is a single evaluation that never ends, and
+ * it takes the calls: a call waiting for the network does not hold the others.
+ */
+class Core private constructor(private val quickJs: QuickJs) : AutoCloseable {
+    private val job = SupervisorJob()
+    private val calls = Channel<Call>(Channel.UNLIMITED)
+    private val answers = ConcurrentHashMap<Long, CompletableDeferred<JsonElement>>()
+    private val lastId = AtomicLong()
+
+    /** Calls an operation of `Core` in `packages/core/src/index.ts`, or `checkPorts`. */
+    suspend fun call(operation: String, input: JsonElement = JsonNull): JsonElement {
+        val id = lastId.incrementAndGet()
+        val answer = CompletableDeferred<JsonElement>(job)
+        answers[id] = answer
+        try {
+            calls.trySend(Call(id, operation, input))
+            return answer.await()
+        } finally {
+            answers.remove(id)
+            answer.cancel()
+        }
+    }
+
+    /** The calls in progress are cancelled. */
+    override fun close() {
+        job.cancel()
+        quickJs.close()
+    }
+
+    private suspend fun evaluate(bundle: String, ports: Ports) {
+        quickJs.asyncFunction("openMicNextCall") { Json.encodeToString(nextCall()) }
+        quickJs.function("openMicAnswer") { (id, outcome) -> answer((id as Number).toLong(), outcome as String) }
+        quickJs.asyncFunction("openMicSendHttp") { (request) ->
+            Json.encodeToString(ports.http.send(Json.decodeFromString(request as String)))
+        }
+        quickJs.asyncFunction("openMicRead") { (name) -> ports.storage.read(name as String).toString() }
+        quickJs.asyncFunction("openMicWrite") { (name, document) ->
+            ports.storage.write(name as String, Json.parseToJsonElement(document as String))
+        }
+        quickJs.function("openMicNow") { ports.clock.now() }
+        quickJs.evaluate<Any?>(bundle, "core.quickjs.js")
+        quickJs.evaluate<Any?>(HOST, "host.js")
+    }
+
+    private fun answer(id: Long, outcome: String) {
+        val (value, error) = Json.decodeFromString<Outcome>(outcome)
+        val answer = answers[id] ?: return
+        if (error == null) {
+            answer.complete(value)
+        } else {
+            answer.completeExceptionally(CoreException(error.name, error.message))
+        }
+    }
+
+    private fun serve() {
+        CoroutineScope(job + Dispatchers.Default).launch {
+            while (true) {
+                try {
+                    quickJs.evaluate<Any?>("openMicServe()", "serve.js")
+                } catch (error: Exception) {
+                    ensureActive()
+                    // A rejection that nothing handled ends the evaluation, and
+                    // with it the calls in progress. The core keeps its state.
+                    val stopped = CoreException("CoreStopped", error.message.orEmpty())
+                    answers.values.forEach { it.completeExceptionally(stopped) }
+                }
+            }
+        }
+    }
+
+    /** Skips the calls that ended while they were in the queue. */
+    private suspend fun nextCall(): Call {
+        while (true) {
+            val call = calls.receive()
+            if (answers.containsKey(call.id)) return call
+        }
+    }
+
+    @Serializable
+    private data class Call(val id: Long, val operation: String, val input: JsonElement)
+
+    @Serializable
+    private data class Outcome(val value: JsonElement = JsonNull, val error: Error? = null) {
+        @Serializable
+        data class Error(val name: String, val message: String)
+    }
+
+    companion object {
+        /** Returns when the core is ready for calls. */
+        suspend fun load(bundle: String, ports: Ports): Core {
+            val core = Core(QuickJs.create(Dispatchers.Default))
+            try {
+                core.evaluate(bundle, ports)
+            } catch (error: Throwable) {
+                core.close()
+                throw error
+            }
+            core.serve()
+            return core
+        }
+    }
+}
+
+/** The JavaScript side of the boundary. The `openMic*` functions are the ones above. */
+private const val HOST = """
+{
+  const ports = {
+    http: {
+      send: async (request) =>
+        JSON.parse(await openMicSendHttp(JSON.stringify(request))),
+    },
+    storage: {
+      read: async (name) => JSON.parse(await openMicRead(name)),
+      write: async (name, document) => {
+        await openMicWrite(name, JSON.stringify(document));
+      },
+    },
+    clock: { now: () => openMicNow() },
+  };
+  const operations = {
+    ...OpenMicCore.createCore(ports),
+    checkPorts: () => OpenMicCore.checkPorts(ports),
+  };
+  // JavaScript can throw any value, and not only an `Error`.
+  const describe = (error) => {
+    try {
+      return {
+        name: String(error?.name ?? "Error"),
+        message: String(error?.message ?? error),
+      };
+    } catch {
+      return { name: "Error", message: "unknown" };
+    }
+  };
+  const run = async ({ id, operation, input }) => {
+    let outcome;
+    try {
+      outcome = { value: (await operations[operation](input)) ?? null };
+    } catch (error) {
+      outcome = { error: describe(error) };
+    }
+    openMicAnswer(id, JSON.stringify(outcome));
+  };
+  globalThis.openMicServe = async () => {
+    while (true) run(JSON.parse(await openMicNextCall()));
+  };
+}
+"""

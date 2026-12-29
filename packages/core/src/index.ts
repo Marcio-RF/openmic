@@ -23,6 +23,7 @@ export type { JsonValue } from "./json";
 export type { KeyState } from "./key";
 export { parseModels } from "./models";
 export type { ModelsFile } from "./models";
+export { checkPorts, type PortCheck } from "./port-check";
 export type * from "./ports";
 export type {
   FabPosition,
