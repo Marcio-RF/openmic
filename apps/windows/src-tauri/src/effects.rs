@@ -134,16 +134,22 @@ impl<P: Platform> Dictation<P> {
     /// `window` is the one in front. It does not take long: the next gesture
     /// waits for it.
     pub fn on_gesture(self: &Arc<Self>, gesture: Gesture, window: Option<Window>) {
-        // Before the session is taken: reading the key may wait for Windows, and
-        // for the log if it fails.
-        let has_key = matches!(gesture, Gesture::Started { .. }) && self.platform.has_key();
-        self.advance(|session| session.on_gesture(gesture, window, || has_key));
+        let has_key = self.has_key_if(|session| session.could_start(gesture));
+        self.advance(|session| session.on_gesture(gesture, window, has_key));
     }
 
     /// `window` is as in `on_gesture`.
     pub fn on_fab_click(self: &Arc<Self>, window: Option<Window>) {
-        let has_key = self.platform.has_key();
-        self.advance(|session| session.on_fab_click(window, || has_key));
+        let has_key = self.has_key_if(Session::click_could_start);
+        self.advance(|session| session.on_fab_click(window, has_key));
+    }
+
+    /// `None` if no Ditado could start, and then the key is not read. The session
+    /// is free meanwhile: reading it may wait for Windows, and for the log if it
+    /// fails.
+    fn has_key_if(&self, could_start: impl FnOnce(&Session) -> bool) -> Option<bool> {
+        let could_start = could_start(&self.lock().session);
+        could_start.then(|| self.platform.has_key())
     }
 
     pub fn on_recorder(self: &Arc<Self>, event: recorder::Event) {
@@ -548,6 +554,7 @@ mod tests {
         /// For the effects that have no thread of their own.
         of_step: Mutex<Option<(Step, Trouble)>>,
         sounds_panic: AtomicBool,
+        keys_read: AtomicUsize,
         told: Mutex<Vec<Told>>,
         diagnostics_panic: AtomicBool,
         /// The next ones, before those that take the text.
@@ -679,6 +686,7 @@ mod tests {
 
         fn has_key(&self) -> bool {
             self.check_free("has_key");
+            self.keys_read.fetch_add(1, Ordering::SeqCst);
             true
         }
 
@@ -852,6 +860,7 @@ mod tests {
                 of_threads: Mutex::default(),
                 of_step: Mutex::default(),
                 sounds_panic: AtomicBool::default(),
+                keys_read: AtomicUsize::default(),
                 told: Mutex::default(),
                 diagnostics_panic: AtomicBool::default(),
                 desktops: Mutex::default(),
@@ -1252,6 +1261,31 @@ mod tests {
         fixture.skip(Step::Recording.limit());
         assert_eq!(fixture.widget(), error(Problem::RecordingFailed));
         fixture.assert_works();
+    }
+
+    #[test]
+    fn the_key_is_only_read_when_a_ditado_could_start() {
+        type Activation = fn(&Fixture);
+        const ACTIVATIONS: [Activation; 2] = [
+            |fixture| fixture.on_gesture(STARTED, Some(WINDOW)),
+            |fixture| fixture.on_fab_click(Some(WINDOW)),
+        ];
+        for activate in ACTIVATIONS {
+            let fixture = Fixture::with(Step::Answer, Trouble::Stuck);
+            let keys_read = || fixture.platform.keys_read.load(Ordering::SeqCst);
+            activate(&fixture);
+            assert_eq!(keys_read(), 1);
+            until(|| fixture.awaits().is_none());
+            // The shortcut finishes the recording, and the FAB does nothing.
+            activate(&fixture);
+            fixture.finish();
+            until(|| fixture.done().contains(&Done::Asked(1)));
+            activate(&fixture);
+            assert_eq!(keys_read(), 1);
+            fixture.advance(Session::on_cancel);
+            activate(&fixture);
+            assert_eq!(keys_read(), 2);
+        }
     }
 
     #[test]
