@@ -855,17 +855,12 @@ mod tests {
 
     fn widget() -> (Widget, Receiver<Done>) {
         let (sender, done) = channel();
-        (
-            {
-                let surface = FakeSurface {
-                    done: sender,
-                    dies: Box::new(|_, _| false),
-                    asked: Arc::default(),
-                };
-                Widget::spawn(surface).unwrap()
-            },
-            done,
-        )
+        let surface = FakeSurface {
+            done: sender,
+            dies: Box::new(|_, _| false),
+            asked: Arc::default(),
+        };
+        (Widget::spawn(surface).unwrap(), done)
     }
 
     /// All that is done until the app closes.

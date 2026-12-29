@@ -33,9 +33,11 @@ const SHORTEST_RECORDING: Duration = Duration::from_millis(500);
 /// Ditado is worse than a request in vain.
 const SILENCE_THRESHOLD_DB: i16 = -55;
 
-/// How long each `Step` may take. Each one is longer than all that the step can
-/// wait for by itself, so that nothing that would still answer is cut off. A test
-/// has the same accounts. The log waits up to 0.5 s for each line.
+/// How long each `Step` may take. Each one is longer than the sum of the limits
+/// of what the step waits for, so that nothing that keeps to them is cut off. A
+/// test has the same accounts. The log waits up to 0.5 s for each line. What has
+/// no limit of its own only gets the time that is left over, and may be cut off:
+/// the microphone, the disk, and the app that has the clipboard.
 ///
 /// 10 s was chosen and not measured: nobody knows how long Windows may take to
 /// open a microphone.
@@ -56,7 +58,10 @@ const ANSWER_LIMIT: Duration = Duration::from_secs(60);
 /// clipboard (0.52 s), another read of the field (1.5 s), the confirmation
 /// (3.55 s), the clipboard again (0.52 s) and up to 5 lines in the log (2.5 s)
 /// are 12.69 s. The other 7.31 s are for an app that takes long to give what it
-/// has in the clipboard, which has no limit of its own.
+/// has in the clipboard, which has no limit of its own. One that takes longer
+/// also keeps the clipboard open, so the copy that comes next fails too: the
+/// Ditado ends in `TextLost`, with the audio kept. If the paste then goes in after
+/// all, a retry puts the text in the field a second time.
 const INSERTION_LIMIT: Duration = Duration::from_secs(20);
 /// The clipboard (3.02 s) and up to 3 lines in the log (1.5 s) are 4.52 s, so
 /// 3.48 s are left over.
@@ -546,20 +551,25 @@ impl Session {
 
     /// `window` and `has_key` are as in `on_gesture`. Another click falls on the
     /// Widget, which then calls `on_finish`.
-    pub fn on_fab_click(
-        &mut self,
-        window: Option<Window>,
-        has_key: impl FnOnce() -> bool,
-    ) -> Vec<Effect> {
-        match self.phase {
-            Phase::Idle => self.start(window, has_key),
-            _ => vec![],
+    pub fn on_fab_click(&mut self, window: Option<Window>, has_key: Option<bool>) -> Vec<Effect> {
+        if self.click_could_start() {
+            self.start(window, has_key)
+        } else {
+            vec![]
         }
     }
 
-    fn start(&mut self, window: Option<Window>, has_key: impl FnOnce() -> bool) -> Vec<Effect> {
-        if !has_key() {
-            return vec![Effect::OpenKeySettings];
+    /// Whether a click on the FAB would start a Ditado now, with a key.
+    pub fn click_could_start(&self) -> bool {
+        self.phase == Phase::Idle
+    }
+
+    fn start(&mut self, window: Option<Window>, has_key: Option<bool>) -> Vec<Effect> {
+        match has_key {
+            Some(true) => {}
+            Some(false) => return vec![Effect::OpenKeySettings],
+            // The user did it while the last Ditado was not over.
+            None => return vec![],
         }
         self.id += 1;
         let id = self.id;
@@ -663,16 +673,22 @@ impl Session {
         (!self.is_silent).then_some(Effect::PlaySound(sound))
     }
 
+    /// Whether this gesture would start a Ditado now, with a key.
+    pub fn could_start(&self, gesture: Gesture) -> bool {
+        matches!(gesture, Gesture::Started { .. }) && self.can_start()
+    }
+
     /// `window` is the one in front now. `has_key` is only asked when a Ditado
-    /// would start.
+    /// could start, before this. If it was not, `None`, no Ditado starts, even if
+    /// the last one ended meanwhile.
     pub fn on_gesture(
         &mut self,
         gesture: Gesture,
         window: Option<Window>,
-        has_key: impl FnOnce() -> bool,
+        has_key: Option<bool>,
     ) -> Vec<Effect> {
         match (gesture, self.phase) {
-            (Gesture::Started { .. }, _) if self.can_start() => self.start(window, has_key),
+            _ if self.could_start(gesture) => self.start(window, has_key),
             // Only the FAB started it: the shortcut knows of its own Ditados,
             // and finishes them with another gesture.
             (Gesture::Started { .. }, Phase::Recording { .. }) => self.on_finish(),
@@ -775,14 +791,12 @@ impl Session {
     pub fn on_failed(&mut self, Wait { id, step }: Wait, now: Duration) -> Vec<Effect> {
         match step {
             // The microphone may still open, or be open.
-            Step::Microphone => {
+            Step::Microphone | Step::Recording => {
                 let mut effects = vec![Effect::DiscardRecording(id)];
-                effects.extend(self.on_recording_failed(id));
-                effects
-            }
-            Step::Recording => {
-                let mut effects = vec![Effect::DiscardRecording(id)];
-                effects.extend(self.on_recording_lost(id));
+                effects.extend(match step {
+                    Step::Microphone => self.on_recording_failed(id),
+                    _ => self.on_recording_lost(id),
+                });
                 effects
             }
             Step::Origin => self.on_origin(id, Err(Refusal::NotResponding)),
@@ -883,7 +897,9 @@ impl Session {
             }
             // It finished before the microphone opened.
             Phase::Processing => vec![Effect::TellCoreStarted(id)],
-            _ => vec![],
+            // The Ditado ended before the order to open the microphone got there,
+            // so the order to discard it found nothing.
+            _ => vec![Effect::DiscardRecording(id)],
         }
     }
 
@@ -1218,7 +1234,7 @@ mod tests {
     impl Session {
         /// With a key, and `WINDOW` in front.
         fn gesture(&mut self, gesture: Gesture) -> Vec<Effect> {
-            self.on_gesture(gesture, WINDOW, || true)
+            self.on_gesture(gesture, WINDOW, Some(true))
         }
 
         /// At `ANSWERED`.
@@ -1271,7 +1287,7 @@ mod tests {
         assert_eq!(session.on_origin(1, origin()), []);
         // Another window may be in front by now.
         assert_eq!(
-            session.on_gesture(finished(FinishedBy::Hold), Some(Window(8)), || true),
+            session.on_gesture(finished(FinishedBy::Hold), Some(Window(8)), Some(true)),
             STOP
         );
         assert!(!session.is_recording());
@@ -1322,9 +1338,14 @@ mod tests {
                 [Effect::DiscardRecording(1), Effect::TellCoreCancelled(1)]
             );
             // It was still starting.
-            assert_eq!(session.on_recording_started(1, OPENED), []);
+            let discard = [Effect::DiscardRecording(1)];
+            assert_eq!(session.on_recording_started(1, OPENED), discard);
             assert_eq!(session.gesture(finished(FinishedBy::Hold)), []);
             assert_eq!(session.gesture(STARTED), started(2));
+            assert_eq!(session.on_recording_started(1, OPENED), discard);
+            // The microphone of the new one is still opening.
+            let (id, step) = (2, Step::Microphone);
+            assert_eq!(session.awaits(), Some(Wait { id, step }));
         }
     }
 
@@ -1429,7 +1450,10 @@ mod tests {
         assert_eq!(session.widget(), notice(Notice::PasswordField));
         assert!(!session.is_recording());
         // The keys are still down, and the microphone was still opening.
-        assert_eq!(session.on_recording_started(1, OPENED), []);
+        assert_eq!(
+            session.on_recording_started(1, OPENED),
+            [Effect::DiscardRecording(1)]
+        );
         assert_eq!(session.gesture(finished(FinishedBy::Hold)), []);
         assert_eq!(session.widget(), notice(Notice::PasswordField));
     }
@@ -1697,12 +1721,12 @@ mod tests {
         session.on_settings(true, true);
         assert_eq!(session.widget(), WidgetState::Fab);
 
-        assert_eq!(session.on_fab_click(WINDOW, || true), started(1));
+        assert_eq!(session.on_fab_click(WINDOW, Some(true)), started(1));
         assert_eq!(session.widget(), WidgetState::Recording);
         session.on_origin(1, origin());
         assert_eq!(session.on_finish(), STOP);
         session.on_recorded(1, DURATION, VOICE);
-        assert_eq!(session.on_fab_click(WINDOW, || true), []);
+        assert_eq!(session.on_fab_click(WINDOW, Some(true)), []);
         assert_eq!(
             session.answer(1, text("Olá!"))[0],
             Effect::Insert {
@@ -1722,7 +1746,7 @@ mod tests {
     fn after_a_notice_the_fab_is_back() {
         let mut session = Session::default();
         session.on_settings(true, true);
-        session.on_fab_click(WINDOW, || true);
+        session.on_fab_click(WINDOW, Some(true));
         session.on_origin(1, Err(Refusal::Password));
         assert_eq!(session.widget(), notice(Notice::PasswordField));
         session.on_notice_seen(1);
@@ -1734,7 +1758,7 @@ mod tests {
         let mut session = Session::default();
         session.on_settings(true, true);
         assert_eq!(
-            session.on_fab_click(WINDOW, || false),
+            session.on_fab_click(WINDOW, Some(false)),
             [Effect::OpenKeySettings]
         );
         assert_eq!(session.widget(), WidgetState::Fab);
@@ -1743,7 +1767,7 @@ mod tests {
     #[test]
     fn a_tap_of_the_shortcut_finishes_what_the_fab_started() {
         let mut session = Session::default();
-        session.on_fab_click(WINDOW, || true);
+        session.on_fab_click(WINDOW, Some(true));
 
         assert_eq!(session.gesture(STARTED), STOP);
         assert_eq!(session.gesture(HANDS_FREE), []);
@@ -1829,13 +1853,32 @@ mod tests {
         let mut session = Session::default();
 
         assert_eq!(
-            session.on_gesture(STARTED, WINDOW, || false),
+            session.on_gesture(STARTED, WINDOW, Some(false)),
             [Effect::OpenKeySettings]
         );
         assert!(!session.is_recording());
         assert_eq!(session.gesture(HANDS_FREE), []);
         assert_eq!(session.gesture(finished(FinishedBy::Hold)), []);
         assert_eq!(session.gesture(STARTED), started(1));
+    }
+
+    #[test]
+    fn nothing_starts_if_the_ditado_ended_after_the_key_was_not_asked() {
+        type Activation = fn(&mut Session, Option<bool>) -> Vec<Effect>;
+        const ACTIVATIONS: [Activation; 2] = [
+            |session, has_key| session.on_gesture(STARTED, WINDOW, has_key),
+            |session, has_key| session.on_fab_click(WINDOW, has_key),
+        ];
+        for activate in ACTIVATIONS {
+            let mut session = processing();
+            assert!(!session.could_start(STARTED) && !session.click_could_start());
+            session.on_cancel();
+            assert!(session.could_start(STARTED) && session.click_could_start());
+            // Neither a Ditado nor the settings of the key.
+            assert_eq!(activate(&mut session, None), []);
+            assert_eq!(session.widget(), WidgetState::Idle);
+            assert_eq!(activate(&mut session, Some(true)), started(2));
+        }
     }
 
     #[test]
@@ -1893,7 +1936,7 @@ mod tests {
         type Activation = fn(&mut Session) -> Vec<Effect>;
         const ACTIVATIONS: [Activation; 2] = [
             |session| session.gesture(STARTED),
-            |session| session.on_fab_click(WINDOW, || true),
+            |session| session.on_fab_click(WINDOW, Some(true)),
         ];
         for activate in ACTIVATIONS {
             let mut session = recording();
@@ -2339,8 +2382,11 @@ mod tests {
             ]
         );
         assert_eq!(session.widget(), error(Problem::Microphone));
-        // It opens after all, and is then discarded.
-        assert_eq!(session.on_recording_started(1, OPENED), []);
+        // It opens after all.
+        assert_eq!(
+            session.on_recording_started(1, OPENED),
+            [Effect::DiscardRecording(1)]
+        );
         assert_eq!(session.widget(), error(Problem::Microphone));
         assert_eq!(session.gesture(STARTED), started(2));
     }
@@ -2569,7 +2615,7 @@ mod tests {
         assert_eq!(session.on_error_action(), []);
         assert_eq!(session.on_discard(), []);
         assert_eq!(session.gesture(STARTED), []);
-        assert_eq!(session.on_fab_click(WINDOW, || true), []);
+        assert_eq!(session.on_fab_click(WINDOW, Some(true)), []);
         assert_eq!(session.widget(), PROCESSING);
 
         let mut session = failed();

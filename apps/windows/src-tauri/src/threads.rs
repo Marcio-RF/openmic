@@ -48,6 +48,7 @@ names! {
     RECORDER = "recorder";
     RECORDING_WRITER = "recording writer";
     SECOND_LAUNCH = "second launch";
+    SOUNDS = "sounds";
     WIDGET = "widget";
 }
 

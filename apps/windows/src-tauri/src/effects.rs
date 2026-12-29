@@ -54,6 +54,7 @@ pub trait Platform: Send + Sync + 'static {
     fn start_recording(&self, id: Id, has_sound: bool);
     fn stop_recording(&self, id: Id);
     fn discard_recording(&self, id: Id);
+    /// It does not wait for Windows, which may take long to begin the sound.
     fn play(&self, sound: Sound);
 
     fn tell_core_started(&self, id: Id);
@@ -133,16 +134,22 @@ impl<P: Platform> Dictation<P> {
     /// `window` is the one in front. It does not take long: the next gesture
     /// waits for it.
     pub fn on_gesture(self: &Arc<Self>, gesture: Gesture, window: Option<Window>) {
-        // Before the session is taken: reading the key may wait for Windows, and
-        // for the log if it fails.
-        let has_key = matches!(gesture, Gesture::Started { .. }) && self.platform.has_key();
-        self.advance(|session| session.on_gesture(gesture, window, || has_key));
+        let has_key = self.has_key_if(|session| session.could_start(gesture));
+        self.advance(|session| session.on_gesture(gesture, window, has_key));
     }
 
     /// `window` is as in `on_gesture`.
     pub fn on_fab_click(self: &Arc<Self>, window: Option<Window>) {
-        let has_key = self.platform.has_key();
-        self.advance(|session| session.on_fab_click(window, || has_key));
+        let has_key = self.has_key_if(Session::click_could_start);
+        self.advance(|session| session.on_fab_click(window, has_key));
+    }
+
+    /// `None` if no Ditado could start, and then the key is not read. The session
+    /// is free meanwhile: reading it may wait for Windows, and for the log if it
+    /// fails.
+    fn has_key_if(&self, could_start: impl FnOnce(&Session) -> bool) -> Option<bool> {
+        let could_start = could_start(&self.lock().session);
+        could_start.then(|| self.platform.has_key())
     }
 
     pub fn on_recorder(self: &Arc<Self>, event: recorder::Event) {
@@ -419,8 +426,9 @@ impl<P: Platform> Dictation<P> {
 }
 
 /// The only thread that waits: gives each event to the session at its time, until
-/// the app closes. An effect that takes long has a thread of its own, so none of
-/// them holds the next event.
+/// the app closes. The effects of an event run here too, so what takes long has a
+/// thread of its own. Two things may still hold the next event: a line for the
+/// log, up to the limit of its turn, and the disk, which has none.
 fn keep_time<P: Platform>(dictation: &Weak<Dictation<P>>, events: &Receiver<(Duration, Event<P>)>) {
     let mut waiting: Vec<(Duration, Event<P>)> = vec![];
     loop {
@@ -477,7 +485,7 @@ mod tests {
         },
         recorder::{
             Recorder,
-            tests::{FakeMicrophone, half_a_second},
+            tests::{FakeMicrophone, half_a_second, recorded},
         },
         session::{Answer, Notice, Problem},
         threads::tests::{is_alone, run_alone},
@@ -541,11 +549,14 @@ mod tests {
         now: Mutex<Duration>,
         done: Mutex<Vec<Done>>,
         takes_esc: AtomicBool,
+        /// Each time that the Widget was told.
+        shown: Mutex<Vec<WidgetState>>,
         /// For the next threads, in the order in which they are asked for.
         of_threads: Mutex<VecDeque<Option<Trouble>>>,
         /// For the effects that have no thread of their own.
         of_step: Mutex<Option<(Step, Trouble)>>,
         sounds_panic: AtomicBool,
+        keys_read: AtomicUsize,
         told: Mutex<Vec<Told>>,
         diagnostics_panic: AtomicBool,
         /// The next ones, before those that take the text.
@@ -562,7 +573,7 @@ mod tests {
         }
 
         /// Another thread must be able to use the session meanwhile.
-        fn check_free(&self, name: &'static str) {
+        fn check_free(&self, name: &'static str) -> bool {
             let dictation = self.dictation();
             let (sender, used) = channel();
             thread::scope(|scope| {
@@ -575,9 +586,11 @@ mod tests {
                     sender.send(is_free).unwrap();
                 });
             });
-            if !used.recv().unwrap() {
+            let is_free = used.recv().unwrap();
+            if !is_free {
                 self.broken.lock().unwrap().push(name);
             }
+            is_free
         }
 
         fn check_locked(&self, name: &'static str) {
@@ -601,7 +614,9 @@ mod tests {
         /// The session goes first.
         fn check_over(&self, id: Id) {
             let step = Step::Insertion;
-            if self.dictation().lock().session.awaits() == Some(Wait { id, step }) {
+            // This thread may be the one that has it, and would wait for good.
+            let is_free = self.check_free("the diagnostics");
+            if is_free && self.dictation().lock().session.awaits() == Some(Wait { id, step }) {
                 self.broken.lock().unwrap().push("the session still waits");
             }
         }
@@ -667,8 +682,9 @@ mod tests {
             self.takes_esc.store(takes, Ordering::SeqCst);
         }
 
-        fn show(&self, _: WidgetState) {
+        fn show(&self, state: WidgetState) {
             self.check_locked("show");
+            self.shown.lock().unwrap().push(state);
         }
 
         fn follow_kept_audio(&self) {
@@ -677,6 +693,7 @@ mod tests {
 
         fn has_key(&self) -> bool {
             self.check_free("has_key");
+            self.keys_read.fetch_add(1, Ordering::SeqCst);
             true
         }
 
@@ -847,9 +864,11 @@ mod tests {
                 now: Mutex::new(Duration::from_secs(1_000)),
                 done: Mutex::default(),
                 takes_esc: AtomicBool::default(),
+                shown: Mutex::default(),
                 of_threads: Mutex::default(),
                 of_step: Mutex::default(),
                 sounds_panic: AtomicBool::default(),
+                keys_read: AtomicUsize::default(),
                 told: Mutex::default(),
                 diagnostics_panic: AtomicBool::default(),
                 desktops: Mutex::default(),
@@ -1226,6 +1245,66 @@ mod tests {
     }
 
     #[test]
+    fn a_recording_that_was_cut_says_so_after_its_text() {
+        let fixture = Fixture::with(Step::Recording, Trouble::Stuck);
+        // Without the origin, nothing else happens once the audio is there.
+        let origin = Some(Trouble::Stuck);
+        fixture
+            .platform
+            .of_threads
+            .lock()
+            .unwrap()
+            .push_back(origin);
+        fixture.record();
+        fixture.finish();
+        until(|| fixture.done().contains(&Done::Stopped(1)));
+        fixture.platform.shown.lock().unwrap().clear();
+
+        let mut audio = recorded(1);
+        audio.cut_by = Some(Cause::WRITER_PANICKED);
+        fixture.on_recorder(recorder::Event::Recorded(1, audio));
+        // Both events in one change: nobody sees the audio without its cut.
+        assert_eq!(fixture.platform.shown.lock().unwrap().len(), 1);
+
+        fixture.release();
+        until(|| fixture.is_over());
+        let notice = Notice::EndMissing;
+        assert_eq!(fixture.widget(), WidgetState::Notice { notice });
+
+        // The cut is known first: without it, this one would have "nothing heard".
+        let fixture = Fixture::with(Step::Recording, Trouble::Stuck);
+        fixture.record();
+        fixture.finish();
+        let mut audio = recorded(1);
+        audio.cut_by = Some(Cause::WRITER_PANICKED);
+        audio.duration = Duration::from_millis(100);
+        fixture.on_recorder(recorder::Event::Recorded(1, audio));
+        assert_eq!(fixture.widget(), error(Problem::RecordingFailed));
+    }
+
+    #[test]
+    fn a_recording_that_nobody_wants_is_deleted() {
+        let is_kept = |fixture: &Fixture, id| {
+            let reference = recorder::reference(id);
+            fixture.audios.read(&reference).is_some()
+        };
+        let too_short = Fixture::with(Step::Recording, Trouble::Stuck);
+        too_short.record();
+        too_short.finish();
+        let mut audio = recorded(1);
+        audio.duration = Duration::from_millis(100);
+        too_short.on_recorder(recorder::Event::Recorded(1, audio));
+        let notice = Notice::NothingHeard;
+        assert_eq!(too_short.widget(), WidgetState::Notice { notice });
+        assert!(!is_kept(&too_short, 1));
+
+        let too_late = Fixture::new();
+        too_late.on_recorder(recorder::Event::Recorded(1, recorded(1)));
+        assert_eq!(too_late.widget(), WidgetState::Idle);
+        assert!(!is_kept(&too_late, 1));
+    }
+
+    #[test]
     fn a_panic_with_the_session_locked_does_not_stop_the_next_ditado() {
         let fixture = Fixture::new();
         thread::scope(|scope| {
@@ -1253,6 +1332,49 @@ mod tests {
     }
 
     #[test]
+    fn the_key_is_only_read_when_a_ditado_could_start() {
+        type Activation = fn(&Fixture);
+        const ACTIVATIONS: [Activation; 2] = [
+            |fixture| fixture.on_gesture(STARTED, Some(WINDOW)),
+            |fixture| fixture.on_fab_click(Some(WINDOW)),
+        ];
+        for activate in ACTIVATIONS {
+            let fixture = Fixture::with(Step::Answer, Trouble::Stuck);
+            let keys_read = || fixture.platform.keys_read.load(Ordering::SeqCst);
+            activate(&fixture);
+            assert_eq!(keys_read(), 1);
+            until(|| fixture.awaits().is_none());
+            // The shortcut finishes the recording, and the FAB does nothing.
+            activate(&fixture);
+            fixture.finish();
+            until(|| fixture.done().contains(&Done::Asked(1)));
+            activate(&fixture);
+            assert_eq!(keys_read(), 1);
+            fixture.advance(Session::on_cancel);
+            activate(&fixture);
+            assert_eq!(keys_read(), 2);
+        }
+    }
+
+    #[test]
+    fn a_microphone_that_opens_after_the_cancel_is_closed() {
+        let fixture = Fixture::with(Step::Microphone, Trouble::Stuck);
+        fixture.on_gesture(STARTED, Some(WINDOW));
+        fixture.advance(Session::on_cancel);
+        // The order to open it only gets there after the one to discard it.
+        fixture.platform.recorder.start(1, true);
+        let discards = || {
+            let done = fixture.done();
+            done.iter()
+                .filter(|done| **done == Done::Discarded(1))
+                .count()
+        };
+        until(|| discards() == 2);
+        assert_eq!(fixture.widget(), WidgetState::Idle);
+        fixture.assert_works();
+    }
+
+    #[test]
     fn a_recording_is_counted_down_and_ends_at_5_minutes() {
         let fixture = Fixture::new();
         fixture.record();
@@ -1264,7 +1386,8 @@ mod tests {
         assert_eq!(fixture.widget(), WidgetState::Done);
     }
 
-    /// Each panic of the insertion tells where it was, and nothing has the text.
+    /// Each panic of the insertion tells where it was, the first one also ends in
+    /// a report, and nothing has the text.
     fn assert_hides_the_text(output: &str) {
         let place = r"OpenMic panicked at src\effects.rs:";
         let panics: Vec<_> = output.lines().filter(|line| line.contains(place)).collect();
@@ -1272,6 +1395,8 @@ mod tests {
         for panic in panics {
             assert!(panic.ends_with(", in the thread: insertion"), "{output}");
         }
+        let report = "The Ditado failed: InsertionDied";
+        assert_eq!(output.matches(report).count(), 1, "{output}");
         assert!(!output.contains(TEXT), "{output}");
     }
 

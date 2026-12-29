@@ -27,7 +27,8 @@ use crate::{
     screens::{self, SETTINGS},
     session::{Answer, Id, Session, Sound, WidgetState},
     settings::Settings,
-    sounds, tray,
+    sounds::Sounds,
+    tray,
     widget::{Place, Widget},
 };
 
@@ -74,6 +75,7 @@ pub struct Windows {
     app: AppHandle,
     recorder: Recorder,
     widget: Widget,
+    sounds: Sounds,
     /// The clock of the session starts here.
     opened: Instant,
 }
@@ -94,6 +96,7 @@ pub fn set_up(app: &AppHandle) -> Result<Widget, Cause> {
         app: app.clone(),
         recorder,
         widget: widget.clone(),
+        sounds: Sounds::new(),
         opened: Instant::now(),
     };
     let audios = app.state::<Arc<Audios>>().inner().clone();
@@ -224,7 +227,7 @@ impl Platform for Windows {
     }
 
     fn play(&self, sound: Sound) {
-        sounds::play(sound);
+        self.sounds.play(sound);
     }
 
     fn tell_core_started(&self, id: Id) {

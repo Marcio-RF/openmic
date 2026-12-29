@@ -2,6 +2,7 @@
 
 use std::{
     collections::VecDeque,
+    ops::Deref,
     sync::{Mutex, MutexGuard, PoisonError},
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -10,6 +11,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::{
+    cause::Cause,
     core_diagnosis::{Diagnosis, DictationDiagnosis, ModelsFileDiagnosis},
     gesture::{Gesture, HOLD_THRESHOLD},
     insertion::Attempt,
@@ -17,6 +19,7 @@ use crate::{
     log_file::{self, Line},
     screens::DIAGNOSTICS,
     session::Id,
+    threads,
 };
 
 /// Carries a whole `Snapshot` each time something changes. `onDiagnostics` in
@@ -172,7 +175,31 @@ impl Log {
     }
 }
 
-pub fn record_gesture(app: &AppHandle, gesture: Gesture, dictating: bool) {
+/// What this needs from the app.
+pub trait App: Clone + Send + 'static {
+    /// `None` in production, which does not manage a `Diagnostics`.
+    fn diagnostics(&self) -> Option<impl Deref<Target = Diagnostics>>;
+    /// Later, or at once if it is already there.
+    fn on_main_thread(&self, run: impl FnOnce() + Send + 'static) -> Result<(), Cause>;
+    /// To the window.
+    fn emit(&self, snapshot: Snapshot) -> Result<(), Cause>;
+}
+
+impl App for AppHandle {
+    fn diagnostics(&self) -> Option<impl Deref<Target = Diagnostics>> {
+        self.try_state::<Diagnostics>()
+    }
+
+    fn on_main_thread(&self, run: impl FnOnce() + Send + 'static) -> Result<(), Cause> {
+        Ok(self.run_on_main_thread(run)?)
+    }
+
+    fn emit(&self, snapshot: Snapshot) -> Result<(), Cause> {
+        Ok(self.emit_to(DIAGNOSTICS, EVENT, snapshot)?)
+    }
+}
+
+pub fn record_gesture(app: &impl App, gesture: Gesture, dictating: bool) {
     let at = now();
     change(app, |log| log.record(gesture, dictating, at));
 }
@@ -184,35 +211,47 @@ fn now() -> u128 {
         .as_millis()
 }
 
-pub fn record_insertion_running(app: &AppHandle, id: Id) {
+pub fn record_insertion_running(app: &impl App, id: Id) {
     change(app, |log| log.insertion.begin(id));
 }
 
-pub fn record_insertion(app: &AppHandle, id: Id, attempt: Attempt) {
+pub fn record_insertion(app: &impl App, id: Id, attempt: Attempt) {
     let at = now();
     change(app, |log| log.insertion.end(id, at, attempt));
 }
 
-pub fn record_insertion_given_up(app: &AppHandle, id: Id) {
+pub fn record_insertion_given_up(app: &impl App, id: Id) {
     change(app, |log| log.insertion.give_up(id));
 }
 
-pub fn record_hook_status(app: &AppHandle, status: HookStatus) {
+pub fn record_hook_status(app: &impl App, status: HookStatus) {
     change(app, |log| log.hook = status);
 }
 
-/// Does nothing in production, which does not manage a `Diagnostics`.
-fn change(app: &AppHandle, change: impl FnOnce(&mut Log)) {
-    let Some(diagnostics) = app.try_state::<Diagnostics>() else {
+/// Does nothing in production. The window follows what is true once the main
+/// thread gets there, and only that thread tells it, so that the last change is
+/// the one that stays. The log is free by then: this may already run there.
+fn change(app: &impl App, change: impl FnOnce(&mut Log)) {
+    let Some(diagnostics) = app.diagnostics() else {
         return;
     };
-    let snapshot = {
-        let mut log = diagnostics.log();
-        change(&mut log);
-        log.snapshot()
+    change(&mut diagnostics.log());
+    let shown = app.clone();
+    let asked = app.on_main_thread(move || {
+        threads::catch(|| show(&shown));
+    });
+    if let Err(cause) = asked {
+        log_file::log(&Line::DiagnosticsNotUpdated(cause));
+    }
+}
+
+fn show(app: &impl App) {
+    let Some(diagnostics) = app.diagnostics() else {
+        return;
     };
-    if let Err(error) = app.emit_to(DIAGNOSTICS, EVENT, snapshot) {
-        log_file::log(&Line::DiagnosticsNotUpdated(error.into()));
+    let snapshot = diagnostics.log().snapshot();
+    if let Err(cause) = app.emit(snapshot) {
+        log_file::log(&Line::DiagnosticsNotUpdated(cause));
     }
 }
 
@@ -230,12 +269,22 @@ pub fn clear_diagnostics(app: AppHandle) {
 /// calls in order.
 #[tauri::command]
 pub fn record_diagnosis(app: AppHandle, diagnosis: Diagnosis) {
-    change(&app, |log| log.on_diagnosis(diagnosis));
+    on_diagnosis(&app, diagnosis);
+}
+
+fn on_diagnosis(app: &impl App, diagnosis: Diagnosis) {
+    change(app, |log| log.on_diagnosis(diagnosis));
 }
 
 #[cfg(test)]
 mod tests {
-    use std::thread;
+    use std::{
+        mem,
+        sync::{Arc, TryLockError},
+        thread,
+    };
+
+    use serde_json::Value;
 
     use super::*;
     use crate::{
@@ -433,6 +482,132 @@ mod tests {
         assert!(cleared.models_file.is_some());
         end(&mut log.insertion, 1, 10);
         assert_nothing(&log.insertion);
+    }
+
+    type Asked = Box<dyn FnOnce() + Send>;
+
+    /// Its main thread only gets to what was asked of it in `run_main_thread`.
+    #[derive(Clone, Default)]
+    struct FakeApp {
+        diagnostics: Option<Arc<Diagnostics>>,
+        /// The caller is already in the main thread, as some commands are.
+        is_main_thread: bool,
+        emission_panics: bool,
+        asked: Arc<Mutex<Vec<Asked>>>,
+        emitted: Arc<Mutex<Vec<Value>>>,
+        /// What ran with the log locked, which could wait for good.
+        locked: Arc<Mutex<Vec<&'static str>>>,
+    }
+
+    impl FakeApp {
+        fn of_development() -> Self {
+            Self {
+                diagnostics: Some(Arc::default()),
+                ..Self::default()
+            }
+        }
+
+        fn is_free(&self, name: &'static str) -> bool {
+            let log = &self.diagnostics.as_ref().unwrap().0;
+            let is_free = !matches!(log.try_lock(), Err(TryLockError::WouldBlock));
+            if !is_free {
+                self.locked.lock().unwrap().push(name);
+            }
+            is_free
+        }
+
+        fn run_main_thread(&self) {
+            let asked = mem::take(&mut *self.asked.lock().unwrap());
+            asked.into_iter().for_each(|run| run());
+        }
+
+        /// The status of the insertion in each snapshot that the window got.
+        fn insertions(&self) -> Vec<Value> {
+            let emitted = self.emitted.lock().unwrap();
+            let of = |snapshot: &Value| snapshot["insertion"]["status"].clone();
+            emitted.iter().map(of).collect()
+        }
+    }
+
+    impl App for FakeApp {
+        fn diagnostics(&self) -> Option<impl Deref<Target = Diagnostics>> {
+            self.diagnostics.clone()
+        }
+
+        fn on_main_thread(&self, run: impl FnOnce() + Send + 'static) -> Result<(), Cause> {
+            if !self.is_main_thread {
+                self.asked.lock().unwrap().push(Box::new(run));
+            } else if self.is_free("the request") {
+                run();
+            }
+            Ok(())
+        }
+
+        fn emit(&self, snapshot: Snapshot) -> Result<(), Cause> {
+            self.is_free("the emission");
+            assert!(!self.emission_panics, "no window");
+            let snapshot = serde_json::to_value(snapshot).unwrap();
+            self.emitted.lock().unwrap().push(snapshot);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn the_window_gets_what_is_true_when_the_main_thread_tells_it() {
+        let app = FakeApp::of_development();
+        record_insertion_running(&app, 1);
+        record_insertion(&app, 1, insertion::tests::inserted());
+        assert!(app.insertions().is_empty());
+        app.run_main_thread();
+        // Never "running", which could get there after "done".
+        assert_eq!(app.insertions(), ["done", "done"]);
+        assert!(app.locked.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn each_moment_of_an_insertion_gets_to_the_window() {
+        let app = FakeApp {
+            is_main_thread: true,
+            ..FakeApp::of_development()
+        };
+        record_insertion_running(&app, 1);
+        record_insertion_given_up(&app, 1);
+        record_insertion_running(&app, 2);
+        record_insertion(&app, 2, insertion::tests::inserted());
+        let expected = [
+            "running".into(),
+            Value::Null,
+            "running".into(),
+            "done".into(),
+        ];
+        assert_eq!(app.insertions(), expected);
+        assert_eq!(*app.locked.lock().unwrap(), [""; 0]);
+    }
+
+    #[test]
+    fn a_window_that_panics_does_not_stop_the_main_thread() {
+        let app = FakeApp {
+            is_main_thread: true,
+            emission_panics: true,
+            ..FakeApp::of_development()
+        };
+        record_insertion_running(&app, 1);
+        let diagnostics = app.diagnostics.unwrap();
+        assert_running(&diagnostics.log().insertion);
+    }
+
+    #[test]
+    fn production_records_nothing_and_asks_nothing_of_the_main_thread() {
+        let app = FakeApp::default();
+        record_gesture(&app, Gesture::EscPassed, false);
+        record_hook_status(&app, HookStatus::Listening);
+        record_insertion_running(&app, 1);
+        record_insertion(&app, 1, insertion::tests::inserted());
+        record_insertion_given_up(&app, 1);
+        on_diagnosis(&app, told("dictation"));
+        assert!(app.asked.lock().unwrap().is_empty());
+        app.run_main_thread();
+        assert!(app.emitted.lock().unwrap().is_empty());
     }
 
     #[test]

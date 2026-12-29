@@ -224,9 +224,15 @@ export interface Snapshot {
   dictating: boolean;
   /** Newest first. */
   gestures: GestureEntry[];
-  /** The last attempt to insert a text. Null before the first one. */
+  /**
+   * The last attempt to insert a text. Null before the first one, after a clear,
+   * and after one that ended without a result.
+   */
   insertion: Insertion | null;
-  /** The last Ditado that the core ended. Null before the first one. */
+  /**
+   * The last Ditado that the core ended. Null before the first one, and after a
+   * clear.
+   */
   dictation: DictationDiagnosis | null;
   /** Null until the core tells. */
   modelsFile: ModelsFileDiagnosis | null;

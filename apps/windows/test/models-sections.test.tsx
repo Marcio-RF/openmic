@@ -5,6 +5,7 @@ import type {
 } from "@openmic/core";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
+import { Sections } from "../src/diagnostics/Diagnostics.tsx";
 import { LastDictationSection } from "../src/diagnostics/models/LastDictationSection.tsx";
 import { ModelsFileSection } from "../src/diagnostics/models/ModelsFileSection.tsx";
 import { type Language, LanguageContext } from "../src/language.tsx";
@@ -34,6 +35,13 @@ const answered: StepDiagnosis = {
   failures: [],
   answeredBy: { model: "whisper-large-v3-turbo", role: "default" },
 };
+
+test("the diagnostics screen has what the core tells of the models", () => {
+  const { inUse } = snapshots;
+  const screen = textOf(<Sections snapshot={inUse} />, "en");
+  expect(screen).toContain(dictation(inUse.dictation));
+  expect(screen).toContain(modelsFile(inUse.modelsFile));
+});
 
 describe("the last Ditado on the diagnostics screen", () => {
   test("before the first one, there is nothing to show", () => {
