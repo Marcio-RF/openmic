@@ -140,12 +140,13 @@ export class ModelStatus {
     this.#changes.push(change);
   }
 
-  /** Whether it makes sense to ask Groq for this model now. */
-  isAvailable(model: string): boolean {
+  /** Why it makes no sense to ask Groq for this model now. Null if it does. */
+  whyUnavailable(model: string): "offline" | "limit" | null {
+    if (this.#isOffline(model)) return "offline";
     const { cleanupLimit } = this.#data;
     const isLimited =
       cleanupLimit?.model === model && this.#clock.now() < cleanupLimit.until;
-    return !this.#isOffline(model) && !isLimited;
+    return isLimited ? "limit" : null;
   }
 
   #isOffline(model: string): boolean {

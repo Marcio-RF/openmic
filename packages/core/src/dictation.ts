@@ -6,6 +6,7 @@ import type { ModelStatus, ModelStatusStore } from "./model-status";
 import type { ModelsFile } from "./models";
 import type { Ports } from "./ports";
 import { DAY_MS, HOUR_MS } from "./time";
+import type { DictationTrace, Teller } from "./trace";
 import { transcribe, type DictationError } from "./transcription";
 
 /** A finished recording of a Ditado. */
@@ -57,6 +58,14 @@ export interface DictationDependencies {
   models: CurrentModels;
   modelStatus: ModelStatusStore;
   cleanupNotice: CleanupNotice;
+  teller: Teller;
+}
+
+/** What one Ditado knows and learns of the models. */
+interface DictationModels {
+  models: ModelsFile;
+  status: ModelStatus;
+  trace: DictationTrace;
 }
 
 /** Turns the speech in a recording into the text to insert. */
@@ -65,11 +74,18 @@ export async function processDictation(
   recording: Recording,
   cancellation: Cancellation,
 ): Promise<DictationResult> {
+  const trace = dependencies.teller.dictation();
   const models = await dependencies.models.get();
   const status = await dependencies.modelStatus.read(models);
   try {
-    return await dictate(dependencies, models, status, recording, cancellation);
+    return await dictate(
+      dependencies,
+      { models, status, trace },
+      recording,
+      cancellation,
+    );
   } finally {
+    trace.ended();
     await status.save();
     // In the background: a newer file only helps the next Ditado.
     const isWithoutModels = status.stepsWithoutModels.size > 0;
@@ -79,16 +95,24 @@ export async function processDictation(
 
 async function dictate(
   { ports, cleanupNotice }: DictationDependencies,
-  models: ModelsFile,
-  status: ModelStatus,
+  { models, status, trace }: DictationModels,
   { audioRef, durationMs }: Recording,
   cancellation: Cancellation,
 ): Promise<DictationResult> {
-  const transcription = await transcribe(ports, models.transcription, status, {
-    audioRef,
-    // Until the user declares others, the Idioma principal is that of the system.
-    language: whisperLanguage(await ports.system.language()),
-  });
+  const transcription = await transcribe(
+    ports,
+    {
+      step: "transcription",
+      choices: models.transcription,
+      status,
+      trace: trace.transcription,
+    },
+    {
+      audioRef,
+      // Until the user declares others, the Idioma principal is that of the system.
+      language: whisperLanguage(await ports.system.language()),
+    },
+  );
   stopIfCancelled(cancellation);
   if (transcription.type !== "transcribed") return transcription;
 
@@ -105,11 +129,11 @@ async function dictate(
     };
   }
 
-  const cleanedText = await cleanUp(ports, models.cleanup, status, {
-    text: rawText,
-    language,
-    durationMs,
-  });
+  const cleanedText = await cleanUp(
+    ports,
+    { step: "cleanup", choices: models.cleanup, status, trace: trace.cleanup },
+    { text: rawText, language, durationMs },
+  );
   stopIfCancelled(cancellation);
   const cleaned = cleanedText !== null;
   const warnings = cleaned

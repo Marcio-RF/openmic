@@ -6,12 +6,15 @@ import {
   type DictationResult,
   type Recording,
 } from "./dictation";
+import type { OnDiagnosis } from "./diagnosis";
 import { validateKey, type KeyState } from "./key";
 import { modelStatusStore } from "./model-status";
 import type { ModelsFile } from "./models";
 import type { Ports } from "./ports";
 import { settingsStore, type Settings, type SettingsChange } from "./settings";
+import { tellerOf } from "./trace";
 
+export type * from "./diagnosis";
 export { DictationCancelled } from "./dictation";
 export type {
   Cancellation,
@@ -64,14 +67,25 @@ export interface Core {
   changeSettings(change: SettingsChange): Promise<Settings>;
 }
 
-/** With a models file, the core uses only that one and never reads another. */
-export function createCore(ports: Ports, modelsFile?: ModelsFile): Core {
-  const models = modelsFile ? fixedModels(modelsFile) : repositoryModels(ports);
+/**
+ * With a models file, the core uses only that one and never reads another.
+ * `onDiagnosis` changes nothing of what the core does.
+ */
+export function createCore(
+  ports: Ports,
+  modelsFile?: ModelsFile,
+  onDiagnosis?: OnDiagnosis,
+): Core {
+  const teller = tellerOf(onDiagnosis);
+  const models = modelsFile
+    ? fixedModels(modelsFile)
+    : repositoryModels(ports, teller);
   const dictationDependencies = {
     ports,
     models,
     modelStatus: modelStatusStore(ports),
     cleanupNotice: cleanupNotice(ports),
+    teller,
   };
   const settings = settingsStore(ports.storage);
   return {

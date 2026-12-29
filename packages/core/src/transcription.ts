@@ -1,8 +1,7 @@
 import { GROQ_API, retryAfterSeconds } from "./groq";
-import type { ModelStatus } from "./model-status";
-import type { Choices, ModelChoice } from "./models";
+import type { ModelChoice } from "./models";
 import type { HttpPort, HttpResult, MultipartPart, Ports } from "./ports";
-import { askWithReserve } from "./reserve";
+import { askWithReserve, type StepModels } from "./reserve";
 
 const TRANSCRIPTION_TIMEOUT_MS = 15_000;
 
@@ -39,19 +38,16 @@ export type DictationError =
 /** Asks the reserve too, when the default model cannot be used. */
 export async function transcribe(
   { http }: Pick<Ports, "http">,
-  choices: Choices<ModelChoice>,
-  status: ModelStatus,
+  models: StepModels<ModelChoice>,
   speech: Speech,
 ): Promise<Transcription> {
-  const results = await askWithReserve(
-    "transcription",
-    choices,
-    status,
-    (choice) => sendSpeech(http, choice, speech),
+  const results = await askWithReserve(models, (choice) =>
+    sendSpeech(http, choice, speech),
   );
   const [first, last = first] = results.map((result) =>
     transcriptionOf(result, speech),
   ) as [Transcription, Transcription?];
+  if (last.type === "transcribed") models.trace.succeeded();
   if (first.type !== "rate-limited") return last;
   switch (last.type) {
     case "rate-limited":
