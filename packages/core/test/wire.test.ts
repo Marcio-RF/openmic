@@ -15,7 +15,7 @@ import httpResult from "../wire/http-result.json";
 import storage from "../wire/storage.json";
 import systemLanguage from "../wire/system-language.json";
 import { FakeClock, FakeHttp, FakeStorage, FakeSystem } from "./fakes";
-import { parseWithModels } from "./run-case";
+import { parseWithModels } from "./expand-cases.ts";
 
 // The files in `wire/` have what crosses between the core and its adapters.
 // The Rust tests of the Windows app read them too. The annotations below only
@@ -124,9 +124,13 @@ test("the adapters are tested with the documents that the core stores", async ()
       parseWithModels(JSON.stringify(storage.written)),
     );
   });
-  expect(read.mock.settledResults.map(({ value }) => value as unknown)).toEqual(
-    Object.keys(storage.written).map(() => storage.neverWritten),
+  // Some are read more than once before the first write.
+  expect(new Set(read.mock.calls.map(([name]) => name))).toEqual(
+    new Set(Object.keys(storage.written)),
   );
+  for (const { value } of read.mock.settledResults) {
+    expect(value).toEqual(storage.neverWritten);
+  }
 });
 
 test.each([

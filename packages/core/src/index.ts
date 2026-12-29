@@ -6,6 +6,7 @@ import {
   type Recording,
 } from "./dictation";
 import { validateKey, type KeyState } from "./key";
+import { modelStatusStore } from "./model-status";
 import type { ModelsFile } from "./models";
 import type { Ports } from "./ports";
 import { settingsStore, type Settings, type SettingsChange } from "./settings";
@@ -23,6 +24,7 @@ export type { JsonValue } from "./json";
 export type { KeyState } from "./key";
 export { parseModels } from "./models";
 export type { ModelsFile } from "./models";
+export { checkPorts, type PortCheck } from "./port-check";
 export type * from "./ports";
 export type {
   FabPosition,
@@ -46,8 +48,10 @@ export interface Core {
     cancellation?: Cancellation,
   ): Promise<DictationResult>;
   /**
-   * For each start of the app. Reads `models.v1.json` from the repository, at
-   * most once a day, and uses it from the next Ditado on. Never rejects.
+   * For each start of the app: every Ditado already asks for it when it ends.
+   * Reads `models.v1.json` from the repository, at most once a day, and uses it
+   * from the next Ditado on. A try without an answer does not count. Never
+   * rejects.
    */
   refreshModels(): Promise<void>;
   /** Rejects when the stored settings cannot be read. */
@@ -62,11 +66,12 @@ export interface Core {
 /** With a models file, the core uses only that one and never reads another. */
 export function createCore(ports: Ports, modelsFile?: ModelsFile): Core {
   const models = modelsFile ? fixedModels(modelsFile) : repositoryModels(ports);
+  const modelStatus = modelStatusStore(ports);
   const settings = settingsStore(ports.storage);
   return {
     validateKey: () => validateKey(ports),
     processDictation: (recording, cancellation = { cancelled: false }) =>
-      processDictation(ports, models, recording, cancellation),
+      processDictation(ports, models, modelStatus, recording, cancellation),
     refreshModels: () => models.refresh(),
     settings: () => settings.read(),
     changeSettings: (change) => settings.change(change),

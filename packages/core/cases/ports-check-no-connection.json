@@ -1,0 +1,15 @@
+{
+  "base": "ports-check",
+  "description": "Without a network, the port check still uses storage and the clock, from no stored document",
+  "change": {
+    "http.0": {
+      "type": "network-error"
+    },
+    "expect.result.value.http": {
+      "type": "network-error"
+    },
+    "expect.result.value.document.runs": 1,
+    "expect.documents.port-check.data.runs": 1
+  },
+  "remove": ["documents.port-check"]
+}

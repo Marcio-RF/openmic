@@ -1,0 +1,56 @@
+{
+  "description": "The port check uses HTTP, storage and the clock, and reads back the document it wrote",
+  "documents": {
+    "port-check": {
+      "version": 1,
+      "data": {
+        "runs": 2,
+        "lastRunAt": 1000
+      }
+    }
+  },
+  "clock": "2026-01-02T03:04:05.000Z",
+  "http": [
+    {
+      "type": "response",
+      "status": 200,
+      "headers": {},
+      "body": "MIT License"
+    }
+  ],
+  "call": {
+    "operation": "checkPorts",
+    "input": null
+  },
+  "expect": {
+    "result": {
+      "value": {
+        "http": {
+          "type": "response",
+          "status": 200
+        },
+        "document": {
+          "runs": 3,
+          "lastRunAt": 1767323045000
+        },
+        "now": 1767323045000
+      }
+    },
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://raw.githubusercontent.com/Marcio-RF/openmic/main/LICENSE",
+        "timeoutMs": 10000
+      }
+    ],
+    "documents": {
+      "port-check": {
+        "version": 1,
+        "data": {
+          "runs": 3,
+          "lastRunAt": 1767323045000
+        }
+      }
+    }
+  }
+}

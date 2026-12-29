@@ -1,113 +1,16 @@
 {
+  "base": "dictation-transcribed",
   "description": "In a language without spaces, each character counts for the limit of the answer",
-  "documents": {},
-  "clock": "2026-01-02T03:04:05.000Z",
-  "systemLanguage": "ja-JP",
-  "http": [
-    {
-      "type": "response",
-      "status": 200,
-      "headers": {
-        "content-type": "application/json"
-      },
-      "body": {
-        "text": "えっと、明日の会議は三時からです",
-        "x_groq": {
-          "id": "req_1"
-        }
-      }
-    },
-    {
-      "type": "response",
-      "status": 200,
-      "headers": {
-        "content-type": "application/json"
-      },
-      "body": {
-        "choices": [
-          {
-            "index": 0,
-            "message": {
-              "role": "assistant",
-              "content": "明日の会議は三時からです"
-            },
-            "finish_reason": "stop"
-          }
-        ]
-      }
-    }
-  ],
-  "call": {
-    "operation": "processDictation",
-    "input": {
-      "audioRef": "recording-7",
-      "durationMs": 4200
-    }
-  },
-  "expect": {
-    "result": {
-      "value": {
-        "type": "text",
-        "text": "明日の会議は三時からです",
-        "rawText": "えっと、明日の会議は三時からです",
-        "language": "ja",
-        "cleaned": true,
-        "warnings": []
-      }
-    },
-    "requests": [
-      {
-        "method": "POST",
-        "url": "https://api.groq.com/openai/v1/audio/transcriptions",
-        "timeoutMs": 15000,
-        "body": {
-          "type": "multipart",
-          "parts": [
-            {
-              "name": "model",
-              "value": "whisper-large-v3-turbo"
-            },
-            {
-              "name": "temperature",
-              "value": "0"
-            },
-            {
-              "name": "language",
-              "value": "ja"
-            },
-            {
-              "name": "file",
-              "fileRef": "recording-7"
-            }
-          ]
-        }
-      },
-      {
-        "method": "POST",
-        "url": "https://api.groq.com/openai/v1/chat/completions",
-        "timeoutMs": 3000,
-        "body": {
-          "type": "json",
-          "value": {
-            "model": "qwen/qwen3.8-27b",
-            "temperature": 0,
-            "reasoning_effort": "none",
-            "reasoning_format": "hidden",
-            "max_completion_tokens": 115,
-            "messages": [
-              {
-                "role": "system",
-                "content": "{{cleanup.default.prompt}}\n\nIdioma do ditado: ja."
-              },
-              {
-                "role": "user",
-                "content": "<ditado>えっと、明日の会議は三時からです</ditado>"
-              }
-            ]
-          }
-        }
-      }
-    ],
-    "documents": {}
+  "change": {
+    "systemLanguage": "ja-JP",
+    "http.0.body.text": "えっと、明日の会議は三時からです",
+    "http.1.body.choices.0.message.content": "明日の会議は三時からです",
+    "expect.result.value.text": "明日の会議は三時からです",
+    "expect.result.value.rawText": "えっと、明日の会議は三時からです",
+    "expect.result.value.language": "ja",
+    "expect.requests.0.body.parts.2.value": "ja",
+    "expect.requests.1.body.value.max_completion_tokens": 115,
+    "expect.requests.1.body.value.messages.0.content": "{{cleanup.default.prompt}}\n\nIdioma do ditado: ja.",
+    "expect.requests.1.body.value.messages.1.content": "<ditado>えっと、明日の会議は三時からです</ditado>"
   }
 }

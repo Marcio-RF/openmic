@@ -1,109 +1,11 @@
 {
-  "description": "A request that the platform could not send does not make the operation fail",
-  "documents": {
-    "models-file": {
-      "version": 1,
-      "data": {
-        "readAt": 1767236645000,
-        "file": {
-          "transcription": {
-            "default": {
-              "model": "stored-whisper",
-              "parameters": {
-                "temperature": 0
-              }
-            },
-            "reserve": {
-              "model": "stored-whisper-reserve",
-              "parameters": {
-                "temperature": 0
-              }
-            }
-          },
-          "cleanup": {
-            "default": {
-              "model": "stored/limpeza",
-              "prompt": "Prompt of the stored file.",
-              "parameters": {
-                "temperature": 0
-              }
-            },
-            "reserve": {
-              "model": "stored/limpeza-reserve",
-              "prompt": "Reserve prompt of the stored file.",
-              "parameters": {
-                "temperature": 0
-              }
-            }
-          }
-        },
-        "embedded": "{{embedded.fingerprint}}"
-      }
-    }
-  },
-  "clock": "2026-01-02T03:04:05.000Z",
-  "systemLanguage": "pt-BR",
-  "http": [
-    {
+  "base": "models-read-the-next-day",
+  "description": "A request that the platform could not send does not make the operation fail, nor count as the one of the day",
+  "change": {
+    "http.0": {
       "type": "not-sent",
       "error": "invalidRequest"
-    }
-  ],
-  "call": {
-    "operation": "refreshModels",
-    "input": null
-  },
-  "expect": {
-    "result": {
-      "value": null
     },
-    "requests": [
-      {
-        "method": "GET",
-        "url": "https://raw.githubusercontent.com/Marcio-RF/openmic/main/models.v1.json",
-        "timeoutMs": 10000
-      }
-    ],
-    "documents": {
-      "models-file": {
-        "version": 1,
-        "data": {
-          "readAt": 1767323045000,
-          "file": {
-            "transcription": {
-              "default": {
-                "model": "stored-whisper",
-                "parameters": {
-                  "temperature": 0
-                }
-              },
-              "reserve": {
-                "model": "stored-whisper-reserve",
-                "parameters": {
-                  "temperature": 0
-                }
-              }
-            },
-            "cleanup": {
-              "default": {
-                "model": "stored/limpeza",
-                "prompt": "Prompt of the stored file.",
-                "parameters": {
-                  "temperature": 0
-                }
-              },
-              "reserve": {
-                "model": "stored/limpeza-reserve",
-                "prompt": "Reserve prompt of the stored file.",
-                "parameters": {
-                  "temperature": 0
-                }
-              }
-            }
-          },
-          "embedded": "{{embedded.fingerprint}}"
-        }
-      }
-    }
+    "expect.documents": {}
   }
 }

@@ -3,11 +3,11 @@ import { takeCleanupNotice } from "./cleanup-notice";
 import type { CurrentModels } from "./current-models";
 import { GROQ_API, retryAfterSeconds } from "./groq";
 import { whisperLanguage } from "./languages";
-import { ModelStatus } from "./model-status";
+import type { ModelStatus, ModelStatusStore } from "./model-status";
 import type { Choices, ModelChoice, ModelsFile } from "./models";
 import type { HttpPort, HttpResult, MultipartPart, Ports } from "./ports";
 import { askWithReserve } from "./reserve";
-import { HOUR_MS } from "./time";
+import { DAY_MS, HOUR_MS } from "./time";
 
 const TRANSCRIPTION_TIMEOUT_MS = 15_000;
 
@@ -69,17 +69,19 @@ export type DictationError =
 export async function processDictation(
   ports: Ports,
   currentModels: CurrentModels,
+  modelStatus: ModelStatusStore,
   recording: Recording,
   cancellation: Cancellation,
 ): Promise<DictationResult> {
   const models = await currentModels.get();
-  const status = await ModelStatus.read(ports, models);
+  const status = await modelStatus.read(models);
   try {
     return await dictate(ports, models, status, recording, cancellation);
   } finally {
     await status.save();
     // In the background: a newer file only helps the next Ditado.
-    if (status.stepsWithoutModels.size > 0) void currentModels.refresh(HOUR_MS);
+    const isWithoutModels = status.stepsWithoutModels.size > 0;
+    void currentModels.refresh(isWithoutModels ? HOUR_MS : DAY_MS);
   }
 }
 

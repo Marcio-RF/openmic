@@ -1,36 +1,15 @@
 {
+  "base": "key-refused",
   "description": "A redirect, which the adapter does not follow with the key, does not make the key valid",
-  "documents": {},
-  "clock": "2026-01-02T03:04:05.000Z",
-  "systemLanguage": "pt-BR",
-  "http": [
-    {
-      "type": "response",
-      "status": 302,
-      "headers": {
-        "location": "https://example.test/"
-      },
-      "body": ""
-    }
-  ],
-  "call": {
-    "operation": "validateKey",
-    "input": null
-  },
-  "expect": {
-    "result": {
-      "value": {
-        "type": "unverified",
-        "status": 302
-      }
+  "change": {
+    "http.0.status": 302,
+    "http.0.headers": {
+      "location": "https://example.test/"
     },
-    "requests": [
-      {
-        "method": "GET",
-        "url": "https://api.groq.com/openai/v1/models",
-        "timeoutMs": 10000
-      }
-    ],
-    "documents": {}
+    "http.0.body": "",
+    "expect.result.value.type": "unverified"
+  },
+  "add": {
+    "expect.result.value.status": 302
   }
 }

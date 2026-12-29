@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">OpenMic</string>
+
+    <string name="service_channel">OpenMic service</string>
+    <string name="service_running">OpenMic is ready</string>
+
+    <string name="field_service_summary">Shows the FAB over the keyboard</string>
+    <string name="field_service_description">OpenMic uses Accessibility to know when the keyboard is open, to show the FAB above it, and to write in the field you are in and read it. It does nothing in password fields. What it reads stays on this device.</string>
+    <string name="fab_insert_test_text">Insert the test text</string>
+
+    <string name="diagnostics_title">Diagnostics</string>
+    <string name="diagnostics_check">Test the core</string>
+    <string name="diagnostics_service">Service</string>
+    <string name="diagnostics_service_connecting">Starting…</string>
+    <string name="diagnostics_service_refused">Android did not let the service start. Leave this screen and open it again.</string>
+    <string name="diagnostics_service_since">Running since %1$s</string>
+    <string name="diagnostics_loaded">Core loaded %1$d ms after the service started</string>
+    <string name="diagnostics_first_answer">First answer of the core %1$d ms after the service started, including the request to the internet</string>
+    <string name="diagnostics_last_check">Last test</string>
+    <string name="diagnostics_checking">Testing…</string>
+    <string name="diagnostics_failed">Failed: %1$s</string>
+    <string name="diagnostics_checked">Finished at %1$s, in %2$d ms</string>
+    <string name="diagnostics_http_status">HTTP: the server answered %1$d</string>
+    <string name="diagnostics_http_failed">HTTP: no answer (%1$s)</string>
+    <string name="diagnostics_document">Storage: wrote and read back test number %1$d</string>
+    <string name="diagnostics_clock">Clock: %1$s</string>
+
+    <string name="diagnostics_field_service">FAB over the keyboard</string>
+    <string name="diagnostics_field_service_on">The Accessibility Service is on</string>
+    <string name="diagnostics_field_service_off">The Accessibility Service is off</string>
+    <string name="diagnostics_fab_visible">The FAB is visible now</string>
+    <string name="diagnostics_fab_hidden">The FAB is hidden now: %1$s</string>
+    <string name="diagnostics_fab_service_off">the service is off</string>
+    <string name="diagnostics_fab_keyboard_closed">the keyboard is closed</string>
+    <string name="diagnostics_fab_no_field">no field that can be read has the focus</string>
+    <string name="diagnostics_fab_secret_field">the field is a password or sensitive</string>
+    <string name="diagnostics_open_accessibility">Open the Accessibility settings</string>
+    <string name="diagnostics_attempt">Last insertion</string>
+    <string name="diagnostics_attempt_none">None yet. Open the keyboard in another app and touch the FAB.</string>
+    <string name="diagnostics_attempt_app">App: %1$s, at %2$s</string>
+    <string name="diagnostics_attempt_worked">It went in by: %1$s</string>
+    <string name="diagnostics_attempt_failed">It did not go in by any way</string>
+    <string name="diagnostics_attempt_unconfirmed">Nothing confirmed that it went in. Look at the field.</string>
+    <string name="diagnostics_path_at_cursor">insert at the cursor</string>
+    <string name="diagnostics_path_replace_text">replace the text of the field</string>
+    <string name="diagnostics_path_paste">paste</string>
+    <string name="diagnostics_try">%1$s: %2$s</string>
+    <string name="diagnostics_result_worked">worked</string>
+    <string name="diagnostics_result_refused">refused</string>
+    <string name="diagnostics_result_no_effect">accepted, but the text did not change</string>
+    <string name="diagnostics_result_unconfirmed">accepted, but not confirmed by reading the field</string>
+    <string name="diagnostics_text_read">Text read after the insertion:</string>
+    <string name="diagnostics_text_unreadable">(the field cannot be read)</string>
+    <string name="diagnostics_text_changes">Changes received in the next %1$d s: %2$d</string>
+    <string name="diagnostics_text_latest">Latest text read:</string>
+</resources>

@@ -1,42 +1,16 @@
 {
+  "base": "key-refused",
   "description": "A rate limit says nothing about the key, so it is not refused",
-  "documents": {},
-  "clock": "2026-01-02T03:04:05.000Z",
-  "systemLanguage": "pt-BR",
-  "http": [
-    {
-      "type": "response",
-      "status": 429,
-      "headers": {
-        "retry-after": "12"
-      },
-      "body": {
-        "error": {
-          "message": "Rate limit reached",
-          "type": "invalid_request_error",
-          "code": "rate_limit_exceeded"
-        }
-      }
-    }
-  ],
-  "call": {
-    "operation": "validateKey",
-    "input": null
-  },
-  "expect": {
-    "result": {
-      "value": {
-        "type": "unverified",
-        "status": 429
-      }
+  "change": {
+    "http.0.status": 429,
+    "http.0.headers": {
+      "retry-after": "12"
     },
-    "requests": [
-      {
-        "method": "GET",
-        "url": "https://api.groq.com/openai/v1/models",
-        "timeoutMs": 10000
-      }
-    ],
-    "documents": {}
+    "http.0.body.error.message": "Rate limit reached",
+    "http.0.body.error.code": "rate_limit_exceeded",
+    "expect.result.value.type": "unverified"
+  },
+  "add": {
+    "expect.result.value.status": 429
   }
 }

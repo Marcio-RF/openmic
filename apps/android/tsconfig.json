@@ -1,0 +1,9 @@
+{
+  // Node runs the script directly, by stripping the types.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "erasableSyntaxOnly": true
+  },
+  "include": ["gradle.ts"]
+}

@@ -10,6 +10,7 @@ there is no OpenMic server, no account and no telemetry.
 
 | Path                  | What it is                                                 |
 | --------------------- | ---------------------------------------------------------- |
+| `apps/android`        | The Android app: Kotlin, with screens in Jetpack Compose   |
 | `apps/windows`        | The Windows app: Tauri v2, with React in `src`             |
 | `packages/core`       | The product rules, in pure TypeScript, shared by both apps |
 | `models.v1.json`      | The models, prompts and parameters that the apps use       |
@@ -18,16 +19,15 @@ there is no OpenMic server, no account and no telemetry.
 | `docs/adr`            | Architecture decisions (in Portuguese)                     |
 | `GLOSSARY.md`         | The project's vocabulary (in Portuguese)                   |
 
-The Android app will live in `apps/` too.
-
 ## Development
 
-You need Node 22.18 or newer and [pnpm](https://pnpm.io).
+You need Node 22.18 or newer, [pnpm](https://pnpm.io) and, for the Android app,
+what is in [its section](#the-android-app).
 
 ```sh
 pnpm install
 pnpm check   # lint, types and tests of every package
-pnpm build   # bundles of the core, in packages/core/dist
+pnpm build   # the bundles and expanded cases of the core, the Windows web files and the Android dev APK
 ```
 
 GitHub Actions runs `pnpm check` on every push and pull request, on Linux. The
@@ -107,6 +107,34 @@ entry there, `groq-api-key.io.github.marciorf.openmic.dev`.
 | Interface texts                    | A `strings.ts` next to the component, in pt-BR and English                                                                                                                 |
 | A port of the core                 | An adapter in `src-tauri/src` with its command, as above, `src/core.ts`, and examples in `packages/core/wire/` for the tests of both sides                                 |
 
+### The Android app
+
+You need a JDK from 17 on, in `JAVA_HOME`, and the Android SDK, in
+`ANDROID_HOME`. Android Studio brings both. Gradle comes with the project.
+Without `ANDROID_HOME`, `pnpm check` and `pnpm build` skip the Android app
+with a warning and pass; in CI they fail.
+
+```sh
+pnpm turbo run build --filter=@openmic/android   # the dev APK
+pnpm turbo run test --filter=@openmic/android    # Android lint and JUnit
+adb install -r apps/android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Go through Turborepo and not only Gradle: it builds the bundle of the core,
+which Gradle copies to the assets of the app. The dev variant is "OpenMic Dev",
+`io.github.marciorf.openmic.dev`, with its own data.
+
+A foreground service, `CoreService`, keeps the only instance of the core, in
+QuickJS. The app opens in Diagnostics, which makes the core use HTTP, storage and
+the clock. The notification of the service has the same test, for when the screen
+is closed. `adb logcat -s OpenMic` shows the results.
+
+| To add                   | Where                                                                                                                         |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| An operation of the core | Nothing here: call it by its name with `CoreService.call`                                                                     |
+| A port of the core       | `core/Ports.kt`, its adapter, the script in `core/Core.kt`, and examples in `packages/core/wire/` for the tests of both sides |
+| Interface texts          | `res/values` (English) and `res/values-pt`                                                                                    |
+
 ### The core
 
 The core runs in a webview on Windows and in QuickJS on Android, so it uses no
@@ -114,10 +142,33 @@ Node or browser API. HTTP, storage, the clock and the language of the system are
 ports that each platform provides (`packages/core/src/ports.ts`).
 
 Its tests are JSON files in `packages/core/cases`. Each one gives the stored
-documents, the clock, the system language, the scheduled HTTP responses and a call, and states the
-expected result, HTTP requests and written documents. To add a test, add a file:
-the format is `CoreCase` in `packages/core/test/run-case.ts`. Every case runs
-against both the source and the QuickJS bundle.
+documents, the clock, the system language, the scheduled HTTP responses and a
+call, and states the expected result, HTTP requests and written documents. The
+first four are the ports: the core may not use one that the case does not have.
+Every case runs against both the source and the bundle in Vitest, and against
+the bundle in QuickJS in the JUnit tests of the Android app.
+
+To add a test, add a file. It can have a whole case, or name another one as its
+`base` and give only the differences:
+
+```json
+{
+  "base": "dictation-reserve-offline",
+  "description": "With both models marked as offline, the reserve is still asked",
+  "add": {
+    "documents.model-status.data.offline.1": {
+      "model": "whisper-large-v3",
+      "markedAt": 1767236645001
+    }
+  }
+}
+```
+
+Besides `add`, there are `change`, which also has a value for each path, and
+`remove`, a list of paths. The formats are `CoreCase` and `CaseDifferences` in
+`packages/core/test/expand-cases.ts`. A change to a case also reaches those that
+start from it. `pnpm build` writes every case in full in
+`packages/core/dist/cases`, for the runners that are not in TypeScript.
 
 `models.v1.json` has the default and the reserve model of the transcription and
 of the cleanup of the text, each with its parameters and, for the cleanup, its
@@ -125,8 +176,10 @@ prompt. Its format is `ModelsFile` in `packages/core/src/models.ts`. The app
 comes with a copy of it, `packages/core/src/models.v1.json`: change both, or the
 tests of the core fail.
 
-The apps read the file from the `main` branch when they start, at most once a
-day, so a merge that changes it reaches the apps already installed. They keep
+The apps read the file from the `main` branch when they start and after each
+dictation, at most once a day, so a merge that changes it reaches the apps
+already installed. Only a try that got an answer counts for that limit, whatever
+the answer was: without network, the next occasion tries again. They keep
 the last valid one in the document `models-file`, until an update of the app
 brings another copy, and drop a field that they do not know. They ignore a file
 without a field that they need, or with a new parameter: such a change needs a
@@ -136,7 +189,8 @@ of the answer by the length of the text (`packages/core/src/cleanup.ts`).
 
 When Groq cannot serve a default model, the core asks the reserve in the same
 dictation (`packages/core/src/reserve.ts`). The document `model-status` keeps
-which models are offline and until when the cleanup one is at its limit. When
+which models are offline and until when the cleanup one is at its limit. A model
+counts as offline for a day, and then the next dictation asks it again. When
 both models of a step are offline, the core reads the file again, at most once
 an hour, and tells the user that there is no cleanup, at most once a day
 (`cleanup-notice`). On Windows, each document is a JSON file in

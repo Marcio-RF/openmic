@@ -1,7 +1,8 @@
 {
+  "base": "dictation-transcribed",
   "description": "The stored file is used, and the marks of the models that it replaced are dropped",
-  "documents": {
-    "models-file": {
+  "change": {
+    "documents.models-file": {
       "version": 1,
       "data": {
         "file": {
@@ -40,126 +41,37 @@
         "embedded": "{{embedded.fingerprint}}"
       }
     },
-    "model-status": {
-      "version": 1,
+    "expect.requests.0.body.parts.0.value": "new-whisper",
+    "expect.requests.1.body.value.model": "new/limpeza",
+    "expect.requests.1.body.value.max_completion_tokens": "{{maxTokensWithReasoning}}",
+    "expect.requests.1.body.value.messages.0.content": "Prompt of the new file.\n\nIdioma do ditado: pt."
+  },
+  "remove": [
+    "expect.requests.1.body.value.reasoning_effort",
+    "expect.requests.1.body.value.reasoning_format"
+  ],
+  "add": {
+    "documents.model-status": {
+      "version": 2,
       "data": {
-        "offline": ["whisper-large-v3-turbo", "qwen/qwen3.8-27b"],
+        "offline": [
+          {
+            "model": "whisper-large-v3-turbo",
+            "markedAt": 1767236645001
+          },
+          {
+            "model": "qwen/qwen3.8-27b",
+            "markedAt": 1767236645001
+          }
+        ],
         "cleanupLimit": null
       }
-    }
-  },
-  "clock": "2026-01-02T03:04:05.000Z",
-  "systemLanguage": "pt-BR",
-  "http": [
-    {
-      "type": "response",
-      "status": 200,
-      "headers": {
-        "content-type": "application/json"
-      },
-      "body": {
-        "text": " então é eu acho que a gente podia marcar pra terça não pra quarta",
-        "x_groq": {
-          "id": "req_1"
-        }
-      }
     },
-    {
-      "type": "response",
-      "status": 200,
-      "headers": {
-        "content-type": "application/json"
-      },
-      "body": {
-        "choices": [
-          {
-            "index": 0,
-            "message": {
-              "role": "assistant",
-              "content": "Então, eu acho que a gente podia marcar pra quarta.\n"
-            },
-            "finish_reason": "stop"
-          }
-        ]
-      }
-    }
-  ],
-  "call": {
-    "operation": "processDictation",
-    "input": {
-      "audioRef": "recording-7",
-      "durationMs": 4200
-    }
-  },
-  "expect": {
-    "result": {
-      "value": {
-        "type": "text",
-        "text": "Então, eu acho que a gente podia marcar pra quarta.",
-        "rawText": "então é eu acho que a gente podia marcar pra terça não pra quarta",
-        "language": "pt",
-        "cleaned": true,
-        "warnings": []
-      }
-    },
-    "requests": [
-      {
-        "method": "POST",
-        "url": "https://api.groq.com/openai/v1/audio/transcriptions",
-        "timeoutMs": 15000,
-        "body": {
-          "type": "multipart",
-          "parts": [
-            {
-              "name": "model",
-              "value": "new-whisper"
-            },
-            {
-              "name": "temperature",
-              "value": "0"
-            },
-            {
-              "name": "language",
-              "value": "pt"
-            },
-            {
-              "name": "file",
-              "fileRef": "recording-7"
-            }
-          ]
-        }
-      },
-      {
-        "method": "POST",
-        "url": "https://api.groq.com/openai/v1/chat/completions",
-        "timeoutMs": 3000,
-        "body": {
-          "type": "json",
-          "value": {
-            "temperature": 0,
-            "model": "new/limpeza",
-            "max_completion_tokens": "{{maxTokensWithReasoning}}",
-            "messages": [
-              {
-                "role": "system",
-                "content": "Prompt of the new file.\n\nIdioma do ditado: pt."
-              },
-              {
-                "role": "user",
-                "content": "<ditado>então é eu acho que a gente podia marcar pra terça não pra quarta</ditado>"
-              }
-            ]
-          }
-        }
-      }
-    ],
-    "documents": {
-      "model-status": {
-        "version": 1,
-        "data": {
-          "offline": [],
-          "cleanupLimit": null
-        }
+    "expect.documents.model-status": {
+      "version": 2,
+      "data": {
+        "offline": [],
+        "cleanupLimit": null
       }
     }
   }

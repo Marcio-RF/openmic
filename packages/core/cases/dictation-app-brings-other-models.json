@@ -1,7 +1,8 @@
 {
-  "description": "After an app update that brings other models, the stored file and the marks of its models no longer count",
-  "documents": {
-    "models-file": {
+  "base": "dictation-transcribed",
+  "description": "After an app update that brings other models, the stored file and the marks of its models no longer count, and the file is read again on the same day",
+  "change": {
+    "documents.models-file": {
       "version": 1,
       "data": {
         "readAt": 1767236645001,
@@ -39,129 +40,38 @@
         },
         "embedded": "another-version"
       }
-    },
-    "model-status": {
-      "version": 1,
+    }
+  },
+  "add": {
+    "documents.model-status": {
+      "version": 2,
       "data": {
-        "offline": ["stored-whisper", "stored/limpeza"],
+        "offline": [
+          {
+            "model": "stored-whisper",
+            "markedAt": 1767236645001
+          },
+          {
+            "model": "stored/limpeza",
+            "markedAt": 1767236645001
+          }
+        ],
         "cleanupLimit": null
       }
-    }
-  },
-  "clock": "2026-01-02T03:04:05.000Z",
-  "systemLanguage": "pt-BR",
-  "http": [
-    {
-      "type": "response",
-      "status": 200,
-      "headers": {
-        "content-type": "application/json"
-      },
-      "body": {
-        "text": " então é eu acho que a gente podia marcar pra terça não pra quarta",
-        "x_groq": {
-          "id": "req_1"
-        }
-      }
     },
-    {
-      "type": "response",
-      "status": 200,
-      "headers": {
-        "content-type": "application/json"
-      },
-      "body": {
-        "choices": [
-          {
-            "index": 0,
-            "message": {
-              "role": "assistant",
-              "content": "Então, eu acho que a gente podia marcar pra quarta.\n"
-            },
-            "finish_reason": "stop"
-          }
-        ]
-      }
-    }
-  ],
-  "call": {
-    "operation": "processDictation",
-    "input": {
-      "audioRef": "recording-7",
-      "durationMs": 4200
-    }
-  },
-  "expect": {
-    "result": {
-      "value": {
-        "type": "text",
-        "text": "Então, eu acho que a gente podia marcar pra quarta.",
-        "rawText": "então é eu acho que a gente podia marcar pra terça não pra quarta",
-        "language": "pt",
-        "cleaned": true,
-        "warnings": []
-      }
+    "http.2": {
+      "type": "network-error"
     },
-    "requests": [
-      {
-        "method": "POST",
-        "url": "https://api.groq.com/openai/v1/audio/transcriptions",
-        "timeoutMs": 15000,
-        "body": {
-          "type": "multipart",
-          "parts": [
-            {
-              "name": "model",
-              "value": "whisper-large-v3-turbo"
-            },
-            {
-              "name": "temperature",
-              "value": "0"
-            },
-            {
-              "name": "language",
-              "value": "pt"
-            },
-            {
-              "name": "file",
-              "fileRef": "recording-7"
-            }
-          ]
-        }
-      },
-      {
-        "method": "POST",
-        "url": "https://api.groq.com/openai/v1/chat/completions",
-        "timeoutMs": 3000,
-        "body": {
-          "type": "json",
-          "value": {
-            "model": "qwen/qwen3.8-27b",
-            "temperature": 0,
-            "reasoning_effort": "none",
-            "reasoning_format": "hidden",
-            "max_completion_tokens": "{{maxTokens}}",
-            "messages": [
-              {
-                "role": "system",
-                "content": "{{cleanup.default.prompt}}\n\nIdioma do ditado: pt."
-              },
-              {
-                "role": "user",
-                "content": "<ditado>então é eu acho que a gente podia marcar pra terça não pra quarta</ditado>"
-              }
-            ]
-          }
-        }
-      }
-    ],
-    "documents": {
-      "model-status": {
-        "version": 1,
-        "data": {
-          "offline": [],
-          "cleanupLimit": null
-        }
+    "expect.requests.2": {
+      "method": "GET",
+      "url": "https://raw.githubusercontent.com/Marcio-RF/openmic/main/models.v1.json",
+      "timeoutMs": 10000
+    },
+    "expect.documents.model-status": {
+      "version": 2,
+      "data": {
+        "offline": [],
+        "cleanupLimit": null
       }
     }
   }

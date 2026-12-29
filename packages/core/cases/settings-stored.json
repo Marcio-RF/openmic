@@ -1,7 +1,17 @@
 {
+  "base": "settings-never-changed",
   "description": "The settings are as the user left them",
-  "documents": {
-    "settings": {
+  "change": {
+    "expect.result.value.sounds": false,
+    "expect.result.value.windows.showFab": true,
+    "expect.result.value.windows.startWithWindows": false,
+    "expect.result.value.windows.fabPosition": {
+      "x": -1200,
+      "y": 640
+    }
+  },
+  "add": {
+    "documents.settings": {
       "version": 1,
       "data": {
         "sounds": false,
@@ -15,29 +25,5 @@
         }
       }
     }
-  },
-  "clock": "2026-01-02T03:04:05.000Z",
-  "systemLanguage": "pt-BR",
-  "http": [],
-  "call": {
-    "operation": "settings",
-    "input": null
-  },
-  "expect": {
-    "result": {
-      "value": {
-        "sounds": false,
-        "windows": {
-          "showFab": true,
-          "startWithWindows": false,
-          "fabPosition": {
-            "x": -1200,
-            "y": 640
-          }
-        }
-      }
-    },
-    "requests": [],
-    "documents": {}
   }
 }

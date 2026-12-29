@@ -1,30 +1,10 @@
 {
+  "base": "key-refused",
   "description": "No answer in time also means no connection",
-  "documents": {},
-  "clock": "2026-01-02T03:04:05.000Z",
-  "systemLanguage": "pt-BR",
-  "http": [
-    {
+  "change": {
+    "http.0": {
       "type": "timeout"
-    }
-  ],
-  "call": {
-    "operation": "validateKey",
-    "input": null
-  },
-  "expect": {
-    "result": {
-      "value": {
-        "type": "no-connection"
-      }
     },
-    "requests": [
-      {
-        "method": "GET",
-        "url": "https://api.groq.com/openai/v1/models",
-        "timeoutMs": 10000
-      }
-    ],
-    "documents": {}
+    "expect.result.value.type": "no-connection"
   }
 }
