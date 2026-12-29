@@ -1,0 +1,22 @@
+{
+  "not-run": {
+    "type": "not-run"
+  },
+  "run": {
+    "type": "run",
+    "defaultSkipped": {
+      "model": "qwen/qwen3.8-27b",
+      "because": "limit"
+    },
+    "failures": [
+      {
+        "model": "openai/gpt-oss-120b",
+        "role": "reserve",
+        "failure": {
+          "type": "timeout"
+        }
+      }
+    ],
+    "answeredBy": null
+  }
+}

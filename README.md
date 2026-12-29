@@ -50,7 +50,10 @@ time: quit one from the tray menu to open the other. Opening it again only shows
 the settings of the one that is open.
 
 A left click on the tray icon opens the settings. The tray menu of the dev
-variant also has Diagnostics, which lists the recognized Ctrl+Win gestures.
+variant also has Diagnostics, which lists the recognized Ctrl+Win gestures. It
+also shows which model served each step of the last dictation, why the one before
+it failed, and which models file is in use, with the result of its last read.
+Only the dev variant keeps this, in memory, and it is not in the log.
 
 To dictate, save your Groq key in the settings, put the cursor in a field and
 use Ctrl+Win: tap it to start and again to finish, or hold it while you speak.

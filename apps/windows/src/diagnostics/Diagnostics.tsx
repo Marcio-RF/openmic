@@ -8,6 +8,8 @@ import {
 } from "../native";
 import { GesturesSection } from "./GesturesSection";
 import { InsertionSection } from "./insertion/InsertionSection";
+import { LastDictationSection } from "./models/LastDictationSection";
+import { ModelsFileSection } from "./models/ModelsFileSection";
 import { diagnosticsStrings } from "./strings";
 import "./diagnostics.css";
 
@@ -19,7 +21,9 @@ export function Diagnostics() {
       <h1>{t.title}</h1>
       {snapshot && (
         <>
+          <LastDictationSection dictation={snapshot.dictation} />
           <InsertionSection insertion={snapshot.insertion} />
+          <ModelsFileSection modelsFile={snapshot.modelsFile} />
           <GesturesSection
             snapshot={snapshot}
             onClear={() => void clearDiagnostics()}
