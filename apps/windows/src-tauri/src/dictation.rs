@@ -5,7 +5,7 @@
 
 use std::{
     panic::{self, AssertUnwindSafe},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
     thread,
     time::{Duration, Instant},
 };
@@ -86,6 +86,13 @@ pub struct Dictation {
     opened: Instant,
 }
 
+impl Dictation {
+    /// The Ditado goes on even if another thread panicked with it.
+    fn lock(&self) -> MutexGuard<'_, Session> {
+        self.session.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
 /// Gives the Widget, which still has to `take_mouse` once its window exists.
 pub fn set_up(app: &AppHandle) -> Widget {
     let widget = Widget::new(app);
@@ -109,7 +116,7 @@ pub fn set_up(app: &AppHandle) -> Widget {
 
 pub fn is_recording(app: &AppHandle) -> bool {
     let dictation = app.state::<Dictation>();
-    dictation.session.lock().unwrap().is_recording()
+    dictation.lock().is_recording()
 }
 
 fn has_key(app: &AppHandle) -> bool {
@@ -119,15 +126,19 @@ fn has_key(app: &AppHandle) -> bool {
 /// It does not take long: the next gesture waits for it.
 pub fn on_gesture(app: &AppHandle, gesture: Gesture) {
     let window = desktop::foreground();
+    // Before the session is taken: reading the key may wait for Windows, and
+    // for the log if it fails.
+    let has_key = matches!(gesture, Gesture::Started { .. }) && has_key(app);
     advance(app, |session| {
-        session.on_gesture(gesture, window, || has_key(app))
+        session.on_gesture(gesture, window, || has_key)
     });
 }
 
 /// The FAB was clicked, and not dragged.
 pub fn on_fab_click(app: &AppHandle) {
     let window = desktop::foreground();
-    advance(app, |session| session.on_fab_click(window, || has_key(app)));
+    let has_key = has_key(app);
+    advance(app, |session| session.on_fab_click(window, || has_key));
 }
 
 pub fn on_settings(app: &AppHandle, Settings { sounds, windows }: Settings) {
@@ -192,7 +203,7 @@ pub fn finish_dictation(app: AppHandle, id: Id, answer: Answer) {
 /// What the Widget shows now. From here on, `widget.rs` tells its window.
 #[tauri::command]
 pub fn widget_state(dictation: State<'_, Dictation>) -> WidgetState {
-    dictation.session.lock().unwrap().widget()
+    dictation.lock().widget()
 }
 
 /// The ✓ of the Widget.
@@ -227,7 +238,7 @@ pub fn on_retry(app: &AppHandle) {
 /// Whether the audio of a Ditado that failed is there to try again.
 pub fn has_kept_audio(app: &AppHandle) -> bool {
     let dictation = app.state::<Dictation>();
-    dictation.session.lock().unwrap().has_kept_audio()
+    dictation.lock().has_kept_audio()
 }
 
 /// The effects run after the session is free, because some of them wait for
@@ -250,7 +261,7 @@ fn advance(app: &AppHandle, event: impl FnOnce(&mut Session) -> Vec<Effect>) {
 /// The Widget and Esc follow the session while nobody else can change it, so
 /// that the last state is the one that stays. Neither of them waits.
 fn change<T>(dictation: &Dictation, event: impl FnOnce(&mut Session) -> T) -> T {
-    let mut session = dictation.session.lock().unwrap();
+    let mut session = dictation.lock();
     let result = event(&mut session);
     keyboard_hook::take_esc(session.takes_esc());
     dictation.widget.show(session.widget());

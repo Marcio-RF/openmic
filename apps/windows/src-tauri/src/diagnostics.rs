@@ -2,7 +2,7 @@
 
 use std::{
     collections::VecDeque,
-    sync::Mutex,
+    sync::{Mutex, MutexGuard, PoisonError},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -73,6 +73,12 @@ struct GestureEntry {
     gesture: Gesture,
 }
 
+impl Diagnostics {
+    fn log(&self) -> MutexGuard<'_, Log> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
 impl Log {
     fn record(&mut self, gesture: Gesture, dictating: bool, at: u128) {
         self.dictating = dictating;
@@ -133,7 +139,7 @@ fn change(app: &AppHandle, change: impl FnOnce(&mut Log)) {
         return;
     };
     let snapshot = {
-        let mut log = diagnostics.0.lock().unwrap();
+        let mut log = diagnostics.log();
         change(&mut log);
         log.snapshot()
     };
@@ -144,7 +150,7 @@ fn change(app: &AppHandle, change: impl FnOnce(&mut Log)) {
 
 #[tauri::command]
 pub fn diagnostics(diagnostics: State<'_, Diagnostics>) -> Snapshot {
-    diagnostics.0.lock().unwrap().snapshot()
+    diagnostics.log().snapshot()
 }
 
 #[tauri::command]
@@ -157,6 +163,8 @@ pub fn clear_diagnostics(app: AppHandle) {
 
 #[cfg(test)]
 mod tests {
+    use std::thread;
+
     use super::*;
     use crate::{
         gesture::Modifier,
@@ -218,6 +226,20 @@ mod tests {
                 attempt: Box::new(insertion::tests::inserted()),
             },
         });
+    }
+
+    #[test]
+    fn a_panic_with_the_log_locked_does_not_stop_the_next_use() {
+        let diagnostics = Diagnostics::default();
+        thread::scope(|scope| {
+            let dies = scope.spawn(|| {
+                let _locked = diagnostics.0.lock();
+                panic!("with the lock");
+            });
+            assert!(dies.join().is_err());
+        });
+        diagnostics.log().record(Gesture::EscPassed, false, 0);
+        assert_eq!(diagnostics.log().gestures.len(), 1);
     }
 
     #[test]

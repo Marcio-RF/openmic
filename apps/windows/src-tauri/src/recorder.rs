@@ -10,7 +10,7 @@ use std::{
     path::{Path, PathBuf},
     process,
     sync::{
-        Mutex,
+        Mutex, MutexGuard, PoisonError,
         atomic::{AtomicU64, Ordering},
         mpsc::{Receiver, Sender, channel},
     },
@@ -331,15 +331,20 @@ pub struct Audios(Mutex<HashMap<String, Audio>>);
 
 impl Audios {
     pub fn keep(&self, id: Id, audio: Audio) {
-        self.0.lock().unwrap().insert(reference(id), audio);
+        self.lock().insert(reference(id), audio);
     }
 
     pub fn delete(&self, id: Id) {
-        self.0.lock().unwrap().remove(&reference(id));
+        self.lock().remove(&reference(id));
+    }
+
+    /// Each change is whole even if another thread panicked.
+    fn lock(&self) -> MutexGuard<'_, HashMap<String, Audio>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn read(&self, reference: &str) -> Option<Vec<u8>> {
-        let path = self.0.lock().unwrap().get(reference)?.path.clone();
+        let path = self.lock().get(reference)?.path.clone();
         fs::read(path)
             .map_err(|error| log_file::log(&Line::AudioNotRead(error.into())))
             .ok()
@@ -353,6 +358,8 @@ pub fn reference(id: Id) -> String {
 
 #[cfg(test)]
 pub mod tests {
+    use std::thread;
+
     use hound::WavReader;
 
     use super::*;
@@ -470,6 +477,25 @@ pub mod tests {
 
         assert!(!path.exists());
         assert_eq!(audios.read("recording-7"), None);
+    }
+
+    #[test]
+    fn a_panic_with_the_audios_locked_does_not_stop_the_next_use() {
+        let audios = Audios::default();
+        audios.keep(1, recorded(1));
+        thread::scope(|scope| {
+            let dies = scope.spawn(|| {
+                let _locked = audios.0.lock();
+                panic!("with the lock");
+            });
+            assert!(dies.join().is_err());
+        });
+
+        assert!(audios.read("recording-1").is_some());
+        audios.keep(2, recorded(2));
+        audios.delete(1);
+        assert!(audios.read("recording-1").is_none());
+        assert!(audios.read("recording-2").is_some());
     }
 
     #[test]
