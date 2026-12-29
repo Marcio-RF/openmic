@@ -134,6 +134,7 @@ test.each<[string, object, string]>([
   ["a change of what is not there", { change: { "http.2.status": 1 } }, "http"],
   ["a removal of what is not there", { remove: ["documents.x"] }, "documents"],
   ["a removal of what a list has", { remove: ["http.length"] }, "http.length"],
+  ["the same removal twice", { remove: ["http.0", "http.0"] }, "http.0"],
   ["an addition of what is there", { add: { clock: "" } }, "clock"],
   ["an addition to what is not there", { add: { "a.b": 1 } }, "a.b"],
   ["an addition far from the end", { add: { "http.3": {} } }, "http.3"],
@@ -146,6 +147,10 @@ test.each<[string, object, string]>([
   ["another field in an answer", { add: { "http.1.status": 1 } }, "http.1"],
   ["an unknown answer", { change: { "http.1.type": "lost" } }, "http.1.type"],
   ["no expected requests", { remove: ["expect.requests"] }, "expect.requests"],
+  ["null documents", { change: { documents: null } }, "documents"],
+  ["a null clock", { change: { clock: null } }, "clock"],
+  ["a null language", { change: { systemLanguage: null } }, "systemLanguage"],
+  ["null answers", { change: { http: null } }, "http"],
   ["no description", { description: undefined }, "description"],
   [
     "an unknown placeholder",
