@@ -49,10 +49,10 @@ export async function cleanUp(
 
 function cleanupRequest(
   { model, prompt, parameters }: PromptedModelChoice,
-  { text, language }: RawText,
+  rawText: RawText,
   timeoutMs: number,
 ): HttpRequest {
-  const context = language === null ? "" : `\n\nIdioma do ditado: ${language}.`;
+  const { text } = rawText;
   return {
     method: "POST",
     url: `${GROQ_API}/chat/completions`,
@@ -64,12 +64,17 @@ function cleanupRequest(
         model,
         max_completion_tokens: maxTokens(text, parameters),
         messages: [
-          { role: "system", content: prompt + context },
+          { role: "system", content: prompt + contextOf(rawText) },
           { role: "user", content: `<ditado>${text}</ditado>` },
         ],
       },
     },
   };
+}
+
+/** What the system prompt says of this Ditado, after the prompt of the model. */
+function contextOf({ language }: RawText): string {
+  return language === null ? "" : `\n\nIdioma do ditado: ${language}.`;
 }
 
 /**
