@@ -1,6 +1,6 @@
 {
   "base": "models-read-the-next-day",
-  "description": "The body of an error is ignored, whatever it has",
+  "description": "The body of an error is ignored, whatever it has, and the attempt counts as the one of the day",
   "change": {
     "http.0.status": 503,
     "expect.documents.models-file.data.file.transcription.default.model": "stored-whisper",

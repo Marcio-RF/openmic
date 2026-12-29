@@ -1,0 +1,15 @@
+{
+  "base": "cleanup-models-gone-marks-expired",
+  "description": "With both marks expired and both models still gone, within an hour of the last read and a day of the last warning, there is neither",
+  "change": {
+    "documents.models-file.data.readAt": 1767319445001,
+    "documents.cleanup-notice.data.shownAt": 1767236645001
+  },
+  "remove": [
+    "http.3",
+    "expect.requests.3",
+    "expect.result.value.warnings.1",
+    "expect.documents.cleanup-notice",
+    "expect.documents.models-file"
+  ]
+}

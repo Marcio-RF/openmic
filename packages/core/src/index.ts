@@ -47,8 +47,10 @@ export interface Core {
     cancellation?: Cancellation,
   ): Promise<DictationResult>;
   /**
-   * For each start of the app. Reads `models.v1.json` from the repository, at
-   * most once a day, and uses it from the next Ditado on. Never rejects.
+   * For each start of the app: every Ditado already asks for it when it ends.
+   * Reads `models.v1.json` from the repository, at most once a day, and uses it
+   * from the next Ditado on. A try without an answer does not count. Never
+   * rejects.
    */
   refreshModels(): Promise<void>;
   /** Rejects when the stored settings cannot be read. */

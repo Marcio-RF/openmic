@@ -1,7 +1,7 @@
 {
   "base": "dictation-transcribed",
   "description": "A stored file that this app does not accept gives way to the one that comes with it",
-  "add": {
+  "change": {
     "documents.models-file": {
       "version": 1,
       "data": {

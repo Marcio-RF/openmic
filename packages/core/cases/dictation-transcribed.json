@@ -1,6 +1,15 @@
 {
   "description": "The audio goes to the default model in the main language, and the Limpeza cleans its text",
-  "documents": {},
+  "documents": {
+    "models-file": {
+      "version": 1,
+      "data": {
+        "file": null,
+        "readAt": 1767319445000,
+        "embedded": "{{embedded.fingerprint}}"
+      }
+    }
+  },
   "clock": "2026-01-02T03:04:05.000Z",
   "systemLanguage": "pt-BR",
   "http": [

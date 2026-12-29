@@ -6,7 +6,10 @@
   },
   "add": {
     "http.2": {
-      "type": "network-error"
+      "type": "response",
+      "status": 503,
+      "headers": {},
+      "body": "Service Unavailable"
     },
     "expect.requests.2": {
       "method": "GET",

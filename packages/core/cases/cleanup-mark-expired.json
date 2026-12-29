@@ -1,0 +1,25 @@
+{
+  "base": "dictation-transcribed",
+  "description": "A day after the mark, the default model is asked again, and the mark is dropped when it does the Limpeza",
+  "add": {
+    "documents.model-status": {
+      "version": 2,
+      "data": {
+        "offline": [
+          {
+            "model": "qwen/qwen3.8-27b",
+            "markedAt": 1767236645000
+          }
+        ],
+        "cleanupLimit": null
+      }
+    },
+    "expect.documents.model-status": {
+      "version": 2,
+      "data": {
+        "offline": [],
+        "cleanupLimit": null
+      }
+    }
+  }
+}

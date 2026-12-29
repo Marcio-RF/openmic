@@ -1,7 +1,7 @@
 {
   "base": "dictation-transcribed",
   "description": "While no valid file has arrived, the one that comes with the app is used",
-  "add": {
+  "change": {
     "documents.models-file": {
       "version": 1,
       "data": {

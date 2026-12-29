@@ -3,7 +3,7 @@
   "description": "Once the limit ends, the default model does the Limpeza again",
   "add": {
     "documents.model-status": {
-      "version": 1,
+      "version": 2,
       "data": {
         "offline": [],
         "cleanupLimit": {

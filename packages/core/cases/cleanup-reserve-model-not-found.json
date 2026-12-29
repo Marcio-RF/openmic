@@ -1,6 +1,15 @@
 {
   "description": "A default model that Groq no longer has is marked as offline, and the reserve does the Limpeza of the same Ditado",
-  "documents": {},
+  "documents": {
+    "models-file": {
+      "version": 1,
+      "data": {
+        "file": null,
+        "readAt": 1767319445000,
+        "embedded": "{{embedded.fingerprint}}"
+      }
+    }
+  },
   "clock": "2026-01-02T03:04:05.000Z",
   "systemLanguage": "pt-BR",
   "http": [
@@ -149,9 +158,14 @@
     ],
     "documents": {
       "model-status": {
-        "version": 1,
+        "version": 2,
         "data": {
-          "offline": ["qwen/qwen3.8-27b"],
+          "offline": [
+            {
+              "model": "qwen/qwen3.8-27b",
+              "markedAt": 1767323045000
+            }
+          ],
           "cleanupLimit": null
         }
       }

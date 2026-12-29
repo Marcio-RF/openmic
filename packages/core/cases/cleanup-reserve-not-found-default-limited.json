@@ -27,9 +27,14 @@
   "add": {
     "expect.result.value.warnings.0": "inserted-without-cleanup",
     "expect.documents.model-status": {
-      "version": 1,
+      "version": 2,
       "data": {
-        "offline": ["openai/gpt-oss-120b"],
+        "offline": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "markedAt": 1767323045000
+          }
+        ],
         "cleanupLimit": {
           "model": "qwen/qwen3.8-27b",
           "until": 1767323165000

@@ -2,11 +2,19 @@
   "base": "dictation-reserve-offline",
   "description": "The mark of a model that the file no longer has is dropped",
   "add": {
-    "documents.model-status.data.offline.0": "whisper-old",
+    "documents.model-status.data.offline.0": {
+      "model": "whisper-old",
+      "markedAt": 1767236645001
+    },
     "expect.documents.model-status": {
-      "version": 1,
+      "version": 2,
       "data": {
-        "offline": ["whisper-large-v3-turbo"],
+        "offline": [
+          {
+            "model": "whisper-large-v3-turbo",
+            "markedAt": 1767236645001
+          }
+        ],
         "cleanupLimit": null
       }
     }

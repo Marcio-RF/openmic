@@ -1,0 +1,7 @@
+{
+  "base": "dictation-transcribed",
+  "description": "A Ditado less than a day after the last read does not read the file",
+  "change": {
+    "documents.models-file.data.readAt": 1767236645001
+  }
+}

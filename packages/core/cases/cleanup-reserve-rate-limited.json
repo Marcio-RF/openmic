@@ -18,7 +18,7 @@
   "add": {
     "http.1.tookMs": 400,
     "expect.documents.model-status": {
-      "version": 1,
+      "version": 2,
       "data": {
         "offline": [],
         "cleanupLimit": {

@@ -1,6 +1,15 @@
 {
   "description": "With both models gone, the user is told that there is no Limpeza, and the file is read again",
-  "documents": {},
+  "documents": {
+    "models-file": {
+      "version": 1,
+      "data": {
+        "file": null,
+        "readAt": 1767319445000,
+        "embedded": "{{embedded.fingerprint}}"
+      }
+    }
+  },
   "clock": "2026-01-02T03:04:05.000Z",
   "systemLanguage": "pt-BR",
   "http": [
@@ -188,9 +197,18 @@
     ],
     "documents": {
       "model-status": {
-        "version": 1,
+        "version": 2,
         "data": {
-          "offline": ["qwen/qwen3.8-27b", "openai/gpt-oss-120b"],
+          "offline": [
+            {
+              "model": "qwen/qwen3.8-27b",
+              "markedAt": 1767323045000
+            },
+            {
+              "model": "openai/gpt-oss-120b",
+              "markedAt": 1767323045000
+            }
+          ],
           "cleanupLimit": null
         }
       },

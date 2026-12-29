@@ -1,0 +1,18 @@
+{
+  "base": "dictation-reserve-model-not-found",
+  "description": "A day after the mark, if Groq still does not have the model, the reserve transcribes the same Ditado and the mark starts again",
+  "add": {
+    "documents.model-status": {
+      "version": 2,
+      "data": {
+        "offline": [
+          {
+            "model": "whisper-large-v3-turbo",
+            "markedAt": 1767236645000
+          }
+        ],
+        "cleanupLimit": null
+      }
+    }
+  }
+}

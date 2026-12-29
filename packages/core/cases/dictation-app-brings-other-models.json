@@ -1,7 +1,7 @@
 {
   "base": "dictation-transcribed",
-  "description": "After an app update that brings other models, the stored file and the marks of its models no longer count",
-  "add": {
+  "description": "After an app update that brings other models, the stored file and the marks of its models no longer count, and the file is read again on the same day",
+  "change": {
     "documents.models-file": {
       "version": 1,
       "data": {
@@ -40,16 +40,35 @@
         },
         "embedded": "another-version"
       }
-    },
+    }
+  },
+  "add": {
     "documents.model-status": {
-      "version": 1,
+      "version": 2,
       "data": {
-        "offline": ["stored-whisper", "stored/limpeza"],
+        "offline": [
+          {
+            "model": "stored-whisper",
+            "markedAt": 1767236645001
+          },
+          {
+            "model": "stored/limpeza",
+            "markedAt": 1767236645001
+          }
+        ],
         "cleanupLimit": null
       }
     },
+    "http.2": {
+      "type": "network-error"
+    },
+    "expect.requests.2": {
+      "method": "GET",
+      "url": "https://raw.githubusercontent.com/Marcio-RF/openmic/main/models.v1.json",
+      "timeoutMs": 10000
+    },
     "expect.documents.model-status": {
-      "version": 1,
+      "version": 2,
       "data": {
         "offline": [],
         "cleanupLimit": null
