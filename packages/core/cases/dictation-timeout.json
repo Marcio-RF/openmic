@@ -1,54 +1,11 @@
 {
+  "base": "dictation-unavailable",
   "description": "No answer in time counts as no connection",
-  "documents": {},
-  "clock": "2026-01-02T03:04:05.000Z",
-  "systemLanguage": "pt-BR",
-  "http": [
-    {
+  "change": {
+    "http.0": {
       "type": "timeout"
-    }
-  ],
-  "call": {
-    "operation": "processDictation",
-    "input": {
-      "audioRef": "recording-7",
-      "durationMs": 4200
-    }
-  },
-  "expect": {
-    "result": {
-      "value": {
-        "type": "no-connection"
-      }
     },
-    "requests": [
-      {
-        "method": "POST",
-        "url": "https://api.groq.com/openai/v1/audio/transcriptions",
-        "timeoutMs": 15000,
-        "body": {
-          "type": "multipart",
-          "parts": [
-            {
-              "name": "model",
-              "value": "whisper-large-v3-turbo"
-            },
-            {
-              "name": "temperature",
-              "value": "0"
-            },
-            {
-              "name": "language",
-              "value": "pt"
-            },
-            {
-              "name": "file",
-              "fileRef": "recording-7"
-            }
-          ]
-        }
-      }
-    ],
-    "documents": {}
-  }
+    "expect.result.value.type": "no-connection"
+  },
+  "remove": ["expect.result.value.status"]
 }

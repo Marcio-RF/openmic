@@ -1,25 +1,20 @@
 {
+  "base": "key-valid",
   "description": "Until the user changes something, there are sounds and no FAB",
-  "documents": {},
-  "clock": "2026-01-02T03:04:05.000Z",
-  "systemLanguage": "pt-BR",
-  "http": [],
-  "call": {
-    "operation": "settings",
-    "input": null
-  },
-  "expect": {
-    "result": {
-      "value": {
-        "sounds": true,
-        "windows": {
-          "showFab": false,
-          "startWithWindows": null,
-          "fabPosition": null
-        }
+  "change": {
+    "call": {
+      "operation": "settings",
+      "input": null
+    },
+    "expect.result.value": {
+      "sounds": true,
+      "windows": {
+        "showFab": false,
+        "startWithWindows": null,
+        "fabPosition": null
       }
     },
-    "requests": [],
-    "documents": {}
-  }
+    "expect.requests": []
+  },
+  "remove": ["clock", "systemLanguage", "http"]
 }

@@ -1,136 +1,15 @@
 {
+  "base": "cleanup-models-gone-again",
   "description": "A day after the last warning, the user is told again",
-  "documents": {
-    "model-status": {
-      "version": 1,
-      "data": {
-        "offline": ["qwen/qwen3.8-27b", "openai/gpt-oss-120b"],
-        "cleanupLimit": null
-      }
-    },
-    "models-file": {
-      "version": 1,
-      "data": {
-        "file": null,
-        "readAt": 1767319445001,
-        "embedded": "{{embedded.fingerprint}}"
-      }
-    },
-    "cleanup-notice": {
-      "version": 1,
-      "data": {
-        "shownAt": 1767236645000
-      }
-    }
+  "change": {
+    "documents.cleanup-notice.data.shownAt": 1767236645000
   },
-  "clock": "2026-01-02T03:04:05.000Z",
-  "systemLanguage": "pt-BR",
-  "http": [
-    {
-      "type": "response",
-      "status": 200,
-      "headers": {
-        "content-type": "application/json"
-      },
-      "body": {
-        "text": " então é eu acho que a gente podia marcar pra terça não pra quarta",
-        "x_groq": {
-          "id": "req_1"
-        }
-      }
-    },
-    {
-      "type": "response",
-      "status": 404,
-      "headers": {
-        "content-type": "application/json"
-      },
-      "body": {
-        "error": {
-          "message": "The model `openai/gpt-oss-120b` does not exist or you do not have access to it.",
-          "type": "invalid_request_error",
-          "code": "model_not_found"
-        }
-      }
-    }
-  ],
-  "call": {
-    "operation": "processDictation",
-    "input": {
-      "audioRef": "recording-7",
-      "durationMs": 4200
-    }
-  },
-  "expect": {
-    "result": {
-      "value": {
-        "type": "text",
-        "text": "então é eu acho que a gente podia marcar pra terça não pra quarta",
-        "rawText": "então é eu acho que a gente podia marcar pra terça não pra quarta",
-        "language": "pt",
-        "cleaned": false,
-        "warnings": ["inserted-without-cleanup", "cleanup-unavailable"]
-      }
-    },
-    "requests": [
-      {
-        "method": "POST",
-        "url": "https://api.groq.com/openai/v1/audio/transcriptions",
-        "timeoutMs": 15000,
-        "body": {
-          "type": "multipart",
-          "parts": [
-            {
-              "name": "model",
-              "value": "whisper-large-v3-turbo"
-            },
-            {
-              "name": "temperature",
-              "value": "0"
-            },
-            {
-              "name": "language",
-              "value": "pt"
-            },
-            {
-              "name": "file",
-              "fileRef": "recording-7"
-            }
-          ]
-        }
-      },
-      {
-        "method": "POST",
-        "url": "https://api.groq.com/openai/v1/chat/completions",
-        "timeoutMs": 3000,
-        "body": {
-          "type": "json",
-          "value": {
-            "model": "openai/gpt-oss-120b",
-            "temperature": 0,
-            "reasoning_effort": "low",
-            "include_reasoning": false,
-            "max_completion_tokens": "{{maxTokensWithReasoning}}",
-            "messages": [
-              {
-                "role": "system",
-                "content": "{{cleanup.reserve.prompt}}\n\nIdioma do ditado: pt."
-              },
-              {
-                "role": "user",
-                "content": "<ditado>então é eu acho que a gente podia marcar pra terça não pra quarta</ditado>"
-              }
-            ]
-          }
-        }
-      }
-    ],
-    "documents": {
-      "cleanup-notice": {
-        "version": 1,
-        "data": {
-          "shownAt": 1767323045000
-        }
+  "add": {
+    "expect.result.value.warnings.1": "cleanup-unavailable",
+    "expect.documents.cleanup-notice": {
+      "version": 1,
+      "data": {
+        "shownAt": 1767323045000
       }
     }
   }

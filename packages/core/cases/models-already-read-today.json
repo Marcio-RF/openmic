@@ -1,58 +1,10 @@
 {
+  "base": "models-read-the-next-day",
   "description": "A start less than a day after the last read does not read the file",
-  "documents": {
-    "models-file": {
-      "version": 1,
-      "data": {
-        "readAt": 1767236645001,
-        "file": {
-          "transcription": {
-            "default": {
-              "model": "stored-whisper",
-              "parameters": {
-                "temperature": 0
-              }
-            },
-            "reserve": {
-              "model": "stored-whisper-reserve",
-              "parameters": {
-                "temperature": 0
-              }
-            }
-          },
-          "cleanup": {
-            "default": {
-              "model": "stored/limpeza",
-              "prompt": "Prompt of the stored file.",
-              "parameters": {
-                "temperature": 0
-              }
-            },
-            "reserve": {
-              "model": "stored/limpeza-reserve",
-              "prompt": "Reserve prompt of the stored file.",
-              "parameters": {
-                "temperature": 0
-              }
-            }
-          }
-        },
-        "embedded": "{{embedded.fingerprint}}"
-      }
-    }
-  },
-  "clock": "2026-01-02T03:04:05.000Z",
-  "systemLanguage": "pt-BR",
-  "http": [],
-  "call": {
-    "operation": "refreshModels",
-    "input": null
-  },
-  "expect": {
-    "result": {
-      "value": null
-    },
-    "requests": [],
-    "documents": {}
+  "change": {
+    "documents.models-file.data.readAt": 1767236645001,
+    "http": [],
+    "expect.requests": [],
+    "expect.documents": {}
   }
 }
