@@ -1289,6 +1289,24 @@ mod tests {
     }
 
     #[test]
+    fn a_microphone_that_opens_after_the_cancel_is_closed() {
+        let fixture = Fixture::with(Step::Microphone, Trouble::Stuck);
+        fixture.on_gesture(STARTED, Some(WINDOW));
+        fixture.advance(Session::on_cancel);
+        // The order to open it only gets there after the one to discard it.
+        fixture.platform.recorder.start(1, true);
+        let discards = || {
+            let done = fixture.done();
+            done.iter()
+                .filter(|done| **done == Done::Discarded(1))
+                .count()
+        };
+        until(|| discards() == 2);
+        assert_eq!(fixture.widget(), WidgetState::Idle);
+        fixture.assert_works();
+    }
+
+    #[test]
     fn a_recording_is_counted_down_and_ends_at_5_minutes() {
         let fixture = Fixture::new();
         fixture.record();

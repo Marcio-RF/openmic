@@ -894,7 +894,9 @@ impl Session {
             }
             // It finished before the microphone opened.
             Phase::Processing => vec![Effect::TellCoreStarted(id)],
-            _ => vec![],
+            // The Ditado ended before the order to open the microphone got there,
+            // so the order to discard it found nothing.
+            _ => vec![Effect::DiscardRecording(id)],
         }
     }
 
@@ -1333,9 +1335,14 @@ mod tests {
                 [Effect::DiscardRecording(1), Effect::TellCoreCancelled(1)]
             );
             // It was still starting.
-            assert_eq!(session.on_recording_started(1, OPENED), []);
+            let discard = [Effect::DiscardRecording(1)];
+            assert_eq!(session.on_recording_started(1, OPENED), discard);
             assert_eq!(session.gesture(finished(FinishedBy::Hold)), []);
             assert_eq!(session.gesture(STARTED), started(2));
+            assert_eq!(session.on_recording_started(1, OPENED), discard);
+            // The microphone of the new one is still opening.
+            let (id, step) = (2, Step::Microphone);
+            assert_eq!(session.awaits(), Some(Wait { id, step }));
         }
     }
 
@@ -1440,7 +1447,10 @@ mod tests {
         assert_eq!(session.widget(), notice(Notice::PasswordField));
         assert!(!session.is_recording());
         // The keys are still down, and the microphone was still opening.
-        assert_eq!(session.on_recording_started(1, OPENED), []);
+        assert_eq!(
+            session.on_recording_started(1, OPENED),
+            [Effect::DiscardRecording(1)]
+        );
         assert_eq!(session.gesture(finished(FinishedBy::Hold)), []);
         assert_eq!(session.widget(), notice(Notice::PasswordField));
     }
@@ -2369,8 +2379,11 @@ mod tests {
             ]
         );
         assert_eq!(session.widget(), error(Problem::Microphone));
-        // It opens after all, and is then discarded.
-        assert_eq!(session.on_recording_started(1, OPENED), []);
+        // It opens after all.
+        assert_eq!(
+            session.on_recording_started(1, OPENED),
+            [Effect::DiscardRecording(1)]
+        );
         assert_eq!(session.widget(), error(Problem::Microphone));
         assert_eq!(session.gesture(STARTED), started(2));
     }
