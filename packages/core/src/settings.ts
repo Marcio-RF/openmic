@@ -22,6 +22,7 @@ export type Settings = {
   /** Whether the Histórico keeps the Ditados. */
   history: boolean;
   windows: WindowsSettings;
+  android: AndroidSettings;
 };
 
 /** The options that only the Windows app has. */
@@ -37,6 +38,16 @@ export type WindowsSettings = {
   fabPosition: FabPosition | null;
 };
 
+/** The options that only the Android app has. */
+export type AndroidSettings = {
+  /**
+   * From the top of the keyboard to the bottom of the FAB, in dp: a point of the
+   * screen would be wrong with another keyboard. Null until the user drags the
+   * FAB.
+   */
+  fabHeight: number | null;
+};
+
 /** The center of the FAB, in the pixels of the whole desktop. */
 export type FabPosition = { x: number; y: number };
 
@@ -48,6 +59,7 @@ export type SettingsChange = {
   /** Off also deletes all that the Histórico has. */
   history?: boolean;
   windows?: Partial<WindowsSettings>;
+  android?: Partial<AndroidSettings>;
 };
 
 type StoredSettings = Omit<Settings, "languages"> & {
@@ -67,13 +79,15 @@ const SETTINGS: DocumentDefinition<StoredSettings> = {
     languages: null,
     history: true,
     windows: { showFab: false, startWithWindows: null, fabPosition: null },
+    android: { fabHeight: null },
   },
   isValid: (data) =>
     isJsonObject(data) &&
     typeof data.sounds === "boolean" &&
     typeof data.history === "boolean" &&
     (data.languages === null || areUserLanguages(data.languages)) &&
-    areWindowsSettings(data.windows),
+    areWindowsSettings(data.windows) &&
+    areAndroidSettings(data.android),
   // After adding one, look for the documents named `settings` that still have the
   // old version, and change them by hand. They pass without that, through the
   // migration, so no test tells. Keep one case from each old version.
@@ -85,6 +99,11 @@ const SETTINGS: DocumentDefinition<StoredSettings> = {
     // There was no Histórico, which is on until the user turns it off.
     (data) =>
       isJsonObject(data) ? { ...(data as object), history: true } : data,
+    // The FAB of Android was always just above the keyboard.
+    (data) =>
+      isJsonObject(data)
+        ? { ...(data as object), android: { fabHeight: null } }
+        : data,
   ],
 };
 
@@ -95,6 +114,14 @@ function areWindowsSettings(windows: JsonValue | undefined): boolean {
     (windows.startWithWindows === null ||
       typeof windows.startWithWindows === "boolean") &&
     (windows.fabPosition === null || isPosition(windows.fabPosition))
+  );
+}
+
+function areAndroidSettings(android: JsonValue | undefined): boolean {
+  return (
+    isJsonObject(android) &&
+    (android.fabHeight === null ||
+      (Number.isInteger(android.fabHeight) && Number(android.fabHeight) >= 0))
   );
 }
 
@@ -146,6 +173,7 @@ export function settingsStore({
           ...change,
           languages: languages ?? stored.languages,
           windows: { ...stored.windows, ...change.windows },
+          android: { ...stored.android, ...change.android },
         };
         return { data, result: data };
       });

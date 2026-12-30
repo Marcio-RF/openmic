@@ -1,0 +1,27 @@
+{
+  "base": "settings-stored",
+  "description": "The height of the FAB of Android is stored, and leaves the options of Windows as they were",
+  "change": {
+    "call": {
+      "operation": "changeSettings",
+      "input": { "android": { "fabHeight": 212 } }
+    },
+    "expect.result.value.android.fabHeight": 212
+  },
+  "add": {
+    "expect.documents.settings": {
+      "version": 4,
+      "data": {
+        "sounds": false,
+        "languages": ["en", "pt"],
+        "history": true,
+        "windows": {
+          "showFab": true,
+          "startWithWindows": false,
+          "fabPosition": { "x": -1200, "y": 640 }
+        },
+        "android": { "fabHeight": 212 }
+      }
+    }
+  }
+}

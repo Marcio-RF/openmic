@@ -14,7 +14,7 @@
   },
   "add": {
     "expect.documents.settings": {
-      "version": 3,
+      "version": 4,
       "data": {
         "sounds": true,
         "languages": null,
@@ -23,6 +23,9 @@
           "showFab": true,
           "startWithWindows": null,
           "fabPosition": null
+        },
+        "android": {
+          "fabHeight": null
         }
       }
     }

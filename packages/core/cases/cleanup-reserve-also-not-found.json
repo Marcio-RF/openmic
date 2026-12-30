@@ -2,7 +2,7 @@
   "description": "With both models gone, the user is told that there is no Limpeza, and the file is read again",
   "documents": {
     "settings": {
-      "version": 3,
+      "version": 4,
       "data": {
         "sounds": true,
         "languages": null,
@@ -11,6 +11,9 @@
           "showFab": false,
           "startWithWindows": null,
           "fabPosition": null
+        },
+        "android": {
+          "fabHeight": null
         }
       }
     },

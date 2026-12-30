@@ -2,7 +2,7 @@
   "description": "The audio goes to the default model in the main language, and the Limpeza cleans its text",
   "documents": {
     "settings": {
-      "version": 3,
+      "version": 4,
       "data": {
         "sounds": true,
         "languages": null,
@@ -11,6 +11,9 @@
           "showFab": false,
           "startWithWindows": null,
           "fabPosition": null
+        },
+        "android": {
+          "fabHeight": null
         }
       }
     },

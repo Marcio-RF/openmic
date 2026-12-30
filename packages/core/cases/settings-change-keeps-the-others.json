@@ -12,7 +12,7 @@
   },
   "add": {
     "expect.documents.settings": {
-      "version": 3,
+      "version": 4,
       "data": {
         "sounds": true,
         "languages": ["en", "pt"],
@@ -24,6 +24,9 @@
             "x": -1200,
             "y": 640
           }
+        },
+        "android": {
+          "fabHeight": null
         }
       }
     }

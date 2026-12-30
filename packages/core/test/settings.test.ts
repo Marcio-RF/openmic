@@ -19,6 +19,7 @@ test("two changes at the same time are both kept", async () => {
     core.changeSettings({ languages: ["en", "pt"] }),
     core.changeSettings({ windows: { showFab: true } }),
     core.changeSettings({ windows: { fabPosition: { x: 1, y: 2 } } }),
+    core.changeSettings({ android: { fabHeight: 212 } }),
   ]);
   expect(await core.settings()).toEqual({
     sounds: false,
@@ -29,6 +30,7 @@ test("two changes at the same time are both kept", async () => {
       startWithWindows: null,
       fabPosition: { x: 1, y: 2 },
     },
+    android: { fabHeight: 212 },
   });
 });
 

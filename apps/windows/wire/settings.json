@@ -7,6 +7,9 @@
       "showFab": false,
       "startWithWindows": null,
       "fabPosition": null
+    },
+    "android": {
+      "fabHeight": null
     }
   },
   "changed": {
@@ -16,7 +19,13 @@
     "windows": {
       "showFab": true,
       "startWithWindows": false,
-      "fabPosition": { "x": -1200, "y": 640 }
+      "fabPosition": {
+        "x": -1200,
+        "y": 640
+      }
+    },
+    "android": {
+      "fabHeight": null
     }
   }
 }
