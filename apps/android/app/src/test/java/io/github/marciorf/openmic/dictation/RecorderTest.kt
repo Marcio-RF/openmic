@@ -1,0 +1,128 @@
+package io.github.marciorf.openmic.dictation
+
+import java.io.File
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class RecorderTest {
+    @get:Rule
+    val temporary = TemporaryFolder()
+
+    private val folder get() = File(temporary.root, "audio")
+    private val files get() = folder.list().orEmpty().toList()
+
+    @Test
+    fun `what the microphone heard is a WAV of 16 kHz, mono, 16 bits`() = test {
+        val heard = ShortArray(8_000) { (it * 7 - 28_000).toShort() }
+        val microphone = FakeMicrophone(heard)
+
+        val audio = Recorder(folder, microphone).record(microphone.allHeard) {}
+
+        val wav = ByteBuffer.wrap(File(folder, audio.reference).readBytes()).order(ByteOrder.LITTLE_ENDIAN)
+        fun text() = ByteArray(4).also(wav::get).decodeToString()
+        assertEquals("RIFF", text())
+        assertEquals(36 + 16_000, wav.int)
+        assertEquals("WAVE", text())
+        assertEquals("fmt ", text())
+        // The length of this part, PCM, and one channel.
+        assertEquals(listOf(16, 1, 1), listOf(wav.int, wav.short.toInt(), wav.short.toInt()))
+        // Samples and bytes in a second, and bytes and bits in a sample.
+        assertEquals(listOf(16_000, 32_000, 2, 16), listOf(wav.int, wav.int, wav.short.toInt(), wav.short.toInt()))
+        assertEquals("data", text())
+        assertEquals(16_000, wav.int)
+        assertArrayEquals(heard, ShortArray(8_000).also { wav.asShortBuffer().get(it) })
+        assertEquals(44 + 16_000, wav.capacity())
+        assertEquals(500, audio.durationMs)
+    }
+
+    @Test
+    fun `the microphone is open from the start to the end of the recording, and not after it`() = test {
+        val microphone = FakeMicrophone()
+        val stop = CompletableDeferred<Unit>()
+        val started = CompletableDeferred<Boolean>()
+
+        val recording = async { Recorder(folder, microphone).record(stop) { started.complete(microphone.isOpen) } }
+
+        assertTrue(started.await())
+        assertTrue(microphone.isOpen)
+        stop.complete(Unit)
+        recording.await()
+        assertEquals(false, microphone.isOpen)
+    }
+
+    @Test
+    fun `closing the audio deletes its file, and each recording has its own`() = test {
+        val microphone = FakeMicrophone()
+        val recorder = Recorder(folder, microphone)
+        val first = recorder.record(microphone.allHeard) {}
+        val second = recorder.record(microphone.allHeard) {}
+        assertEquals(setOf(first.reference, second.reference), files.toSet())
+        assertEquals(2, files.size)
+
+        first.close()
+
+        assertEquals(listOf(second.reference), files)
+    }
+
+    @Test
+    fun `a cancelled recording leaves no file and closes the microphone`() = test {
+        val microphone = FakeMicrophone()
+        val started = CompletableDeferred<Unit>()
+        val recording = async { Recorder(folder, microphone).record(CompletableDeferred<Unit>()) { started.complete(Unit) } }
+        started.await()
+        assertEquals(1, files.size)
+
+        recording.cancelAndJoin()
+
+        assertEquals(emptyList<String>(), files)
+        assertEquals(false, microphone.isOpen)
+    }
+
+    @Test
+    fun `a microphone that does not open is told apart, and leaves no file`() = test {
+        val recorder = Recorder(folder) { throw SecurityException("no permission") }
+        var started = false
+
+        val error = runCatching { recorder.record(CompletableDeferred<Unit>()) { started = true } }.exceptionOrNull()
+
+        assertTrue("$error", error is MicrophoneException)
+        assertEquals(false, started)
+        assertEquals(emptyList<String>(), files)
+    }
+
+    @Test
+    fun `a recording that breaks in the middle leaves no file and closes the microphone`() = test {
+        val microphone = FakeMicrophone(breaksWith = IOException("gone"))
+
+        val error = runCatching { Recorder(folder, microphone).record(CompletableDeferred<Unit>()) {} }.exceptionOrNull()
+
+        assertTrue("$error", error is IOException)
+        assertEquals(emptyList<String>(), files)
+        assertEquals(false, microphone.isOpen)
+    }
+
+    @Test
+    fun `what an app that ended left behind is deleted`() {
+        folder.mkdirs()
+        File(folder, "recording-3").writeText("audio")
+
+        Recorder(folder, FakeMicrophone()).deleteLeftBehind()
+
+        assertEquals(emptyList<String>(), files)
+    }
+
+    private fun test(block: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(10_000) { block() } }
+}
