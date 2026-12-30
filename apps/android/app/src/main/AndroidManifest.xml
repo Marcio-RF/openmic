@@ -16,10 +16,10 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
 
-        <!-- The only screen for now. -->
         <activity
-            android:name=".diagnostics.DiagnosticsActivity"
-            android:exported="true">
+            android:name=".settings.SettingsActivity"
+            android:exported="true"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

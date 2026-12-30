@@ -1,9 +1,6 @@
 package io.github.marciorf.openmic.core
 
 import java.io.File
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption.ATOMIC_MOVE
-import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -21,15 +18,7 @@ class DocumentFolder(private val folder: File) : StoragePort {
     }
 
     override suspend fun write(name: String, document: JsonElement) = withFile(name) { file ->
-        folder.mkdirs()
-        // The document is always either the old one or the new one, whole.
-        val temporary = File(folder, "$name.json.tmp")
-        temporary.outputStream().use {
-            it.write(document.toString().toByteArray())
-            it.fd.sync()
-        }
-        Files.move(temporary.toPath(), file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
-        Unit
+        file.replaceWith(document.toString().toByteArray())
     }
 
     private suspend fun <T> withFile(name: String, use: (File) -> T): T {

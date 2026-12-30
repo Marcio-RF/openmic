@@ -1,5 +1,6 @@
 package io.github.marciorf.openmic.core
 
+import io.github.marciorf.openmic.groqkey.GroqKey
 import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -26,16 +27,25 @@ import okhttp3.Response
  * The HTTP port of the core. A `fileRef` is the name of a file in [files], and
  * nothing outside that folder can be sent.
  *
- * There is no Groq key in the app yet, so no request to Groq is sent. The key
- * will be added here and only here, and those requests must not follow redirects.
+ * This is the only place that sends the key of the user, and only in requests
+ * to the fixed address of Groq. Only the tests give another [groq] or [base].
  */
-class HttpAdapter(private val files: File) : HttpPort {
+class HttpAdapter(
+    private val files: File,
+    private val readKey: suspend () -> GroqKey?,
+    base: OkHttpClient = OkHttpClient(),
+    private val groq: HttpUrl = GROQ,
+) : HttpPort {
     // Only the limit of the whole call counts, and each request brings its own.
-    private val client = OkHttpClient.Builder()
+    private val client = base.newBuilder()
         .connectTimeout(Duration.ZERO)
         .readTimeout(Duration.ZERO)
         .writeTimeout(Duration.ZERO)
         .build()
+
+    // A redirect from Groq comes back as the answer. The API has none, and
+    // following one would take the key, the text or the audio elsewhere.
+    private val groqClient = client.newBuilder().followRedirects(false).followSslRedirects(false).build()
 
     override suspend fun send(request: HttpRequest): HttpResult {
         val url = request.url.toHttpUrl()
@@ -43,15 +53,20 @@ class HttpAdapter(private val files: File) : HttpPort {
         require(url.username.isEmpty() && url.password.isEmpty()) { "The address has a user or a password" }
         // For OkHttp, zero is no limit.
         require(request.timeoutMs > 0) { "The request has no time limit" }
-        if (url.hasSameOriginAs(GROQ)) return HttpResult.NoKey
+        val toGroq = url.hasSameOriginAs(groq)
+        // What the user said only goes to Groq, whatever the core asks for.
+        require(toGroq || request.body == null) { "Only a request to Groq has a body" }
+        val key = if (toGroq) readKey() ?: return HttpResult.NoKey else null
 
         val prepared = Request.Builder()
             .url(url)
             .headers(request.headers.filterKeys { it.lowercase() !in ADAPTER_HEADERS }.toHeaders())
             .header("User-Agent", "OpenMic")
+            .apply { if (key != null) header("Authorization", key.authorization) }
             .method(request.method.name, body(request))
             .build()
-        return execute(prepared, request.timeoutMs)
+        val result = execute(if (toGroq) groqClient else client, prepared, request.timeoutMs)
+        return if (key == null) result else result.without(key)
     }
 
     private fun body(request: HttpRequest): RequestBody? = when (val body = request.body) {
@@ -75,7 +90,13 @@ class HttpAdapter(private val files: File) : HttpPort {
         return file
     }
 
-    private suspend fun execute(request: Request, timeoutMs: Long): HttpResult {
+    /** If the answer repeats the key, it stops here: what this returns goes to the core. */
+    private fun HttpResult.without(key: GroqKey) = when (this) {
+        is HttpResult.Response -> copy(headers = headers.mapValues { key.redact(it.value) }, body = key.redact(body))
+        else -> this
+    }
+
+    private suspend fun execute(client: OkHttpClient, request: Request, timeoutMs: Long): HttpResult {
         val call = client.newCall(request)
         call.timeout().timeout(timeoutMs, TimeUnit.MILLISECONDS)
         return suspendCancellableCoroutine { continuation ->

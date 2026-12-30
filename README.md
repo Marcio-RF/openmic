@@ -151,15 +151,17 @@ which Gradle copies to the assets of the app. The dev variant is "OpenMic Dev",
 `io.github.marciorf.openmic.dev`, with its own data.
 
 A foreground service, `CoreService`, keeps the only instance of the core, in
-QuickJS. The app opens in Diagnostics, which makes the core use HTTP, storage and
-the clock. The notification of the service has the same test, for when the screen
-is closed. `adb logcat -s OpenMic` shows the results.
+QuickJS. The app opens in the settings. The dev variant has a second icon,
+Diagnostics, which makes the core use HTTP, storage and the clock. There, the
+notification of the service has the same test, for when the screen is closed.
+`adb logcat -s OpenMic` shows the results.
 
-| To add                   | Where                                                                                                                         |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| An operation of the core | Nothing here: call it by its name with `CoreService.call`                                                                     |
-| A port of the core       | `core/Ports.kt`, its adapter, the script in `core/Core.kt`, and examples in `packages/core/wire/` for the tests of both sides |
-| Interface texts          | `res/values` (English) and `res/values-pt`                                                                                    |
+| To add                    | Where                                                                                                                         |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| An operation of the core  | Nothing here: call it by its name with `CoreService.call`                                                                     |
+| A port of the core        | `core/Ports.kt`, its adapter, the script in `core/Core.kt`, and examples in `packages/core/wire/` for the tests of both sides |
+| A section in the settings | An entry in `SectionId` and in `SettingsActivity`, in the order of the page, with a component in `settings`                   |
+| Interface texts           | `res/values` (English) and `res/values-pt`                                                                                    |
 
 ### The core
 
