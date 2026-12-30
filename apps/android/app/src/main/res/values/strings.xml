@@ -4,6 +4,38 @@
 
     <string name="service_channel">OpenMic service</string>
     <string name="service_running">OpenMic is ready</string>
+    <string name="service_refused">Android did not let the service start. Leave this screen and open it again.</string>
+
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_open">Open</string>
+    <string name="settings_section_closed">Closed</string>
+
+    <string name="groq_key_title">Groq key</string>
+    <string name="groq_key_field">Groq key</string>
+    <string name="groq_key_save">Save and check</string>
+    <string name="groq_key_check">Check the key</string>
+    <string name="groq_key_create">Create a key at console.groq.com</string>
+    <string name="groq_key_storage">The key stays encrypted on this device. Once it is saved, OpenMic only shows its last 4 characters.</string>
+    <string name="groq_key_loading">Looking for the saved key…</string>
+    <string name="groq_key_none">No key saved.</string>
+    <string name="groq_key_unreadable">Android could not read the saved key. Save it again.</string>
+    <string name="groq_key_saved">Key saved, ending in %1$s.</string>
+    <string name="groq_key_not_checked">It still has to be checked.</string>
+    <string name="groq_key_checking">Checking with Groq…</string>
+    <string name="groq_key_valid">The key works.</string>
+    <string name="groq_key_refused">Groq refused the key. Make sure that you copied the whole key, or create another one.</string>
+    <string name="groq_key_no_connection">No connection: the key could not be checked now.</string>
+    <string name="groq_key_unverified">Groq did not confirm the key now (response %1$d). Try again later.</string>
+    <string name="groq_key_check_failed">The key could not be checked.</string>
+    <string name="groq_key_malformed">This does not look like a Groq key, and nothing was saved. Copy the whole key and paste it again.</string>
+    <string name="groq_key_vault">Android did not confirm that it saved the new key. See below what is saved, and try again if needed.</string>
+    <!-- Fixed text of the spec (#19). Do not change it here alone. -->
+    <string name="groq_key_notice">Your audio and your text are sent to Groq with your key. By default Groq does not keep them, but it may retain them for up to 30 days to investigate failures or abuse. You can turn this off in your account.</string>
+    <string name="groq_key_data_controls">Open Groq’s Data Controls</string>
+    <string name="groq_key_summary_valid">Valid, ending in %1$s</string>
+    <string name="groq_key_summary_refused">Invalid, ending in %1$s</string>
+    <string name="groq_key_summary_not_checked">Not checked, ending in %1$s</string>
+    <string name="groq_key_summary_unreadable">The saved key could not be read</string>
 
     <string name="field_service_summary">Shows the FAB over the keyboard</string>
     <string name="field_service_description">OpenMic uses Accessibility to know when the keyboard is open, to show the FAB above it, and to write in the field you are in and read it. It does nothing in password fields. What it reads stays on this device.</string>
@@ -13,7 +45,6 @@
     <string name="diagnostics_check">Test the core</string>
     <string name="diagnostics_service">Service</string>
     <string name="diagnostics_service_connecting">Starting…</string>
-    <string name="diagnostics_service_refused">Android did not let the service start. Leave this screen and open it again.</string>
     <string name="diagnostics_service_since">Running since %1$s</string>
     <string name="diagnostics_loaded">Core loaded %1$d ms after the service started</string>
     <string name="diagnostics_first_answer">First answer of the core %1$d ms after the service started, including the request to the internet</string>

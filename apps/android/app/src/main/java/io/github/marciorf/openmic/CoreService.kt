@@ -22,9 +22,13 @@ import io.github.marciorf.openmic.core.Ports
 import io.github.marciorf.openmic.core.SystemAdapter
 import io.github.marciorf.openmic.core.keepOpen
 import io.github.marciorf.openmic.diagnostics.Diagnostics
-import io.github.marciorf.openmic.diagnostics.DiagnosticsActivity
 import io.github.marciorf.openmic.diagnostics.PortCheck
 import io.github.marciorf.openmic.diagnostics.summary
+import io.github.marciorf.openmic.groqkey.GroqKeySettings
+import io.github.marciorf.openmic.groqkey.KeyState
+import io.github.marciorf.openmic.groqkey.KeyVault
+import io.github.marciorf.openmic.groqkey.KeystoreCipher
+import io.github.marciorf.openmic.settings.SettingsActivity
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -53,6 +57,13 @@ class CoreService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var core: Deferred<Core>
 
+    /** The key itself goes only to the HTTP adapter. */
+    private lateinit var keyVault: KeyVault
+
+    /** What the settings show and do about the Chave Groq. Only the main thread uses it. */
+    lateinit var groqKey: GroqKeySettings
+        private set
+
     /** The last check of the ports. Only the main thread uses it. */
     private var check: Job? = null
 
@@ -69,14 +80,16 @@ class CoreService : Service() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.service_channel), NotificationManager.IMPORTANCE_LOW),
         )
+        keyVault = KeyVault(File(noBackupFilesDir, "groq-key"), KeystoreCipher()) { Log.e(TAG, it) }
+        groqKey = GroqKeySettings(scope, keyVault, ::validateKey)
         core = scope.keepOpen(Dispatchers.IO) {
             val bundle = assets.open("core.quickjs.js").bufferedReader().use { it.readText() }
-            val http = HttpAdapter(File(cacheDir, "audio"))
+            val http = HttpAdapter(File(cacheDir, "audio"), keyVault::read)
             val storage = DocumentFolder(File(filesDir, "documents"))
             val system = SystemAdapter { Resources.getSystem().configuration.locales[0] }
             Core.load(bundle, Ports(http, storage, System::currentTimeMillis, system))
         }
-        checkPorts()
+        if (resources.getBoolean(R.bool.diagnostics)) checkPorts()
         refreshModels()
     }
 
@@ -136,6 +149,15 @@ class CoreService : Service() {
         }
     }
 
+    private suspend fun validateKey(): KeyState = try {
+        Json.decodeFromJsonElement(call("validateKey"))
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        Log.e(TAG, "The Groq key could not be checked", error)
+        throw error
+    }
+
     private suspend fun runCheck(): Diagnostics.Check = try {
         core.await()
         val calledAt = SystemClock.elapsedRealtime()
@@ -155,21 +177,12 @@ class CoreService : Service() {
         val open = PendingIntent.getActivity(
             this,
             0,
-            Intent(this, DiagnosticsActivity::class.java),
+            Intent(this, SettingsActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        val check = PendingIntent.getService(
-            this,
-            0,
-            Intent(this, CoreService::class.java).setAction(CHECK),
-            PendingIntent.FLAG_IMMUTABLE,
-        )
-        val summary = summary(state.value.lastCheck)
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_mic)
             .setContentTitle(getString(R.string.service_running))
-            .setContentText(summary)
-            .setStyle(Notification.BigTextStyle().bigText(summary))
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -177,19 +190,33 @@ class CoreService : Service() {
             .setWhen(state.value.serviceStartedAt)
             .setShowWhen(true)
             .setUsesChronometer(true)
-            .addAction(
-                Notification.Action.Builder(
-                    Icon.createWithResource(this, R.drawable.ic_mic),
-                    getString(R.string.diagnostics_check),
-                    check,
-                ).build(),
-            )
             .apply {
+                if (resources.getBoolean(R.bool.diagnostics)) addLastCheck()
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
                 }
             }
             .build()
+    }
+
+    private fun Notification.Builder.addLastCheck() {
+        val service = this@CoreService
+        val check = PendingIntent.getService(
+            service,
+            0,
+            Intent(service, CoreService::class.java).setAction(CHECK),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        val summary = summary(state.value.lastCheck)
+        setContentText(summary)
+        setStyle(Notification.BigTextStyle().bigText(summary))
+        addAction(
+            Notification.Action.Builder(
+                Icon.createWithResource(service, R.drawable.ic_mic),
+                getString(R.string.diagnostics_check),
+                check,
+            ).build(),
+        )
     }
 
     companion object {
