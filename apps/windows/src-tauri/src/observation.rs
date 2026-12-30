@@ -172,7 +172,13 @@ fn goes_on_with_a_word(before: &str, after: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::Cell;
+    use std::{
+        cell::Cell,
+        sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+        },
+    };
 
     use super::*;
     use crate::insertion::{
@@ -250,6 +256,23 @@ mod tests {
         let mut desktop = field();
         assert!(observe(&mut desktop, WINDOW, &[1], || false).is_none());
         assert_eq!(desktop.field_reads, 0);
+    }
+
+    #[test]
+    fn a_read_that_has_the_text_of_the_next_ditado_tells_nothing_of_it() {
+        for (before_it, expected) in [(BEFORE, None), (AFTER, Some(AFTER))] {
+            let has_ended = Arc::new(AtomicBool::new(false));
+            let ends = has_ended.clone();
+            let with_both = format!("{before_it}. Vortana chegou");
+            // A slow read may only end after the next Ditado started.
+            let mut desktop = field()
+                .then_text(2_000, before_it)
+                .then(5_000, move |desktop| desktop.content = editable(&with_both))
+                .then(5_400, move |_| ends.store(true, Ordering::SeqCst));
+            let goes_on = || !has_ended.load(Ordering::SeqCst);
+            let corrected = observe(&mut desktop, WINDOW, &[1], goes_on);
+            assert_eq!(corrected.map(|texts| texts.now).as_deref(), expected);
+        }
     }
 
     #[test]
