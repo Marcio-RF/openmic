@@ -2483,6 +2483,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-opener",
+ "tauri-runtime",
  "windows",
  "windows-native-keyring-store",
 ]

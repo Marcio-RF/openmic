@@ -16,6 +16,7 @@ const COMMANDS: &[&str] = &[
     "write_document",
     "apply_settings",
     "finish_dictation",
+    "record_diagnosis",
     // Widget
     "widget_state",
     "finish_recording",

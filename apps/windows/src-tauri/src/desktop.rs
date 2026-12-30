@@ -39,10 +39,10 @@ use crate::{
     log_file::{self, Line},
 };
 
-const FIELD_READ_LIMIT: Duration = Duration::from_millis(1500);
-const CLIPBOARD_LIMIT: Duration = Duration::from_millis(500);
+pub const FIELD_READ_LIMIT: Duration = Duration::from_millis(1500);
+pub const CLIPBOARD_LIMIT: Duration = Duration::from_millis(500);
 /// Longer, because the text has nowhere else to go.
-const COPY_LIMIT: Duration = Duration::from_secs(3);
+pub const COPY_LIMIT: Duration = Duration::from_secs(3);
 
 /// The integrity level of a program that runs as administrator.
 const HIGH_INTEGRITY: u32 = 0x3000;

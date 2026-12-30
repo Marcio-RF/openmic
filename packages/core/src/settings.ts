@@ -1,8 +1,4 @@
-import {
-  readDocument,
-  writeDocument,
-  type DocumentDefinition,
-} from "./documents";
+import { requiredDocument, type DocumentDefinition } from "./documents";
 import { isJsonObject, type JsonValue } from "./json";
 import type { StoragePort } from "./ports";
 
@@ -79,26 +75,17 @@ export interface SettingsStore {
  * change would write over them.
  */
 export function settingsStore(storage: StoragePort): SettingsStore {
-  // One change at a time, so that none is lost.
-  let last: Promise<unknown> = Promise.resolve();
-
-  async function apply(change: SettingsChange): Promise<Settings> {
-    const stored = await readDocument(storage, SETTINGS);
-    const settings = {
-      ...stored,
-      ...change,
-      windows: { ...stored.windows, ...change.windows },
-    };
-    await writeDocument(storage, SETTINGS, settings);
-    return settings;
-  }
-
+  const document = requiredDocument(storage, SETTINGS);
   return {
-    read: () => readDocument(storage, SETTINGS),
-    change(change) {
-      const changing = last.then(() => apply(change));
-      last = changing.catch(() => undefined);
-      return changing;
-    },
+    read: () => document.read(),
+    change: (change) =>
+      document.change((stored) => {
+        const settings = {
+          ...stored,
+          ...change,
+          windows: { ...stored.windows, ...change.windows },
+        };
+        return { data: settings, result: settings };
+      }),
   };
 }

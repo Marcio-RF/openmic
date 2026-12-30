@@ -6,8 +6,10 @@ use std::{
 };
 
 use crate::{
+    cause::Cause,
     gesture::{Gesture, KeyEvent, Recognizer},
     keyboard_hook,
+    threads::{self, ThreadName},
 };
 
 /// How often to check, while Ctrl+Win is held, that it really still is.
@@ -21,17 +23,33 @@ pub fn spawn(
     on_installed: impl FnOnce(windows::core::Result<()>) + Send + 'static,
     is_recording: impl Fn() -> bool + Send + 'static,
     on_gesture: impl Fn(Gesture) + Send + 'static,
-) {
+) -> Result<(), Cause> {
     let (sender, events) = channel();
-    keyboard_hook::spawn(sender, on_installed);
-    std::thread::spawn(move || {
-        let mut recognizer = Recognizer::default();
-        while let Some(gestures) = next(&events, &mut recognizer, &is_recording) {
-            for gesture in gestures {
-                on_gesture(gesture);
+    keyboard_hook::spawn(sender, on_installed)?;
+    let run = move || listen(&events, is_recording, on_gesture);
+    threads::spawn(ThreadName::GESTURES, run).map(drop)
+}
+
+/// Until the hook is gone.
+fn listen(
+    events: &Receiver<KeyEvent>,
+    is_recording: impl Fn() -> bool,
+    on_gesture: impl Fn(Gesture),
+) {
+    let mut recognizer = Recognizer::default();
+    loop {
+        match threads::catch(|| next(events, &mut recognizer, &is_recording)) {
+            Some(Some(gestures)) => {
+                for gesture in gestures {
+                    threads::catch(|| on_gesture(gesture));
+                }
             }
+            Some(None) => return,
+            // What it knew about the keys may be wrong. A recording that they
+            // hold then ends with the next press, or at its limit.
+            None => recognizer = Recognizer::default(),
         }
-    });
+    }
 }
 
 /// Waits for the next key event. `None` when the hook is gone.
@@ -73,8 +91,41 @@ fn next(
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use super::*;
     use crate::gesture::{HeldKeys, Key};
+
+    fn key(key: Key) -> KeyEvent {
+        KeyEvent {
+            key,
+            pressed: true,
+            at: Duration::ZERO,
+            held: HeldKeys::default(),
+        }
+    }
+
+    #[test]
+    fn a_panic_with_a_gesture_does_not_stop_the_next_ones() {
+        let (sender, events) = channel();
+        let esc = Key::Esc { taken: true };
+        for _ in 0..5 {
+            sender.send(key(esc)).unwrap();
+        }
+        drop(sender);
+        let (asked, received) = (Cell::new(0), Cell::new(0));
+        let is_recording = || {
+            asked.set(asked.get() + 1);
+            assert!(asked.get() != 3, "with the third key");
+            true
+        };
+        listen(&events, is_recording, |_| {
+            received.set(received.get() + 1);
+            assert!(received.get() != 1, "with the first gesture");
+        });
+        // The third one was lost before it was a gesture.
+        assert_eq!((asked.get(), received.get()), (5, 4));
+    }
 
     #[test]
     fn a_ditado_that_ends_with_the_shortcut_held_ends_for_the_shortcut_too() {

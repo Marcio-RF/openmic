@@ -50,7 +50,10 @@ time: quit one from the tray menu to open the other. Opening it again only shows
 the settings of the one that is open.
 
 A left click on the tray icon opens the settings. The tray menu of the dev
-variant also has Diagnostics, which lists the recognized Ctrl+Win gestures.
+variant also has Diagnostics, which lists the recognized Ctrl+Win gestures. It
+also shows which model served each step of the last dictation, why the one before
+it failed, and which models file is in use, with the result of its last read.
+Only the dev variant keeps this, in memory, and it is not in the log.
 
 To dictate, save your Groq key in the settings, put the cursor in a field and
 use Ctrl+Win: tap it to start and again to finish, or hold it while you speak.
@@ -69,14 +72,29 @@ Widget or from the tray menu. The General section of the settings has the FAB, a
 button that is always on the screen to dictate with the mouse, the start with
 Windows, and the sounds.
 
-The log file tells, with the date and time, when a dictation fails, when its
-text could not be cleaned or may not be in the field, and when the microphone,
-the keyboard hook, Credential Manager or a window has a problem. It also has the
+A dictation always ends. When a part of it crashes, does not get a thread from
+Windows or does not answer within its deadline (`src-tauri/src/session.rs`), the
+dictation goes on without it if it can, or ends in an error, and the next one can
+start. A text whose insertion is stuck is left in the clipboard. The exception is
+an insertion stuck because an app does not hand over what it has in the clipboard:
+nobody else can use the clipboard then, so the dictation ends in an error, with
+its audio kept. That insertion may still go in later, so look at the field before
+you try again, or the text may be there twice.
+
+The log file tells, with the date and time, when a dictation fails or gives up
+waiting for something, when its text could not be cleaned or may not be in the
+field, and when the microphone, the keyboard hook, Credential Manager or a window
+has a problem. It also has the
 duration and the loudness of each finished recording, only as numbers, to adjust
-what counts as silent. It does not have every error: a crash of the app outside
-the insertion does not go there, nor does most of what can stop the app from
-starting. Both the released app and the dev variant write it, and the dev variant
-also prints it in the terminal of `pnpm dev`. The file is `%LOCALAPPDATA%\<identifier of the app>\logs\openmic.log`:
+what counts as silent. When the app crashes (a panic in Rust), it has the place in
+the code and the name of the thread, or `unknown` if the thread is not one that
+the app started (`src-tauri/src/threads.rs`). When the app cannot start, it has
+the cause, or `an unexpected error` if the app does not know it. The message of a
+crash never goes there, because it could have a text or the key: only a
+development build prints it, and only for the main thread. A crash in the first
+moments, before the file is open, is not in it. Both the released app and the dev
+variant write it, and the dev variant also prints it in the terminal of
+`pnpm dev`. The file is `%LOCALAPPDATA%\<identifier of the app>\logs\openmic.log`:
 `io.github.marciorf.openmic` is the identifier of the released app, and the dev
 variant adds `.dev` to it. When it reaches 1 MB it becomes `openmic.log.1`, in
 place of the previous one, and a new file starts. The log never has dictated

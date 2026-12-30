@@ -64,6 +64,43 @@ export async function writeDocument<T extends JsonValue>(
   await storage.write(definition.name, { version, data });
 }
 
+/** What a change makes of the stored data. */
+export interface Changed<T extends JsonValue, R> {
+  /** What to store. Without it, nothing is written. */
+  data?: T;
+  /** For who asked for the change. */
+  result: R;
+}
+
+/**
+ * The access to a document. Create it once and share it, because the changes
+ * only wait for those of the same access.
+ */
+export interface StoredDocument<T extends JsonValue> {
+  /** Gives a copy, which the caller may change. */
+  read(): Promise<T>;
+  /**
+   * Applies the change to what is stored by then. Changes run one at a time, in
+   * the order they were asked for, so that none is lost. One that fails does not
+   * stop the next.
+   */
+  change<R>(apply: (stored: T) => Changed<T, R>): Promise<R>;
+}
+
+/**
+ * For a document that must not be lost: one that cannot be read is refused, and
+ * never written over. A read or a change that fails rejects.
+ */
+export function requiredDocument<T extends JsonValue>(
+  storage: StoragePort,
+  definition: DocumentDefinition<T>,
+): StoredDocument<T> {
+  return storedDocument(
+    () => readDocument(storage, definition),
+    (data) => writeDocument(storage, definition, data),
+  );
+}
+
 /**
  * For a document that the core can do without: it never rejects. One that cannot
  * be read counts as the initial one, and a write that fails is lost.
@@ -72,11 +109,40 @@ export function dispensableDocument<T extends JsonValue>(
   storage: StoragePort,
   definition: DocumentDefinition<T>,
 ) {
+  const read = () =>
+    readDocument(storage, definition).catch(() => copy(definition.initial));
+  const write = (data: T) =>
+    writeDocument(storage, definition, data).catch(() => undefined);
   return {
-    read: (): Promise<T> =>
-      readDocument(storage, definition).catch(() => copy(definition.initial)),
-    write: (data: T): Promise<void> =>
-      writeDocument(storage, definition, data).catch(() => undefined),
+    ...storedDocument(read, write),
+    /** Only for who keeps all the data in memory. It does not wait for changes. */
+    write,
+  };
+}
+
+function storedDocument<T extends JsonValue>(
+  read: () => Promise<T>,
+  write: (data: T) => Promise<void>,
+): StoredDocument<T> {
+  const inTurn = oneAtATime();
+  return {
+    read,
+    change: (apply) =>
+      inTurn(async () => {
+        const { data, result } = apply(await read());
+        if (data !== undefined) await write(data);
+        return result;
+      }),
+  };
+}
+
+/** Runs each task when the ones before it have ended. */
+function oneAtATime() {
+  let last: Promise<unknown> = Promise.resolve();
+  return <R>(task: () => Promise<R>): Promise<R> => {
+    const running = last.then(task);
+    last = running.catch(() => undefined);
+    return running;
   };
 }
 

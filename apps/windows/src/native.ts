@@ -8,10 +8,13 @@
  * both sides read the same examples of each type, in `wire/`.
  */
 import type {
+  Diagnosis,
+  DictationDiagnosis,
   DictationResult,
   HttpRequest,
   HttpResult,
   JsonValue,
+  ModelsFileDiagnosis,
   Recording,
   Settings,
   SettingsChange,
@@ -101,6 +104,10 @@ export const finishDictation = (
   id: number,
   answer: DictationAnswer,
 ): Promise<void> => invoke("finish_dictation", { id, answer });
+
+/** For the diagnostics window. In production it does nothing. */
+export const recordDiagnosis = (diagnosis: Diagnosis): Promise<void> =>
+  invoke("record_diagnosis", { diagnosis });
 
 /** The user tried to dictate without a key. Resolves with how to stop. */
 export const onGroqKeyNeeded = (onNeeded: () => void) =>
@@ -217,8 +224,18 @@ export interface Snapshot {
   dictating: boolean;
   /** Newest first. */
   gestures: GestureEntry[];
-  /** The last attempt to insert a text. Null before the first one. */
+  /**
+   * The last attempt to insert a text. Null before the first one, after a clear,
+   * and after one that ended without a result.
+   */
   insertion: Insertion | null;
+  /**
+   * The last Ditado that the core ended. Null before the first one, and after a
+   * clear.
+   */
+  dictation: DictationDiagnosis | null;
+  /** Null until the core tells. */
+  modelsFile: ModelsFileDiagnosis | null;
 }
 
 export type HookStatus =

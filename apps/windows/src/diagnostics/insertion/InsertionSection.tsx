@@ -12,7 +12,7 @@ export function InsertionSection({
 }) {
   const t = useStrings(insertionStrings);
   return (
-    <section className="insertion">
+    <section className="facts">
       <h2>{t.title}</h2>
       {insertion?.status === "done" ? (
         <AttemptResult at={insertion.at} attempt={insertion.attempt} />

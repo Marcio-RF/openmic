@@ -6,6 +6,9 @@
 // With `--starts`, it only opens and stops the app that many times, and fails if
 // the app ends by itself: a crash as it opens may not come every time.
 //
+// It also fails if the app says that a thread panicked, which may leave the app
+// open, or that it could not start.
+//
 // With a folder, it also saves there the text and a screenshot of each window.
 // The texts hide the last characters of the Groq key. The screenshots show them.
 //
@@ -14,6 +17,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
+import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
@@ -42,8 +46,14 @@ const CALLS = [
   {
     command: "diagnostics",
     windows: ["diagnostics"],
-    isExpected: (answer: unknown) =>
-      Array.isArray((answer as { gestures?: unknown } | null)?.gestures),
+    // The core tells of the models file as the app opens, even without network.
+    isExpected: (answer: unknown) => {
+      const { gestures, modelsFile } = (answer ?? {}) as Record<
+        string,
+        unknown
+      >;
+      return Array.isArray(gestures) && Boolean(modelsFile);
+    },
   },
 ];
 const wire = (name: string) =>
@@ -92,6 +102,8 @@ const CIRCLE_FROM_BOTTOM = sizeOf("HEIGHT") / 2;
 const BALLOON_FROM_BOTTOM = CIRCLE_FROM_BOTTOM + sizeOf("BALLOON_ABOVE_CENTER");
 const DEBUGGING_PORT = 9333;
 const LIMIT_MS = 15 * 60_000;
+/** The lines `Panicked` and `NotStarted` of `log_file.rs`. */
+const CRASH = /OpenMic (panicked at|could not start:) /;
 // As in `src/settings/groq-key/strings.ts`.
 const SAVED_KEY = /(final|ending in) \S{4}\./g;
 const appFolder = join(import.meta.dirname, "..");
@@ -451,7 +463,7 @@ async function run(check: () => Promise<void>): Promise<boolean> {
   const app = spawn("pnpm dev", {
     cwd: appFolder,
     shell: true,
-    stdio: ["ignore", "inherit", "inherit"],
+    stdio: ["ignore", "pipe", "pipe"],
     env: {
       ...process.env,
       // Its progress bars fill a saved output.
@@ -464,9 +476,24 @@ async function run(check: () => Promise<void>): Promise<boolean> {
       reject(new Error("The dev app ended before the check."));
     });
   });
+  const closed = new Promise((resolve) => app.on("close", resolve));
+  const crash = { seen: false };
+  const crashed = new Promise<never>((_, reject) => {
+    for (const [from, to] of [
+      [app.stdout, process.stdout],
+      [app.stderr, process.stderr],
+    ] as const) {
+      createInterface({ input: from }).on("line", (line) => {
+        to.write(`${line}\n`);
+        if (!CRASH.test(line)) return;
+        crash.seen = true;
+        reject(new Error("The app panicked or could not start: see its line."));
+      });
+    }
+  });
   let isRight = true;
   try {
-    await Promise.race([check(), ended, interrupted]);
+    await Promise.race([check(), ended, crashed, interrupted]);
   } catch (error) {
     console.error("[dev-check]", error);
     isRight = false;
@@ -481,6 +508,8 @@ async function run(check: () => Promise<void>): Promise<boolean> {
   powershell(
     `Get-Process openmic -ErrorAction Ignore | Where-Object Path -Like '${target}' | Stop-Process -Force`,
   );
+  // For the last lines of the app.
+  await Promise.race([closed, sleep(5_000)]);
   for (let tries = 0; tries < 10 && inUse(); tries++) await sleep(500);
   const left = inUse();
   if (left) {
@@ -490,7 +519,10 @@ async function run(check: () => Promise<void>): Promise<boolean> {
   console.log(
     "[dev-check] Stopped: no OpenMic is open and the ports are free.",
   );
-  return isRight;
+  if (isRight && crash.seen) {
+    console.error("[dev-check] The app panicked: see its line above.");
+  }
+  return isRight && !crash.seen;
 }
 
 if (process.platform !== "win32") throw new Error("This only runs on Windows.");

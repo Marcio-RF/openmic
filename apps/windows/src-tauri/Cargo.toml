@@ -63,6 +63,8 @@ windows-native-keyring-store = { version = "1.1", default-features = false }
 
 [dev-dependencies]
 log = "0.4"
+# Its errors, which Tauri gives inside its own. The same version that Tauri uses.
+tauri-runtime = "2.13"
 
 [lints.clippy]
 # What it prints is lost in the released app: use `log_file::log`.

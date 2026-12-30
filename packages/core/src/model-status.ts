@@ -1,3 +1,4 @@
+import type { SkippedModel } from "./diagnosis";
 import { dispensableDocument, type DocumentDefinition } from "./documents";
 import { isJsonObject, type JsonValue } from "./json";
 import type { ModelsFile, Step } from "./models";
@@ -74,24 +75,16 @@ export function modelStatusStore({
   clock,
 }: Pick<Ports, "storage" | "clock">): ModelStatusStore {
   const document = dispensableDocument(storage, MODEL_STATUS);
-  // One save at a time, so that none is lost.
-  let last = Promise.resolve();
-
-  async function apply(changes: readonly Change[]): Promise<void> {
-    // Another Ditado may have stored something since this one started.
-    const data = await document.read();
-    for (const change of changes) change(data);
-    // If it fails, the next Ditado finds out again.
-    await document.write(data);
-  }
-
+  // Another Ditado may have stored something since this one started. If it cannot
+  // be stored, the next Ditado finds out again.
+  const store = (changes: readonly Change[]) =>
+    document.change((data) => {
+      for (const change of changes) change(data);
+      return { data, result: undefined };
+    });
   return {
     async read(models) {
-      const data = await document.read();
-      return new ModelStatus(clock, data, models, (changes) => {
-        last = last.then(() => apply(changes));
-        return last;
-      });
+      return new ModelStatus(clock, await document.read(), models, store);
     },
   };
 }
@@ -148,12 +141,13 @@ export class ModelStatus {
     this.#changes.push(change);
   }
 
-  /** Whether it makes sense to ask Groq for this model now. */
-  isAvailable(model: string): boolean {
+  /** Why it makes no sense to ask Groq for this model now. Null if it does. */
+  whyUnavailable(model: string): SkippedModel["because"] | null {
+    if (this.#isOffline(model)) return "offline";
     const { cleanupLimit } = this.#data;
     const isLimited =
       cleanupLimit?.model === model && this.#clock.now() < cleanupLimit.until;
-    return !this.#isOffline(model) && !isLimited;
+    return isLimited ? "limit" : null;
   }
 
   #isOffline(model: string): boolean {

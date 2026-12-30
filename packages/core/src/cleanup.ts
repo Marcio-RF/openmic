@@ -1,8 +1,7 @@
 import { GROQ_API, retryAfterSeconds } from "./groq";
-import type { ModelStatus } from "./model-status";
-import type { Choices, ModelParameters, PromptedModelChoice } from "./models";
+import type { ModelParameters, PromptedModelChoice } from "./models";
 import type { HttpRequest, HttpResult, Ports } from "./ports";
-import { askWithReserve } from "./reserve";
+import { askWithReserve, type StepModels } from "./reserve";
 
 /** What the Limpeza works on. */
 export interface RawText {
@@ -16,10 +15,10 @@ export interface RawText {
 /** The text after the Limpeza, or null if it failed, for whatever reason. */
 export async function cleanUp(
   { http, clock }: Pick<Ports, "http" | "clock">,
-  choices: Choices<PromptedModelChoice>,
-  status: ModelStatus,
+  models: StepModels<PromptedModelChoice>,
   rawText: RawText,
 ): Promise<string | null> {
+  const { choices, status, trace } = models;
   const startedAt = clock.now();
   const send = async (choice: PromptedModelChoice): Promise<HttpResult> => {
     // The limit is of the whole step, so the reserve gets what is left of it.
@@ -39,8 +38,10 @@ export async function cleanUp(
     return result;
   };
   try {
-    const results = await askWithReserve("cleanup", choices, status, send);
-    return cleanedText(results[1] ?? results[0]);
+    const results = await askWithReserve(models, send);
+    const text = cleanedText(results[1] ?? results[0]);
+    if (text !== null) trace.succeeded();
+    return text;
   } catch {
     // The request could not be sent. The user still gets the raw text.
     return null;
@@ -49,10 +50,10 @@ export async function cleanUp(
 
 function cleanupRequest(
   { model, prompt, parameters }: PromptedModelChoice,
-  { text, language }: RawText,
+  rawText: RawText,
   timeoutMs: number,
 ): HttpRequest {
-  const context = language === null ? "" : `\n\nIdioma do ditado: ${language}.`;
+  const { text } = rawText;
   return {
     method: "POST",
     url: `${GROQ_API}/chat/completions`,
@@ -64,12 +65,17 @@ function cleanupRequest(
         model,
         max_completion_tokens: maxTokens(text, parameters),
         messages: [
-          { role: "system", content: prompt + context },
+          { role: "system", content: prompt + contextOf(rawText) },
           { role: "user", content: `<ditado>${text}</ditado>` },
         ],
       },
     },
   };
+}
+
+/** What the system prompt says of this Ditado, after the prompt of the model. */
+function contextOf({ language }: RawText): string {
+  return language === null ? "" : `\n\nIdioma do ditado: ${language}.`;
 }
 
 /**

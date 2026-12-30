@@ -34,6 +34,7 @@ use windows::{
 use crate::{
     desktop,
     insertion::{Content, Field, FieldError, FieldText},
+    threads::{self, ThreadName},
     web_content,
 };
 
@@ -115,10 +116,11 @@ fn within(
     read: impl FnOnce() -> Result<Field> + Send + 'static,
 ) -> std::result::Result<Field, FieldError> {
     let (sender, result) = channel();
-    std::thread::spawn(move || {
+    threads::spawn(ThreadName::FIELD_READER, move || {
         // It only fails if the time was over and nobody waits any more.
         let _ = sender.send(read());
-    });
+    })
+    .map_err(FieldError::Failed)?;
     match result.recv_timeout(limit) {
         Ok(Ok(field)) => Ok(field),
         Ok(Err(error)) if error.code().0.cast_unsigned() == UIA_E_TIMEOUT => {
@@ -500,6 +502,7 @@ mod tests {
 
     /// A real edit control that is never shown and never gets the focus.
     /// Its thread answers to messages only if it is not `frozen`.
+    #[expect(clippy::disallowed_methods, reason = "a thread of the test")]
     fn hidden_edit(style: i32, text: &'static str, frozen: bool) -> isize {
         let (sender, window): (Sender<isize>, _) = channel();
         std::thread::spawn(move || {

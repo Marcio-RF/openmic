@@ -1,7 +1,10 @@
+import type { StepDiagnosis } from "@openmic/core";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test, vi } from "vitest";
 import { GesturesSection } from "../src/diagnostics/GesturesSection.tsx";
 import { InsertionSection } from "../src/diagnostics/insertion/InsertionSection.tsx";
+import { LastDictationSection } from "../src/diagnostics/models/LastDictationSection.tsx";
+import { ModelsFileSection } from "../src/diagnostics/models/ModelsFileSection.tsx";
 import { type Language, LanguageContext } from "../src/language.tsx";
 import type {
   Attempt,
@@ -18,10 +21,13 @@ import {
   attempts,
   contents,
   doubts,
+  filesInUse,
   gestures,
   hookStatuses,
   insertions,
   keyErrors,
+  modelRoles,
+  modelsFileReads,
   modifiers,
   notices,
   outcomes,
@@ -29,7 +35,10 @@ import {
   refusals,
   savedKeys,
   shortcuts,
+  skipReasons,
   snapshots,
+  steps,
+  tryFailures,
   waysToCancel,
   waysToFinish,
   widgetStates,
@@ -41,7 +50,9 @@ function diagnostics(changes: Partial<Snapshot>) {
   const snapshot = { ...snapshots.atStart, ...changes };
   return (
     <>
+      <LastDictationSection dictation={snapshot.dictation} />
       <InsertionSection insertion={snapshot.insertion} />
+      <ModelsFileSection modelsFile={snapshot.modelsFile} />
       <GesturesSection snapshot={snapshot} onClear={nothing} />
     </>
   );
@@ -58,6 +69,12 @@ const withAttempt = (attempt: Partial<Attempt>) =>
       attempt: { ...attempts.inserted, ...attempt },
     },
   });
+
+const withStep = (step: StepDiagnosis) =>
+  diagnostics({ dictation: { transcription: step, cleanup: step } });
+
+const ranStep = (changes: Partial<StepDiagnosis>) =>
+  withStep({ ...steps.run, ...changes } as StepDiagnosis);
 
 const widget = (state: WidgetState) => (
   <WidgetView
@@ -124,6 +141,24 @@ const entries = [
   ...each("attempt", attempts, withAttempt),
   ...each("insertion", insertions, (insertion) => diagnostics({ insertion })),
   ...each("snapshot", snapshots, diagnostics),
+  ...each("step-diagnosis", steps, withStep),
+  ...each("model-role", modelRoles, (role) =>
+    ranStep({ answeredBy: { model: "a-model", role } }),
+  ),
+  ...each("skip-reason", skipReasons, (because) =>
+    ranStep({ defaultSkipped: { model: "a-model", because } }),
+  ),
+  ...each("try-failure", tryFailures, (failure) =>
+    ranStep({ failures: [{ model: "a-model", role: "default", failure }] }),
+  ),
+  ...each("models-in-use", filesInUse, (inUse) =>
+    diagnostics({ modelsFile: { inUse, lastRead: null } }),
+  ),
+  ...each("models-file-read", modelsFileReads, (outcome) =>
+    diagnostics({
+      modelsFile: { inUse: "stored", lastRead: { at: 0, outcome } },
+    }),
+  ),
   ...each("widget-state", widgetStates, widget),
   ...each("notice", notices, (notice) => widget({ kind: "notice", notice })),
   ...each("problem", problems, (problem) => widget({ kind: "error", problem })),

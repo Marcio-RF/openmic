@@ -6,9 +6,11 @@ mod access;
 mod autostart;
 mod cause;
 mod clipboard;
+mod core_diagnosis;
 mod desktop;
 mod diagnostics;
 mod dictation;
+mod effects;
 mod escape;
 mod focused_field;
 mod gesture;
@@ -30,16 +32,18 @@ mod settings;
 mod single_instance;
 mod sounds;
 mod storage;
+mod threads;
 mod tray;
 mod web_content;
 mod widget;
 #[cfg(test)]
 mod wire;
 
-use std::sync::Arc;
+use std::{error::Error, sync::Arc};
 
 use tauri::{App, AppHandle, Context, Manager};
 
+use cause::Cause;
 use diagnostics::{Diagnostics, HookStatus};
 use groq_key::Vault;
 use http::HttpAdapter;
@@ -50,6 +54,7 @@ use single_instance::SingleInstance;
 use storage::Documents;
 
 fn main() {
+    threads::log_panics();
     let context = tauri::generate_context!();
     if let Some(folder) = log_file::folder(&context.config().identifier) {
         log_file::start(folder);
@@ -65,7 +70,7 @@ fn main() {
 }
 
 fn run(instance: SingleInstance, context: Context) {
-    tauri::Builder::default()
+    let end = tauri::Builder::default()
         // `src/native.ts` calls them, in the same order. `build.rs` has the
         // same list, and `capabilities/` which window can call each one.
         .invoke_handler(tauri::generate_handler![
@@ -80,6 +85,7 @@ fn run(instance: SingleInstance, context: Context) {
             storage::write_document,
             settings::apply_settings,
             dictation::finish_dictation,
+            diagnostics::record_diagnosis,
             // Widget
             dictation::widget_state,
             dictation::finish_recording,
@@ -93,11 +99,23 @@ fn run(instance: SingleInstance, context: Context) {
         .plugin(tauri_plugin_opener::init())
         .on_window_event(screens::hide_instead_of_closing)
         .setup(|app| set_up(app, instance))
-        .run(context)
-        .expect("OpenMic could not start");
+        .run(context);
+    if let Err(error) = end {
+        log_failed_start(&error);
+        std::process::exit(1);
+    }
 }
 
-fn set_up(app: &App, instance: SingleInstance) -> Result<(), Box<dyn std::error::Error>> {
+fn log_failed_start(error: &(dyn Error + 'static)) {
+    log_file::log(&Line::NotStarted(Cause::of_start(error)));
+}
+
+/// Tauri panics with the error, and that line of the log only has its place.
+fn set_up(app: &App, instance: SingleInstance) -> Result<(), Box<dyn Error>> {
+    prepare(app, instance).inspect_err(|error| log_failed_start(error.as_ref()))
+}
+
+fn prepare(app: &App, instance: SingleInstance) -> Result<(), Box<dyn Error>> {
     if is_development(app.handle()) {
         app.manage(Diagnostics::default());
     }
@@ -113,7 +131,7 @@ fn set_up(app: &App, instance: SingleInstance) -> Result<(), Box<dyn std::error:
     let data = app.path().app_local_data_dir()?;
     app.manage(Documents::new(data.join("documents")));
     recorder::delete_left_behind();
-    let widget = dictation::set_up(app.handle());
+    let widget = dictation::set_up(app.handle())?;
 
     let strings = Language::of_system().strings();
     screens::create(app, &strings)?;
@@ -123,13 +141,13 @@ fn set_up(app: &App, instance: SingleInstance) -> Result<(), Box<dyn std::error:
     screens::create_main(app, &strings)?;
 
     let handle = app.handle().clone();
-    instance.on_second_launch(move || screens::show(&handle, screens::SETTINGS));
+    instance.on_second_launch(move || screens::show(&handle, screens::SETTINGS))?;
 
-    listen_to_hotkey(app.handle());
+    listen_to_hotkey(app.handle())?;
     Ok(())
 }
 
-fn listen_to_hotkey(app: &AppHandle) {
+fn listen_to_hotkey(app: &AppHandle) -> Result<(), Cause> {
     let on_installed = {
         let app = app.clone();
         move |result: windows::core::Result<()>| {
@@ -154,7 +172,7 @@ fn listen_to_hotkey(app: &AppHandle) {
     hotkey::spawn(on_installed, is_recording, move |gesture| {
         dictation::on_gesture(&app, gesture);
         diagnostics::record_gesture(&app, gesture, dictation::is_recording(&app));
-    });
+    })
 }
 
 /// Whether this is "OpenMic Dev", built with `tauri.dev.conf.json`.
@@ -169,6 +187,23 @@ fn is_development_identifier(identifier: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::threads::tests::{is_alone, run_alone};
+
+    #[test]
+    fn a_failed_start_leaves_its_cause_in_the_log() {
+        let left = run_alone("tests::fails_to_start");
+        let end = " OpenMic could not start: Credential Manager failed\n";
+        assert!(left.written.ends_with(end), "{}", left.written);
+        assert_eq!(left.written.lines().count(), 1);
+    }
+
+    #[test]
+    #[ignore = "the test above runs it"]
+    fn fails_to_start() {
+        if is_alone() {
+            log_failed_start(&groq_key::KeyError::Vault);
+        }
+    }
 
     #[test]
     fn only_the_dev_variant_has_the_diagnostics() {

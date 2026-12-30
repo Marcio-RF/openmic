@@ -10,11 +10,11 @@ use std::{
     path::{Path, PathBuf},
     process,
     sync::{
-        Mutex,
+        Mutex, MutexGuard, PoisonError,
         atomic::{AtomicU64, Ordering},
         mpsc::{Receiver, Sender, channel},
     },
-    thread::{self, JoinHandle},
+    thread::JoinHandle,
     time::Duration,
 };
 
@@ -30,6 +30,7 @@ use crate::{
     log_file::{self, Line},
     resampler::Resampler,
     session::Id,
+    threads::{self, ThreadName},
 };
 
 const SAMPLE_RATE: u32 = 16_000;
@@ -76,10 +77,11 @@ impl Recorder {
         microphone: impl Microphone + Send + 'static,
         on_event: impl Fn(Event) + Send + 'static,
         on_level: impl Fn(f32) + Clone + Send + 'static,
-    ) -> Self {
+    ) -> Result<Self, Cause> {
         let (sender, orders) = channel();
-        thread::spawn(move || obey(&orders, &microphone, on_event, &on_level));
-        Self(sender)
+        let run = move || obey(&orders, &microphone, on_event, &on_level);
+        threads::spawn(ThreadName::RECORDER, run)?;
+        Ok(Self(sender))
     }
 
     /// `has_sound` is whether the app makes its sound when the recording starts.
@@ -108,29 +110,54 @@ fn obey<M: Microphone>(
     on_event: impl Fn(Event),
     on_level: &(impl Fn(f32) + Clone + Send + 'static),
 ) {
-    let mut current: Option<(Id, Recording<M::Capture>)> = None;
+    let mut current = None;
     for order in orders {
-        match order {
-            Order::Start { id, has_sound } => {
-                match Recording::start(microphone, has_sound, on_level.clone()) {
-                    Ok(recording) => {
-                        current = Some((id, recording));
-                        on_event(Event::Started(id));
-                    }
-                    Err(error) => on_event(Event::Failed(id, error)),
+        if threads::catch(|| follow(&order, &mut current, microphone, &on_event, on_level))
+            .is_some()
+        {
+            continue;
+        }
+        // The microphone goes first: it must not go on recording under an error.
+        let open = current.take();
+        threads::catch(|| drop(open));
+        let event = match order {
+            Order::Start { id, .. } => Event::Failed(id, Cause::RECORDER_PANICKED),
+            Order::Stop(id) => Event::Lost(id, Cause::RECORDER_PANICKED),
+            // Nobody waits for it.
+            Order::Discard(_) => continue,
+        };
+        threads::catch(|| on_event(event));
+    }
+}
+
+/// `current` is the recording that is open.
+fn follow<M: Microphone>(
+    order: &Order,
+    current: &mut Option<(Id, Recording<M::Capture>)>,
+    microphone: &M,
+    on_event: impl Fn(Event),
+    on_level: &(impl Fn(f32) + Clone + Send + 'static),
+) {
+    match *order {
+        Order::Start { id, has_sound } => {
+            match Recording::start(microphone, has_sound, on_level.clone()) {
+                Ok(recording) => {
+                    *current = Some((id, recording));
+                    on_event(Event::Started(id));
                 }
+                Err(error) => on_event(Event::Failed(id, error)),
             }
-            Order::Stop(id) => {
-                if let Some((_, recording)) = current.take_if(|(current, _)| *current == id) {
-                    on_event(match recording.stop() {
-                        Ok(audio) => Event::Recorded(id, audio),
-                        Err(error) => Event::Lost(id, error),
-                    });
-                }
+        }
+        Order::Stop(id) => {
+            if let Some((_, recording)) = current.take_if(|(current, _)| *current == id) {
+                on_event(match recording.stop() {
+                    Ok(audio) => Event::Recorded(id, audio),
+                    Err(error) => Event::Lost(id, error),
+                });
             }
-            Order::Discard(id) => {
-                current.take_if(|(current, _)| *current == id);
-            }
+        }
+        Order::Discard(id) => {
+            current.take_if(|(current, _)| *current == id);
         }
     }
 }
@@ -150,7 +177,8 @@ impl<Capture> Recording<Capture> {
         let (sender, samples) = channel();
         let (capture, format) = microphone.open(sender)?;
         let meter = Meter::new(format.sample_rate, has_sound);
-        let writer = thread::spawn(move || write(&samples, format, meter, on_level));
+        let run = move || write(&samples, format, meter, on_level);
+        let writer = threads::spawn(ThreadName::RECORDING_WRITER, run)?;
         Ok(Self { capture, writer })
     }
 
@@ -276,8 +304,11 @@ fn temporary_file() -> io::Result<(PathBuf, File)> {
 /// Deletes the recordings that nobody can try again: those of a PC that was
 /// switched off with the app open. In any other end, Windows deletes them.
 pub fn delete_left_behind() {
-    // The folder may have many files, and the app does not wait for them.
-    thread::spawn(|| delete_left_behind_in(&env::temp_dir()));
+    // The folder may have many files, and the app does not wait for them. If
+    // there is no thread, the next start deletes them.
+    let _ = threads::spawn(ThreadName::OLD_RECORDINGS, || {
+        delete_left_behind_in(&env::temp_dir());
+    });
 }
 
 fn delete_left_behind_in(folder: &Path) {
@@ -326,15 +357,20 @@ pub struct Audios(Mutex<HashMap<String, Audio>>);
 
 impl Audios {
     pub fn keep(&self, id: Id, audio: Audio) {
-        self.0.lock().unwrap().insert(reference(id), audio);
+        self.lock().insert(reference(id), audio);
     }
 
     pub fn delete(&self, id: Id) {
-        self.0.lock().unwrap().remove(&reference(id));
+        self.lock().remove(&reference(id));
+    }
+
+    /// Each change is whole even if another thread panicked.
+    fn lock(&self) -> MutexGuard<'_, HashMap<String, Audio>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn read(&self, reference: &str) -> Option<Vec<u8>> {
-        let path = self.0.lock().unwrap().get(reference)?.path.clone();
+        let path = self.lock().get(reference)?.path.clone();
         fs::read(path)
             .map_err(|error| log_file::log(&Line::AudioNotRead(error.into())))
             .ok()
@@ -348,12 +384,14 @@ pub fn reference(id: Id) -> String {
 
 #[cfg(test)]
 pub mod tests {
+    use std::{sync::Arc, thread};
+
     use hound::WavReader;
 
     use super::*;
 
     /// Hears the same thing each time, at once.
-    struct FakeMicrophone(Result<Vec<f32>, Cause>);
+    pub struct FakeMicrophone(pub Result<Vec<f32>, Cause>);
 
     impl Microphone for FakeMicrophone {
         type Capture = Sender<Vec<f32>>;
@@ -387,7 +425,8 @@ pub mod tests {
             move |level| {
                 let _ = level_sender.send(level);
             },
-        );
+        )
+        .unwrap();
         (recorder, events, levels)
     }
 
@@ -396,7 +435,7 @@ pub mod tests {
     }
 
     /// Half a second in stereo, with a voice only on the left.
-    fn half_a_second() -> Vec<f32> {
+    pub fn half_a_second() -> Vec<f32> {
         [0.5, 0.0].repeat(24_000)
     }
 
@@ -465,6 +504,25 @@ pub mod tests {
 
         assert!(!path.exists());
         assert_eq!(audios.read("recording-7"), None);
+    }
+
+    #[test]
+    fn a_panic_with_the_audios_locked_does_not_stop_the_next_use() {
+        let audios = Audios::default();
+        audios.keep(1, recorded(1));
+        thread::scope(|scope| {
+            let dies = scope.spawn(|| {
+                let _locked = audios.0.lock();
+                panic!("with the lock");
+            });
+            assert!(dies.join().is_err());
+        });
+
+        assert!(audios.read("recording-1").is_some());
+        audios.keep(2, recorded(2));
+        audios.delete(1);
+        assert!(audios.read("recording-1").is_none());
+        assert!(audios.read("recording-2").is_some());
     }
 
     #[test]
@@ -606,6 +664,98 @@ pub mod tests {
     fn a_disk_with_no_room_for_a_sample_gives_no_audio() {
         for bytes_left in [0, 20, 44, 45] {
             assert!(record_in_disk_with(bytes_left).is_err(), "{bytes_left}");
+        }
+    }
+
+    #[derive(Clone, Copy, PartialEq)]
+    enum Dies {
+        Opening,
+        OnStarted,
+        OnRecorded,
+        Closing,
+    }
+
+    /// Its first capture may panic, and it knows how many are open.
+    struct DyingMicrophone {
+        dies: Dies,
+        opened: AtomicU64,
+        open: Arc<AtomicU64>,
+    }
+
+    struct DyingCapture {
+        dies: bool,
+        open: Arc<AtomicU64>,
+        _samples: Sender<Vec<f32>>,
+    }
+
+    impl Microphone for DyingMicrophone {
+        type Capture = DyingCapture;
+
+        fn open(&self, samples: Sender<Vec<f32>>) -> Result<(DyingCapture, Format), Cause> {
+            let is_first = self.opened.fetch_add(1, Ordering::SeqCst) == 0;
+            assert!(!is_first || self.dies != Dies::Opening, "while it opens");
+            samples.send(half_a_second()).unwrap();
+            self.open.fetch_add(1, Ordering::SeqCst);
+            let capture = DyingCapture {
+                dies: is_first && self.dies == Dies::Closing,
+                open: self.open.clone(),
+                _samples: samples,
+            };
+            let format = Format {
+                channels: 2,
+                sample_rate: 48_000,
+            };
+            Ok((capture, format))
+        }
+    }
+
+    impl Drop for DyingCapture {
+        fn drop(&mut self) {
+            self.open.fetch_sub(1, Ordering::SeqCst);
+            assert!(!self.dies, "while it closes");
+        }
+    }
+
+    #[test]
+    fn after_a_panic_the_microphone_is_closed_and_the_next_recording_works() {
+        for dies in [
+            Dies::Opening,
+            Dies::OnStarted,
+            Dies::OnRecorded,
+            Dies::Closing,
+        ] {
+            let open = Arc::new(AtomicU64::new(0));
+            let microphone = DyingMicrophone {
+                dies,
+                opened: AtomicU64::new(0),
+                open: open.clone(),
+            };
+            let (sender, events) = channel();
+            let on_event = move |event: Event| {
+                let dies_now = match event {
+                    Event::Started(1) => dies == Dies::OnStarted,
+                    Event::Recorded(1, _) => dies == Dies::OnRecorded,
+                    _ => false,
+                };
+                assert!(!dies_now, "with the event");
+                sender.send(event).unwrap();
+            };
+            let recorder = Recorder::spawn(microphone, on_event, |_| {}).unwrap();
+
+            recorder.start(1, false);
+            recorder.stop(1);
+            if let Dies::OnRecorded | Dies::Closing = dies {
+                assert!(matches!(next(&events), Event::Started(1)));
+                assert!(matches!(next(&events), Event::Lost(1, _)));
+            } else {
+                assert!(matches!(next(&events), Event::Failed(1, _)));
+            }
+            assert_eq!(open.load(Ordering::SeqCst), 0);
+
+            recorder.start(2, false);
+            recorder.stop(2);
+            assert!(matches!(next(&events), Event::Started(2)));
+            assert!(matches!(next(&events), Event::Recorded(2, _)));
         }
     }
 

@@ -72,11 +72,11 @@
   background: currentColor;
 }
 
-.diagnostics .insertion {
+.diagnostics .facts {
   margin-bottom: 1.5rem;
 }
 
-.diagnostics .insertion h2 {
+.diagnostics .facts h2 {
   margin: 0 0 0.5rem;
   font-size: 1rem;
 }
@@ -100,18 +100,20 @@
   font-weight: normal;
 }
 
-.diagnostics .insertion dl {
+.diagnostics .facts dl {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 0.2rem 1rem;
   margin: 0.5rem 0;
 }
 
-.diagnostics .insertion dt {
+.diagnostics .facts dt {
+  grid-column: 1;
   color: var(--muted);
 }
 
-.diagnostics .insertion dd {
+.diagnostics .facts dd {
+  grid-column: 2;
   min-width: 0;
   margin: 0;
 }

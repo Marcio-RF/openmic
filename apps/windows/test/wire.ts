@@ -1,4 +1,15 @@
-import type { DictationResult, Settings, WindowsSettings } from "@openmic/core";
+import type {
+  AskedModel,
+  Diagnosis,
+  DictationResult,
+  ModelsFileDiagnosis,
+  ModelsFileRead,
+  Settings,
+  SkippedModel,
+  StepDiagnosis,
+  TryFailure,
+  WindowsSettings,
+} from "@openmic/core";
 import type {
   Attempt,
   CancelledBy,
@@ -24,6 +35,7 @@ import type {
 } from "../src/native.ts";
 import attempt from "../wire/attempt.json";
 import cancelledBy from "../wire/cancelled-by.json";
+import diagnosis from "../wire/diagnosis.json";
 import dictationAnswer from "../wire/dictation-answer.json";
 import dictationEvent from "../wire/dictation-event.json";
 import doubt from "../wire/doubt.json";
@@ -33,6 +45,9 @@ import gesture from "../wire/gesture.json";
 import hookStatus from "../wire/hook-status.json";
 import insertion from "../wire/insertion.json";
 import keyError from "../wire/key-error.json";
+import modelRole from "../wire/model-role.json";
+import modelsFileRead from "../wire/models-file-read.json";
+import modelsInUse from "../wire/models-in-use.json";
 import modifier from "../wire/modifier.json";
 import notice from "../wire/notice.json";
 import outcome from "../wire/outcome.json";
@@ -42,7 +57,10 @@ import savedKey from "../wire/saved-key.json";
 import settings from "../wire/settings.json";
 import settingsChange from "../wire/settings-change.json";
 import shortcut from "../wire/shortcut.json";
+import skipReason from "../wire/skip-reason.json";
 import snapshot from "../wire/snapshot.json";
+import stepDiagnosis from "../wire/step-diagnosis.json";
+import tryFailure from "../wire/try-failure.json";
 import widgetPress from "../wire/widget-press.json";
 import widgetState from "../wire/widget-state.json";
 
@@ -98,6 +116,21 @@ export const answersWithoutResult = variants<
   Exclude<DictationAnswer["type"], DictationResult["type"]>,
   DictationAnswer
 >()(dictationAnswer);
+
+export const diagnoses = variants<Diagnosis["type"], Diagnosis>()(diagnosis);
+export const steps = variants<StepDiagnosis["type"], StepDiagnosis>()(
+  stepDiagnosis,
+);
+export const modelRoles = variants<AskedModel["role"]>()(modelRole);
+export const skipReasons = variants<SkippedModel["because"]>()(skipReason);
+export const tryFailures = variants<TryFailure["type"], TryFailure>()(
+  tryFailure,
+);
+export const filesInUse = variants<ModelsFileDiagnosis["inUse"]>()(modelsInUse);
+export const modelsFileReads = variants<
+  ModelsFileRead["type"],
+  ModelsFileRead
+>()(modelsFileRead);
 
 export const keyErrors = variants<KeyError>()(keyError);
 
