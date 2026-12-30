@@ -14,10 +14,17 @@ import {
   type TermChange,
   type TermInput,
 } from "./dictionary";
+import {
+  exportDictionary,
+  importDictionary,
+  type DictionaryFile,
+  type DictionaryImport,
+} from "./dictionary-file";
 import { historyStore, type HistoryItem } from "./history";
 import { validateKey, type KeyState } from "./key";
 import { modelStatusStore } from "./model-status";
 import type { ModelsFile } from "./models";
+import type { JsonValue } from "./json";
 import type { Ports } from "./ports";
 import { settingsStore, type Settings, type SettingsChange } from "./settings";
 import { tellerOf } from "./trace";
@@ -33,6 +40,11 @@ export type {
   Recording,
 } from "./dictation";
 export type { Term, TermChange, TermInput, TermRefusal } from "./dictionary";
+export type {
+  DictionaryFile,
+  DictionaryImport,
+  ImportRefusal,
+} from "./dictionary-file";
 export type { HistoryItem } from "./history";
 export type { JsonValue } from "./json";
 export type { KeyState } from "./key";
@@ -93,6 +105,14 @@ export interface Core {
   editTerm(change: { spelling: string; term: TermInput }): Promise<TermChange>;
   /** Gives the Termos that are left. */
   removeTerm(spelling: string): Promise<Term[]>;
+  /** The Dicionário for a file, which the platform saves as JSON. */
+  exportDictionary(): Promise<DictionaryFile>;
+  /**
+   * Adds the Termos of a file, which may have anything. A spelling that is
+   * already there gets the Formas ouvidas of the file too. What `addTerm` would
+   * refuse stays out alone, and an invalid file changes nothing.
+   */
+  importDictionary(file: JsonValue): Promise<DictionaryImport>;
   /**
    * For once the user is done with the field where a Ditado put its text. Gives
    * the Termos aprendidos, already stored: the dictated words that now have
@@ -154,6 +174,8 @@ export function createCore(
     addTerm: (term) => dictionary.add(term, "manual"),
     editTerm: (change) => dictionary.edit(change),
     removeTerm: (spelling) => dictionary.remove(spelling),
+    exportDictionary: () => exportDictionary(dictionary),
+    importDictionary: (file) => importDictionary(dictionary, file),
     observeCorrection: (correction) => learnFrom(dictionary, correction),
     history: () => history.list(),
     deleteHistoryItem: (id) => history.deleteItem(id),

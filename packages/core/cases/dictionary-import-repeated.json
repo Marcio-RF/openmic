@@ -1,0 +1,91 @@
+{
+  "base": "dictionary-list",
+  "description": "A spelling that is already there, in any case, or twice in the file, gets the Formas ouvidas of both and keeps the rest",
+  "change": {
+    "call": {
+      "operation": "importDictionary",
+      "input": {
+        "format": "openmic-dictionary",
+        "version": 1,
+        "terms": [
+          {
+            "spelling": "kaelith",
+            "heardForms": ["Caelite", "quei lite"],
+            "origin": "learned"
+          },
+          {
+            "spelling": "OpenMic",
+            "heardForms": ["open mike"],
+            "origin": "manual"
+          },
+          {
+            "spelling": "Vortana",
+            "heardForms": ["vortena"],
+            "origin": "learned"
+          },
+          {
+            "spelling": "VORTANA",
+            "heardForms": ["Vortena", "vor tana"],
+            "origin": "manual"
+          }
+        ]
+      }
+    },
+    "expect.result": {
+      "value": {
+        "type": "imported",
+        "terms": [
+          {
+            "spelling": "Kaelith",
+            "heardForms": ["caelite", "kai lite", "quei lite"],
+            "origin": "manual",
+            "lastUsedAt": 1767323045000
+          },
+          {
+            "spelling": "OpenMic",
+            "heardForms": ["open mike"],
+            "origin": "manual",
+            "lastUsedAt": 1767236645000
+          },
+          {
+            "spelling": "Vortana",
+            "heardForms": ["vortena", "vor tana"],
+            "origin": "learned",
+            "lastUsedAt": 1767323045000
+          }
+        ],
+        "added": 1,
+        "joined": 1,
+        "unchanged": 1,
+        "refused": []
+      }
+    }
+  },
+  "add": {
+    "expect.documents.dictionary": {
+      "version": 1,
+      "data": {
+        "terms": [
+          {
+            "spelling": "Kaelith",
+            "heardForms": ["caelite", "kai lite", "quei lite"],
+            "origin": "manual",
+            "lastUsedAt": 1767323045000
+          },
+          {
+            "spelling": "OpenMic",
+            "heardForms": ["open mike"],
+            "origin": "manual",
+            "lastUsedAt": 1767236645000
+          },
+          {
+            "spelling": "Vortana",
+            "heardForms": ["vortena", "vor tana"],
+            "origin": "learned",
+            "lastUsedAt": 1767323045000
+          }
+        ]
+      }
+    }
+  }
+}

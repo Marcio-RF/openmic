@@ -1,0 +1,43 @@
+{
+  "base": "dictionary-list",
+  "description": "An export has the Termos, their Formas ouvidas and their origin, and nothing else that is stored",
+  "change": {
+    "documents": {
+      "dictionary": {
+        "version": 1,
+        "data": {
+          "terms": [
+            {
+              "spelling": "Kaelith",
+              "heardForms": ["caelite", "kai lite"],
+              "origin": "manual",
+              "lastUsedAt": 1767150245000
+            },
+            {
+              "spelling": "OpenMic",
+              "heardForms": [],
+              "origin": "learned",
+              "lastUsedAt": 1767236645000
+            }
+          ]
+        }
+      },
+      "settings": { "version": 1, "data": {} }
+    },
+    "call.operation": "exportDictionary",
+    "expect.result": {
+      "value": {
+        "format": "openmic-dictionary",
+        "version": 1,
+        "terms": [
+          {
+            "spelling": "Kaelith",
+            "heardForms": ["caelite", "kai lite"],
+            "origin": "manual"
+          },
+          { "spelling": "OpenMic", "heardForms": [], "origin": "learned" }
+        ]
+      }
+    }
+  }
+}

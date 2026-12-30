@@ -75,6 +75,8 @@ pub enum Line<'a> {
     SoundNotPlayed,
     TrayNotUpdated(Cause),
     AutostartNotChanged(Cause),
+    /// Never its path, which has the name of the user.
+    DictionaryFileFailed(Cause),
 }
 
 impl fmt::Display for Line<'_> {
@@ -158,6 +160,12 @@ impl fmt::Display for Line<'_> {
             Self::TrayNotUpdated(cause) => write!(f, "Could not update the tray menu: {cause}"),
             Self::AutostartNotChanged(cause) => {
                 write!(f, "Could not change the start with Windows: {cause}")
+            }
+            Self::DictionaryFileFailed(cause) => {
+                write!(
+                    f,
+                    "Could not open or save a file of the Dicionário: {cause}"
+                )
             }
         }
     }
@@ -543,6 +551,8 @@ mod tests {
             Line::SoundNotPlayed,
             Line::WidgetNotMoved(of_windows().into()),
             Line::AutostartNotChanged(of_windows().into()),
+            Line::DictionaryFileFailed(of_windows().into()),
+            Line::DictionaryFileFailed(io::Error::other(secret).into()),
             Line::WindowNotShown(Label::of(secret), of_windows().into()),
         ];
         lines.extend(outcomes.iter().map(Line::MaybeNotInserted));
@@ -564,7 +574,7 @@ mod tests {
             TextNotCopied ClipboardNotGivenBack MainWebviewNotReached
             DiagnosticsNotUpdated KeyNotKept VaultFailed WindowsSettingsNotOpened
             WindowNotShown WindowNotHidden WidgetNotUpdated WidgetNotMoved
-            SoundNotPlayed TrayNotUpdated AutostartNotChanged
+            SoundNotPlayed TrayNotUpdated AutostartNotChanged DictionaryFileFailed
         );
         for name in names {
             let has_sample = lines.iter().any(|line| name_of(line) == name);

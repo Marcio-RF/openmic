@@ -1,5 +1,9 @@
 import { isCommonWord } from "./common-words";
-import { requiredDocument, type DocumentDefinition } from "./documents";
+import {
+  requiredDocument,
+  type Changed,
+  type DocumentDefinition,
+} from "./documents";
 import { isJsonObject, type JsonValue } from "./json";
 import type { Ports } from "./ports";
 import { thatFitInPrompt } from "./prompt";
@@ -44,7 +48,7 @@ export type TermChange =
   /** Nothing changed. */
   | { type: "refused"; refusal: TermRefusal };
 
-type DictionaryData = {
+export type DictionaryData = {
   /** In the order they came in. */
   terms: Term[];
 };
@@ -93,7 +97,7 @@ export function takenBy(terms: readonly Term[]): Taken {
 export function heardFormRefusal(
   heardForm: string,
   others: Taken,
-): TermRefusal | null {
+): Extract<TermRefusal, { heardForm: string }> | null {
   if (isCommonWord(heardForm)) return { type: "common-word", heardForm };
   const key = wordKey(heardForm);
   const spelling = others.spellings.get(key) ?? others.heardForms.get(key);
@@ -159,6 +163,10 @@ export interface Dictionary {
   edit(change: { spelling: string; term: TermInput }): Promise<TermChange>;
   /** Gives those that are left. */
   remove(spelling: string): Promise<Term[]>;
+  /** Many Termos in one change. The caller checks them, and may change them. */
+  change<R>(
+    apply: (stored: DictionaryData, now: number) => Changed<DictionaryData, R>,
+  ): Promise<R>;
   /** Never rejects: a Dicionário that cannot be read counts as an empty one. */
   forDictation(): Promise<DictationTerms>;
   /**
@@ -217,6 +225,7 @@ export function dictionaryStore({
           ? { result: terms }
           : { data: { terms: left }, result: left };
       }),
+    change: (apply) => document.change((data) => apply(data, clock.now())),
     async forDictation() {
       const { terms } = await document.read().catch(() => ({ terms: [] }));
       return dictationTerms(terms);

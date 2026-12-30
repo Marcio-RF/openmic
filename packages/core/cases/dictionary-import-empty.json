@@ -1,0 +1,70 @@
+{
+  "base": "dictionary-list",
+  "description": "The Termos of a file go into an empty Dicionário, used now",
+  "change": {
+    "documents": {},
+    "call": {
+      "operation": "importDictionary",
+      "input": {
+        "format": "openmic-dictionary",
+        "version": 1,
+        "terms": [
+          {
+            "spelling": "Kaelith",
+            "heardForms": ["caelite", "kai lite"],
+            "origin": "manual"
+          },
+          {
+            "spelling": "OpenMic",
+            "heardForms": [],
+            "origin": "learned"
+          }
+        ]
+      }
+    },
+    "expect.result": {
+      "value": {
+        "type": "imported",
+        "terms": [
+          {
+            "spelling": "Kaelith",
+            "heardForms": ["caelite", "kai lite"],
+            "origin": "manual",
+            "lastUsedAt": 1767323045000
+          },
+          {
+            "spelling": "OpenMic",
+            "heardForms": [],
+            "origin": "learned",
+            "lastUsedAt": 1767323045000
+          }
+        ],
+        "added": 2,
+        "joined": 0,
+        "unchanged": 0,
+        "refused": []
+      }
+    }
+  },
+  "add": {
+    "expect.documents.dictionary": {
+      "version": 1,
+      "data": {
+        "terms": [
+          {
+            "spelling": "Kaelith",
+            "heardForms": ["caelite", "kai lite"],
+            "origin": "manual",
+            "lastUsedAt": 1767323045000
+          },
+          {
+            "spelling": "OpenMic",
+            "heardForms": [],
+            "origin": "learned",
+            "lastUsedAt": 1767323045000
+          }
+        ]
+      }
+    }
+  }
+}

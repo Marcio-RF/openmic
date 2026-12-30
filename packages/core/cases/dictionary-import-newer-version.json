@@ -1,0 +1,25 @@
+{
+  "base": "dictionary-list",
+  "description": "A file of a version that this app does not know changes nothing",
+  "change": {
+    "call": {
+      "operation": "importDictionary",
+      "input": {
+        "format": "openmic-dictionary",
+        "version": 2,
+        "terms": [
+          {
+            "spelling": "Vortana",
+            "heardForms": [],
+            "origin": "manual"
+          }
+        ]
+      }
+    },
+    "expect.result": {
+      "value": {
+        "type": "newer-version"
+      }
+    }
+  }
+}

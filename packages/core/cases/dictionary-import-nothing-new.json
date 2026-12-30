@@ -1,0 +1,48 @@
+{
+  "base": "dictionary-list",
+  "description": "A file with nothing new stores nothing",
+  "change": {
+    "call": {
+      "operation": "importDictionary",
+      "input": {
+        "format": "openmic-dictionary",
+        "version": 1,
+        "terms": [
+          {
+            "spelling": "Kaelith",
+            "heardForms": ["kai lite"],
+            "origin": "manual"
+          },
+          {
+            "spelling": "OpenMic",
+            "heardForms": [],
+            "origin": "manual"
+          }
+        ]
+      }
+    },
+    "expect.result": {
+      "value": {
+        "type": "imported",
+        "terms": [
+          {
+            "spelling": "Kaelith",
+            "heardForms": ["caelite", "kai lite"],
+            "origin": "manual",
+            "lastUsedAt": 1767150245000
+          },
+          {
+            "spelling": "OpenMic",
+            "heardForms": ["open mike"],
+            "origin": "manual",
+            "lastUsedAt": 1767236645000
+          }
+        ],
+        "added": 0,
+        "joined": 0,
+        "unchanged": 2,
+        "refused": []
+      }
+    }
+  }
+}

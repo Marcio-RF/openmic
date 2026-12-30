@@ -169,6 +169,12 @@ html {
   display: block;
 }
 
+.settings .refused {
+  margin: 0;
+  padding-left: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
 .settings .history {
   margin: 0 0 0.75rem;
   padding: 0;
