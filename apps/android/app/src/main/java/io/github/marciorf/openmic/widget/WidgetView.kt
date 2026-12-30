@@ -165,6 +165,8 @@ class WidgetView(
 
     private fun showBalloon(at: Fab.Shown, screen: Bounds, margin: Int, fill: () -> Unit): Content {
         fill()
+        // The user may have changed the size of the text since the last one.
+        for (part in listOf(title, detail, act, discard)) part.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         // It may have to be beside the circle.
         val widest = minOf(screen.right - screen.left - 2 * margin - gap - fabSize, pixels(R.dimen.widget_balloon_width))
         val inside = widest - balloon.paddingLeft - balloon.paddingRight
@@ -207,7 +209,6 @@ class WidgetView(
     }
 
     private fun text() = TextView(context).apply {
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         setTextColor(context.getColor(android.R.color.white))
         gravity = Gravity.CENTER
     }
@@ -226,7 +227,6 @@ class WidgetView(
         minimumWidth = 0
         minHeight = pixels(R.dimen.widget_button)
         isAllCaps = false
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         setTextColor(context.getColor(textColor))
         setOnClickListener { onClick() }
     }

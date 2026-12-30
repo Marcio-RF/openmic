@@ -382,11 +382,11 @@ class Dictation(
 
     /** Keeps the audio in the place of any other, until the user acts or concludes a Ditado. */
     private fun keep(speech: Speech, problem: Problem, limit: Duration? = null): List<WidgetState> {
-        log("The Ditado ended, and its audio is kept: problem=$problem")
         dropKept(except = speech)
         val now = Kept(speech, problem)
         kept = now
         if (limit != null) now.countdown = scope.launch { countDownLimit(now, clock.markNow() + limit) }
+        log("The Ditado ended, and its audio is kept: problem=${now.problem}")
         return emptyList()
     }
 
