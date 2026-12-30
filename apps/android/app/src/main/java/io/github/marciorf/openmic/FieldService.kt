@@ -19,19 +19,21 @@ import androidx.annotation.RequiresApi
 import io.github.marciorf.openmic.core.kinds
 import io.github.marciorf.openmic.diagnostics.InsertionAttempt
 import io.github.marciorf.openmic.dictation.AndroidDictation
+import io.github.marciorf.openmic.dictation.AndroidSounds
 import io.github.marciorf.openmic.dictation.Dictation
-import io.github.marciorf.openmic.dictation.DictationState
 import io.github.marciorf.openmic.field.Bounds
 import io.github.marciorf.openmic.field.Fab
-import io.github.marciorf.openmic.field.FabWindow
 import io.github.marciorf.openmic.field.NodeField
-import io.github.marciorf.openmic.field.duringDictation
 import io.github.marciorf.openmic.field.fab
 import io.github.marciorf.openmic.field.focusedFieldInside
 import io.github.marciorf.openmic.field.insert
 import io.github.marciorf.openmic.field.isFocusedField
 import io.github.marciorf.openmic.field.toFocusedField
+import io.github.marciorf.openmic.widget.Widget
+import io.github.marciorf.openmic.widget.WidgetState
+import io.github.marciorf.openmic.widget.WidgetWindow
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -46,11 +48,15 @@ import kotlinx.coroutines.launch
 /**
  * The Accessibility Service: it shows the FAB while the keyboard is open, and
  * puts the text of a Ditado in the field in focus. The decisions are in the
- * packages `field` and `dictation`; this class only connects them to Android.
+ * packages `field`, `dictation` and `widget`; this class only connects them to
+ * Android.
  */
 class FieldService : AccessibilityService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var fabWindow: FabWindow? = null
+    private var window: WidgetWindow? = null
+
+    /** Where the FAB shows at rest, or why it does not. During a Ditado, the Widget can be elsewhere. */
+    private var resting: Fab = SERVICE_OFF
     private var recheck: Job? = null
 
     /** Null until [CoreService] is there. It ends with this service, and a Ditado in progress is then cancelled. */
@@ -72,7 +78,16 @@ class FieldService : AccessibilityService() {
     private var followed: Pair<AccessibilityNodeInfo, NodeField>? = null
 
     override fun onServiceConnected() {
-        fabWindow = FabWindow(this, ::onFabClick)
+        window = WidgetWindow(
+            this,
+            onTouch = {
+                // The field can have changed since the FAB showed up.
+                refreshFab()
+                dictation?.onTouch()
+            },
+            onFinish = { dictation?.onFinish() },
+            onCancel = { dictation?.onCancel() },
+        )
         enabledState.value = true
         Log.i(TAG, "The Accessibility Service started")
         bindService(Intent(this, CoreService::class.java), connection, Context.BIND_AUTO_CREATE)
@@ -89,8 +104,9 @@ class FieldService : AccessibilityService() {
         scope.cancel()
         dictation = null
         unbindService(connection)
-        fabWindow?.update(SERVICE_OFF)
-        fabWindow = null
+        window?.show(Widget.Hidden(Fab.Reason.SERVICE_OFF))
+        window = null
+        resting = SERVICE_OFF
         fabState.value = SERVICE_OFF
         followed = null
         lastFocused = null
@@ -127,14 +143,13 @@ class FieldService : AccessibilityService() {
     }
 
     private fun refreshFab() {
-        val fabWindow = fabWindow ?: return
+        val window = window ?: return
         val keyboard = keyboard()
         val node = if (keyboard == null) null else fieldInFocus()
-        val resting = fab(keyboard, node?.toFocusedField(editorInputType(node)), fabWindow.size, fabWindow.margin)
-        val now = if (isDictating) resting.duringDictation(before = fabState.value) else resting
-        fabWindow.update(now)
-        if (now != fabState.value) Log.i(TAG, "FAB: $now, app=${node?.packageName}")
-        fabState.value = now
+        val now = fab(keyboard, node?.toFocusedField(editorInputType(node)), window.fabSize, window.margin)
+        if (now != resting) Log.i(TAG, "FAB: $now, app=${node?.packageName}")
+        resting = now
+        dictation?.onFab(now)
     }
 
     private fun keyboard(): Bounds? {
@@ -166,32 +181,27 @@ class FieldService : AccessibilityService() {
         it.currentInputStarted && it.currentInputEditorInfo?.packageName == node.packageName?.toString()
     }
 
-    private val isDictating get() = dictation?.state?.value.let { it != null && it != DictationState.IDLE }
-
     private fun connectDictation(core: CoreService) {
-        val platform = AndroidDictation(this, core.keyVault::read, ::insertInFocus)
-        val dictation = Dictation(scope, platform, core.recorder, core.speechToText) { Log.i(TAG, it) }
+        val sounds = AndroidSounds(scope) { Log.w(TAG, it) }
+        val platform = AndroidDictation(this, core.keyVault::read, ::insertInFocus, core::hasSounds, sounds)
+        val dictation = Dictation(scope, platform, core.recorder, core.speechToText, TimeSource.Monotonic) { Log.i(TAG, it) }
         this.dictation = dictation
+        refreshFab()
         scope.launch {
             try {
-                dictation.state.collect {
-                    core.show(it)
-                    fabWindow?.show(it)
-                    // The rule of the keyboard only holds at rest.
-                    refreshFab()
+                dictation.widget.collect { widget ->
+                    window?.show(widget)
+                    core.show((widget as? Widget.Shown)?.state ?: WidgetState.Fab)
+                    fabState.value = when (widget) {
+                        is Widget.Shown -> widget.at
+                        is Widget.Hidden -> Fab.Hidden(widget.reason)
+                    }
                 }
             } finally {
-                core.show(DictationState.IDLE)
+                core.show(WidgetState.Fab)
             }
         }
-    }
-
-    private fun onFabClick() {
-        // Null for a moment after this service starts.
-        val dictation = dictation ?: return
-        // The field can have changed since the FAB showed up.
-        refreshFab()
-        if (fabState.value is Fab.Shown) dictation.onFabClick()
+        scope.launch { dictation.wave.collect { window?.showWave(it) } }
     }
 
     /** False when the text did not go in. */
@@ -248,7 +258,7 @@ class FieldService : AccessibilityService() {
         /** Whether the user has the Accessibility Service on. */
         val enabled: StateFlow<Boolean> = enabledState.asStateFlow()
 
-        /** Whether the FAB shows now, and why not. */
+        /** Whether the FAB, or the Widget in its place, shows now, and why not. */
         val fab: StateFlow<Fab> = fabState.asStateFlow()
 
         /** The last insertion, in the dev variant. It stays only in memory and while the service is on, because it has the text of a field. */

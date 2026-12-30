@@ -31,14 +31,15 @@ import io.github.marciorf.openmic.diagnostics.summary
 import io.github.marciorf.openmic.dictation.AndroidMicrophone
 import io.github.marciorf.openmic.dictation.Capture
 import io.github.marciorf.openmic.dictation.CoreSpeechToText
-import io.github.marciorf.openmic.dictation.DictationState
 import io.github.marciorf.openmic.dictation.Recorder
 import io.github.marciorf.openmic.dictation.SpeechToText
+import io.github.marciorf.openmic.dictation.soundsIn
 import io.github.marciorf.openmic.groqkey.GroqKeySettings
 import io.github.marciorf.openmic.groqkey.KeyState
 import io.github.marciorf.openmic.groqkey.KeyVault
 import io.github.marciorf.openmic.groqkey.KeystoreCipher
 import io.github.marciorf.openmic.settings.SettingsActivity
+import io.github.marciorf.openmic.widget.WidgetState
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -82,9 +83,13 @@ class CoreService : Service() {
     @Volatile
     private var microphoneOpen = false
 
+    /** Whether the user wants the sounds of a Ditado, which are on by default. Only the main thread uses it. */
+    var hasSounds = true
+        private set
+
     /** What the notification says. Only the main thread changes it. */
     @Volatile
-    private var dictation = DictationState.IDLE
+    private var title = R.string.service_running
 
     /** What the settings show and do about the Chave Groq. Only the main thread uses it. */
     lateinit var groqKey: GroqKeySettings
@@ -126,6 +131,7 @@ class CoreService : Service() {
         inBackground("refreshModels", "The models file could not be read")
         // It deletes the Ditados that are too old.
         inBackground("history", "The Histórico could not be read")
+        inBackground("settings", "The settings could not be read") { hasSounds = soundsIn(it) }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -177,8 +183,9 @@ class CoreService : Service() {
     /** Keeps the notification up to date with the Ditado. */
     @MainThread
     @Synchronized
-    fun show(dictation: DictationState) {
-        this.dictation = dictation
+    fun show(state: WidgetState) {
+        if (state.title == title) return
+        title = state.title
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification())
     }
 
@@ -227,10 +234,10 @@ class CoreService : Service() {
     }
 
     /** For each start of the service. The core takes other calls meanwhile. */
-    private fun inBackground(operation: String, failed: String) {
+    private fun inBackground(operation: String, failed: String, onAnswer: (JsonElement) -> Unit = {}) {
         scope.launch {
             try {
-                call(operation)
+                onAnswer(call(operation))
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -272,7 +279,7 @@ class CoreService : Service() {
         )
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_mic)
-            .setContentTitle(getString(dictation.title))
+            .setContentTitle(getString(title))
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -322,9 +329,9 @@ class CoreService : Service() {
     }
 }
 
-private val DictationState.title: Int
+private val WidgetState.title: Int
     @StringRes get() = when (this) {
-        DictationState.IDLE, DictationState.STARTING -> R.string.service_running
-        DictationState.RECORDING -> R.string.service_recording
-        DictationState.PROCESSING -> R.string.service_processing
+        WidgetState.Fab, WidgetState.Done, is WidgetState.Told -> R.string.service_running
+        WidgetState.Recording, is WidgetState.Ending -> R.string.service_recording
+        is WidgetState.Processing -> R.string.service_processing
     }

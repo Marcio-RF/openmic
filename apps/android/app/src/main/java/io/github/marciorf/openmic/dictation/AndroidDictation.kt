@@ -15,6 +15,8 @@ class AndroidDictation(
     private val context: Context,
     private val readKey: suspend () -> GroqKey?,
     private val insertInFocus: suspend (String) -> Boolean,
+    private val soundsOn: () -> Boolean,
+    private val sounds: AndroidSounds,
 ) : DictationPlatform {
     override suspend fun hasKey(): Boolean = readKey() != null
 
@@ -24,6 +26,10 @@ class AndroidDictation(
         context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     override fun askForMicrophone() = open(SettingsActivity.microphoneIntent(context))
+
+    override val hasSounds get() = soundsOn()
+
+    override fun play(sound: Sound) = sounds.play(sound)
 
     override suspend fun insert(text: String): Boolean = insertInFocus(text)
 
@@ -36,7 +42,6 @@ private val DictationProblem.text: Int
     @StringRes get() = when (this) {
         DictationProblem.MICROPHONE -> R.string.dictation_microphone
         DictationProblem.RECORDING_FAILED -> R.string.dictation_recording_failed
-        DictationProblem.NOTHING_HEARD -> R.string.dictation_nothing_heard
         DictationProblem.NO_CONNECTION -> R.string.dictation_no_connection
         DictationProblem.RATE_LIMITED -> R.string.dictation_rate_limited
         DictationProblem.KEY_REFUSED -> R.string.dictation_key_refused

@@ -4,8 +4,11 @@ import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
@@ -29,7 +32,7 @@ class RecorderTest {
         val heard = ShortArray(8_000) { (it * 7 - 28_000).toShort() }
         val microphone = FakeMicrophone(heard)
 
-        val audio = Recorder(folder, microphone).record(microphone.allHeard) {}
+        val audio = Recorder(folder, microphone).record(microphone.allHeard)
 
         val wav = ByteBuffer.wrap(File(folder, audio.reference).readBytes()).order(ByteOrder.LITTLE_ENDIAN)
         fun text() = ByteArray(4).also(wav::get).decodeToString()
@@ -67,8 +70,8 @@ class RecorderTest {
     fun `closing the audio deletes its file, and each recording has its own`() = test {
         val microphone = FakeMicrophone()
         val recorder = Recorder(folder, microphone)
-        val first = recorder.record(microphone.allHeard) {}
-        val second = recorder.record(microphone.allHeard) {}
+        val first = recorder.record(microphone.allHeard)
+        val second = recorder.record(microphone.allHeard)
         assertEquals(setOf(first.reference, second.reference), files.toSet())
         assertEquals(2, files.size)
 
@@ -107,7 +110,7 @@ class RecorderTest {
     fun `a recording that breaks in the middle leaves no file and closes the microphone`() = test {
         val microphone = FakeMicrophone(breaksWith = IOException("gone"))
 
-        val error = runCatching { Recorder(folder, microphone).record(CompletableDeferred<Unit>()) {} }.exceptionOrNull()
+        val error = runCatching { Recorder(folder, microphone).record(CompletableDeferred<Unit>()) }.exceptionOrNull()
 
         assertTrue("$error", error is IOException)
         assertEquals(emptyList<String>(), files)
@@ -123,6 +126,21 @@ class RecorderTest {
 
         assertEquals(emptyList<String>(), files)
     }
+
+    @Test
+    fun `each twentieth of a second gives its level, and the audio says how loud the voice got`() = test {
+        // Half a second of silence, and then one of a voice at -20 dBFS.
+        val microphone = FakeMicrophone(ShortArray(8_000) + ShortArray(16_000) { 3_277 })
+        val levels = ConcurrentLinkedQueue<Float>()
+
+        val audio = Recorder(folder, microphone).record(microphone.allHeard, hasSound = false, {}, levels::add)
+
+        assertEquals(List(10) { 0f }, levels.take(10))
+        assertEquals(List(20) { 88 }, levels.drop(10).take(20).map { (it * 100).roundToInt() })
+        assertEquals(-20, audio.loudnessDb)
+    }
+
+    private suspend fun Recorder.record(stop: Job, onStarted: () -> Unit = {}) = record(stop, hasSound = false, onStarted) {}
 
     private fun test(block: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(10_000) { block() } }
 }

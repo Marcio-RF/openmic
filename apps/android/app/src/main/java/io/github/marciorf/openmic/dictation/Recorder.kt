@@ -27,7 +27,12 @@ interface Capture : AutoCloseable {
 class MicrophoneException(cause: Exception) : Exception(cause)
 
 /** A finished recording: a WAV file, which closing deletes. */
-class Audio(private val file: File, val durationMs: Long) : AutoCloseable {
+class Audio(
+    private val file: File,
+    val durationMs: Long,
+    /** How loud the voice got, in dBFS. */
+    val loudnessDb: Int,
+) : AutoCloseable {
     /** What the core calls it. The HTTP adapter finds the file by it. */
     val reference: String get() = file.name
 
@@ -36,19 +41,33 @@ class Audio(private val file: File, val durationMs: Long) : AutoCloseable {
     }
 }
 
-/** Records the speech of a Ditado in a temporary file in [folder]: WAV, 16 kHz, mono. */
-class Recorder(private val folder: File, private val microphone: Microphone) {
-    private val lastId = AtomicLong()
-
+/** Records the speech of a Ditado. */
+interface SpeechRecorder {
     /**
      * Records until [stop] completes, and calls [onStarted] once the microphone
-     * is open. Nothing of the recording is left if this throws or is cancelled.
+     * is open and [onLevel] 20 times a second, from 0 (silence) to 1 (loud).
+     * Both come in any thread. Nothing of the recording is left if this throws
+     * or is cancelled.
      */
-    suspend fun record(stop: Job, onStarted: () -> Unit): Audio {
+    suspend fun record(
+        stop: Job,
+        /** Whether the app makes a sound when the recording starts. */
+        hasSound: Boolean,
+        onStarted: () -> Unit,
+        onLevel: (Float) -> Unit,
+    ): Audio
+}
+
+/** Records in a temporary file in [folder]: WAV, 16 kHz, mono. */
+class Recorder(private val folder: File, private val microphone: Microphone) : SpeechRecorder {
+    private val lastId = AtomicLong()
+
+    override suspend fun record(stop: Job, hasSound: Boolean, onStarted: () -> Unit, onLevel: (Float) -> Unit): Audio {
         val file = File(folder, "recording-${lastId.incrementAndGet()}")
+        val meter = Meter(hasSound)
         try {
-            val samples = withContext(Dispatchers.IO) { write(file, stop, onStarted) }
-            return Audio(file, samples * 1000 / SAMPLE_RATE)
+            val samples = withContext(Dispatchers.IO) { write(file, stop, onStarted) { samples, count -> meter.push(samples, count, onLevel) } }
+            return Audio(file, samples * 1000 / SAMPLE_RATE, meter.loudnessDb)
         } catch (error: Throwable) {
             // Also when it is cancelled after the last sample.
             file.delete()
@@ -57,7 +76,7 @@ class Recorder(private val folder: File, private val microphone: Microphone) {
     }
 
     /** Gives how many samples the file has. */
-    private suspend fun write(file: File, stop: Job, onStarted: () -> Unit): Long {
+    private suspend fun write(file: File, stop: Job, onStarted: () -> Unit, onHeard: (ShortArray, Int) -> Unit): Long {
         val capture = try {
             microphone.open()
         } catch (error: Exception) {
@@ -70,7 +89,9 @@ class Recorder(private val folder: File, private val microphone: Microphone) {
                 val samples = ShortArray(PIECE)
                 while (!stop.isCompleted) {
                     currentCoroutineContext().ensureActive()
-                    wav.write(samples, capture.read(samples))
+                    val count = capture.read(samples)
+                    wav.write(samples, count)
+                    onHeard(samples, count)
                 }
                 wav.samples
             }

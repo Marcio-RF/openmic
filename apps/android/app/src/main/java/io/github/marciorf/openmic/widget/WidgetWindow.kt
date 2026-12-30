@@ -1,0 +1,73 @@
+package io.github.marciorf.openmic.widget
+
+import android.accessibilityservice.AccessibilityService
+import android.graphics.PixelFormat
+import android.os.Build
+import android.view.Gravity
+import android.view.WindowInsets
+import android.view.WindowManager
+import android.view.WindowManager.LayoutParams
+import io.github.marciorf.openmic.R
+import io.github.marciorf.openmic.field.Bounds
+
+/**
+ * The window of the Widget, in any state. An accessibility overlay needs no
+ * permission to draw over other apps, and it never takes the focus from the
+ * field nor closes the keyboard.
+ */
+class WidgetWindow(private val service: AccessibilityService, onTouch: () -> Unit, onFinish: () -> Unit, onCancel: () -> Unit) {
+    val fabSize = service.resources.getDimensionPixelSize(R.dimen.fab_size)
+    val margin = service.resources.getDimensionPixelSize(R.dimen.fab_margin)
+
+    private val windows = service.getSystemService(WindowManager::class.java)
+    private val view = WidgetView(service, onTouch, onFinish, onCancel)
+    private var shown: Widget.Shown? = null
+
+    fun show(widget: Widget) {
+        if (widget == shown) return
+        when (widget) {
+            is Widget.Hidden -> if (shown != null) windows.removeView(view)
+            is Widget.Shown -> {
+                val screen = screen()
+                val content = view.show(widget.state, screen.right - screen.left - 2 * margin)
+                val params = params(content, widget.at.placeOf(content, fabSize, screen))
+                if (shown == null) windows.addView(view, params) else windows.updateViewLayout(view, params)
+            }
+        }
+        shown = widget as? Widget.Shown
+    }
+
+    fun showWave(levels: List<Float>) = view.showWave(levels)
+
+    /** Without the status bar, which would cover the Widget. */
+    private fun screen(): Bounds {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            val metrics = service.resources.displayMetrics
+            return Bounds(0, 0, metrics.widthPixels, metrics.heightPixels)
+        }
+        val metrics = windows.maximumWindowMetrics
+        val top = metrics.windowInsets.getInsets(WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()).top
+        return metrics.bounds.let { Bounds(it.left, it.top + top, it.right, it.bottom) }
+    }
+
+    private fun params(content: Content, corner: Corner) = LayoutParams(
+        content.width,
+        content.height,
+        corner.x,
+        corner.y,
+        LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_LAYOUT_IN_SCREEN or LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+        PixelFormat.TRANSLUCENT,
+    ).apply {
+        // Together with the flags, x and y count from the corner of the
+        // screen, as the bounds of the keyboard do.
+        @Suppress("RtlHardcoded")
+        gravity = Gravity.TOP or Gravity.LEFT
+        // Without this, Android slides the window when its size changes.
+        windowAnimations = 0
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            fitInsetsTypes = 0
+            layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        }
+    }
+}

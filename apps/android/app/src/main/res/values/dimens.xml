@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <dimen name="fab_size">56dp</dimen>
-    <dimen name="fab_padding">14dp</dimen>
     <dimen name="fab_margin">12dp</dimen>
+
+    <!-- Of the area that takes the touch, around a round button of 40dp. -->
+    <dimen name="widget_button">48dp</dimen>
+    <dimen name="widget_button_edge">4dp</dimen>
+    <dimen name="widget_button_padding">13dp</dimen>
+    <!-- With the room for the pulse around the circle, of 64dp. -->
+    <dimen name="widget_circle">80dp</dimen>
+    <dimen name="widget_balloon_width">264dp</dimen>
+    <dimen name="widget_balloon_gap">8dp</dimen>
 </resources>
