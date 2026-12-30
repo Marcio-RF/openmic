@@ -30,6 +30,7 @@
     <!-- Fixed text of the spec (#19). Do not change it here alone. -->
     <string name="groq_key_notice">Seu áudio e seu texto são enviados à Groq com a sua chave. Por padrão ela não os guarda, mas pode retê-los por até 30 dias para investigar falhas ou abuso. Você pode desativar isso na sua conta.</string>
     <string name="groq_key_data_controls">Abrir os Data Controls da Groq</string>
+    <string name="groq_key_summary_none">Nenhuma chave salva</string>
     <string name="groq_key_summary_valid">Válida, com final %1$s</string>
     <string name="groq_key_summary_refused">Inválida, com final %1$s</string>
     <string name="groq_key_summary_not_checked">Não verificada, com final %1$s</string>

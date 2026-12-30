@@ -21,8 +21,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.editableText
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -64,7 +66,11 @@ fun GroqKeySection(
 
     OutlinedSecureTextField(
         field,
-        Modifier.fillMaxWidth().focusRequester(focus),
+        Modifier
+            .fillMaxWidth()
+            .focusRequester(focus)
+            // Compose would give what was typed to every accessibility service.
+            .semantics { editableText = AnnotatedString("•".repeat(field.text.length)) },
         label = { Text(stringResource(R.string.groq_key_field)) },
         onKeyboardAction = { save() },
     )
@@ -90,7 +96,7 @@ fun GroqKeySection(
 @Composable
 fun groqKeySummary(state: GroqKeyState): String = when (val saved = state.saved) {
     Saved.Loading -> stringResource(R.string.groq_key_loading)
-    Saved.None -> stringResource(R.string.groq_key_none)
+    Saved.None -> stringResource(R.string.groq_key_summary_none)
     Saved.Unreadable -> stringResource(R.string.groq_key_summary_unreadable)
     is Saved.Key -> when (saved.check) {
         Check.Checking -> stringResource(R.string.groq_key_checking)

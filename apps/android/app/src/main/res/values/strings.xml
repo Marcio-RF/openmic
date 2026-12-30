@@ -32,6 +32,7 @@
     <!-- Fixed text of the spec (#19). Do not change it here alone. -->
     <string name="groq_key_notice">Your audio and your text are sent to Groq with your key. By default Groq does not keep them, but it may retain them for up to 30 days to investigate failures or abuse. You can turn this off in your account.</string>
     <string name="groq_key_data_controls">Open Groq’s Data Controls</string>
+    <string name="groq_key_summary_none">No key saved</string>
     <string name="groq_key_summary_valid">Valid, ending in %1$s</string>
     <string name="groq_key_summary_refused">Invalid, ending in %1$s</string>
     <string name="groq_key_summary_not_checked">Not checked, ending in %1$s</string>
