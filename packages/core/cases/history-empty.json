@@ -1,0 +1,8 @@
+{
+  "base": "history-list",
+  "description": "Before the first Ditado the Histórico is empty",
+  "change": {
+    "expect.result.value": []
+  },
+  "remove": ["documents.history"]
+}

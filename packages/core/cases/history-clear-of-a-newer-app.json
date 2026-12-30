@@ -1,0 +1,12 @@
+{
+  "base": "history-clear",
+  "description": "The user can also delete a Histórico that cannot be read",
+  "change": {
+    "documents.history": {
+      "version": 99,
+      "data": {
+        "other": true
+      }
+    }
+  }
+}

@@ -2,18 +2,6 @@
   "base": "dictation-transcribed",
   "description": "With a detected language that the user did not declare, the audio is transcribed again in the main one, without a warning",
   "add": {
-    "documents.settings": {
-      "version": 2,
-      "data": {
-        "sounds": true,
-        "languages": ["pt", "en"],
-        "windows": {
-          "showFab": false,
-          "startWithWindows": null,
-          "fabPosition": null
-        }
-      }
-    },
     "http.0": {
       "type": "response",
       "status": 200,
@@ -49,6 +37,21 @@
             "fileRef": "recording-7"
           }
         ]
+      }
+    }
+  },
+  "change": {
+    "documents.settings": {
+      "version": 3,
+      "data": {
+        "sounds": true,
+        "languages": ["pt", "en"],
+        "history": false,
+        "windows": {
+          "showFab": false,
+          "startWithWindows": null,
+          "fabPosition": null
+        }
       }
     }
   }

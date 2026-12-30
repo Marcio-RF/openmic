@@ -137,7 +137,7 @@ function storedDocument<T extends JsonValue>(
 }
 
 /** Runs each task when the ones before it have ended. */
-function oneAtATime() {
+export function oneAtATime() {
   let last: Promise<unknown> = Promise.resolve();
   return <R>(task: () => Promise<R>): Promise<R> => {
     const running = last.then(task);

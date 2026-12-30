@@ -1,0 +1,42 @@
+{
+  "base": "history-dictation",
+  "description": "A Ditado of when the clock was ahead stays, and the new one has another id",
+  "change": {
+    "expect.result.value.historyId": 1767409445001,
+    "expect.documents.history.data.items": [
+      {
+        "id": 1767409445000,
+        "at": 1767409445000,
+        "text": "Texto 1.",
+        "rawText": "texto 1",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767409445001,
+        "at": 1767323045000,
+        "text": "Então, eu acho que a gente podia marcar pra quarta.",
+        "rawText": "então é eu acho que a gente podia marcar pra terça não pra quarta",
+        "language": "pt",
+        "cleaned": true
+      }
+    ]
+  },
+  "add": {
+    "documents.history": {
+      "version": 1,
+      "data": {
+        "items": [
+          {
+            "id": 1767409445000,
+            "at": 1767409445000,
+            "text": "Texto 1.",
+            "rawText": "texto 1",
+            "language": "pt",
+            "cleaned": true
+          }
+        ]
+      }
+    }
+  }
+}

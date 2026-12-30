@@ -2,6 +2,7 @@
   "initial": {
     "sounds": true,
     "languages": ["pt"],
+    "history": true,
     "windows": {
       "showFab": false,
       "startWithWindows": null,
@@ -11,6 +12,7 @@
   "changed": {
     "sounds": false,
     "languages": ["en", "pt"],
+    "history": true,
     "windows": {
       "showFab": true,
       "startWithWindows": false,

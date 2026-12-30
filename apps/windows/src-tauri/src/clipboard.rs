@@ -476,7 +476,7 @@ mod tests {
         if !take_own_clipboard() {
             return;
         }
-        write("Olá! Tudo certo?", LIMIT).unwrap();
+        crate::desktop::copy_text("Olá! Tudo certo?").unwrap();
         assert_eq!(text().as_deref(), Some("Olá! Tudo certo?"));
         assert_eq!(number(IN_OTHER_DEVICES), NO);
         assert_eq!(number(IN_HISTORY), None);

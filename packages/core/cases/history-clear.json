@@ -1,0 +1,20 @@
+{
+  "base": "history-list",
+  "description": "All the Ditados go",
+  "change": {
+    "call": {
+      "operation": "clearHistory",
+      "input": null
+    },
+    "expect.result.value": null
+  },
+  "remove": ["clock"],
+  "add": {
+    "expect.documents.history": {
+      "version": 1,
+      "data": {
+        "items": []
+      }
+    }
+  }
+}

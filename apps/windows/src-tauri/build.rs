@@ -14,6 +14,7 @@ const COMMANDS: &[&str] = &[
     "system_language",
     "read_document",
     "write_document",
+    "copy_text",
     "apply_settings",
     "finish_dictation",
     "record_diagnosis",

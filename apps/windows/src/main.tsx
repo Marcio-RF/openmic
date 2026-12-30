@@ -7,6 +7,7 @@ import { startMainWebview } from "./dictation";
 import { LanguageContext } from "./language";
 import { finishDictation, interfaceLanguage, onDictation } from "./native";
 import { appOptions } from "./settings/general/app-options";
+import { appHistory } from "./settings/history/app-history";
 import { Settings } from "./settings/Settings";
 import "./style.css";
 import { Widget } from "./widget/Widget";
@@ -29,6 +30,7 @@ if (label === "settings") {
     onDictation,
     finishDictation,
     options: appOptions,
+    history: appHistory,
   });
 }
 

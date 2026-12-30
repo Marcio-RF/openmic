@@ -1,0 +1,51 @@
+{
+  "base": "history-clear",
+  "description": "To turn the Histórico off deletes what it has",
+  "change": {
+    "call": {
+      "operation": "changeSettings",
+      "input": {
+        "history": false
+      }
+    },
+    "expect.result.value": {
+      "sounds": true,
+      "languages": ["pt"],
+      "history": false,
+      "windows": {
+        "showFab": false,
+        "startWithWindows": null,
+        "fabPosition": null
+      }
+    }
+  },
+  "add": {
+    "systemLanguage": "pt-BR",
+    "documents.settings": {
+      "version": 3,
+      "data": {
+        "sounds": true,
+        "languages": null,
+        "history": true,
+        "windows": {
+          "showFab": false,
+          "startWithWindows": null,
+          "fabPosition": null
+        }
+      }
+    },
+    "expect.documents.settings": {
+      "version": 3,
+      "data": {
+        "sounds": true,
+        "languages": null,
+        "history": false,
+        "windows": {
+          "showFab": false,
+          "startWithWindows": null,
+          "fabPosition": null
+        }
+      }
+    }
+  }
+}

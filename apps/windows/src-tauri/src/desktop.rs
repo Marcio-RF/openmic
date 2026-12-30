@@ -76,6 +76,13 @@ pub fn copy_for_the_user(text: &str) -> std::result::Result<(), CopyError> {
     clipboard::write(text, COPY_LIMIT)
 }
 
+/// "Copiar", in the Histórico. Not on the main thread: another app may have the
+/// clipboard open. The webview only gets to know that it failed.
+#[tauri::command(async)]
+pub fn copy_text(text: &str) -> std::result::Result<(), ()> {
+    copy_for_the_user(text).map_err(|error| log_file::log(&Line::TextNotCopied(&error)))
+}
+
 /// Shows a message, and returns once the user closes it. It needs no webview.
 pub fn warn(title: &str, text: &str) {
     // SAFETY: both texts live through the call.

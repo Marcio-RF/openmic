@@ -745,10 +745,9 @@ impl Session {
             // If it is still to come, `on_recorded` deletes it.
             effects.push(Effect::DeleteAudio(self.speech.audio));
         }
-        // Otherwise the core is done, and `on_pasting` stops the insertion.
-        if phase == Phase::Processing {
-            effects.push(Effect::TellCoreCancelled(id));
-        }
+        // If the core is done, `on_pasting` stops the insertion, and the core still
+        // has to take the text out of the Histórico.
+        effects.push(Effect::TellCoreCancelled(id));
         effects
     }
 
@@ -1675,7 +1674,11 @@ mod tests {
         for cancel in CANCELS {
             let mut session = inserting();
             assert!(session.can_cancel());
-            assert_eq!(cancel(&mut session), [Effect::DeleteAudio(1)]);
+            // The core already has the text in the Histórico.
+            assert_eq!(
+                cancel(&mut session),
+                [Effect::DeleteAudio(1), Effect::TellCoreCancelled(1)]
+            );
 
             assert_eq!(session.widget(), WidgetState::Idle);
             assert!(!session.on_pasting(1));
@@ -2324,12 +2327,10 @@ mod tests {
             for has_text in [false, true] {
                 let mut session = failed();
                 session.on_retry();
-                let mut expected = vec![Effect::TellCoreCancelled(2)];
                 if has_text {
                     session.answer(2, text("Olá!"));
-                    expected.clear();
                 }
-                assert_eq!(cancel(&mut session), expected);
+                assert_eq!(cancel(&mut session), [Effect::TellCoreCancelled(2)]);
                 assert_eq!(session.widget(), error(Problem::NoConnection));
                 assert!(!session.on_pasting(2));
                 assert_eq!(session.answer(2, text("Tarde.")), []);
