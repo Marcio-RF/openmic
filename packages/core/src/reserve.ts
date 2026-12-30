@@ -10,6 +10,8 @@ export interface StepModels<Choice extends ModelChoice> {
   choices: Choices<Choice>;
   status: ModelStatus;
   trace: StepTrace;
+  /** Throws if the user no longer wants the Ditado. */
+  stopIfCancelled: () => void;
 }
 
 /**
@@ -17,11 +19,13 @@ export interface StepModels<Choice extends ModelChoice> {
  * once. Gives the results in the order of the requests: the last one counts.
  */
 export async function askWithReserve<Choice extends ModelChoice>(
-  { step, choices, status, trace }: StepModels<Choice>,
+  { step, choices, status, trace, stopIfCancelled }: StepModels<Choice>,
   send: (choice: Choice) => Promise<HttpResult>,
 ): Promise<[HttpResult] | [HttpResult, HttpResult]> {
   const preferred = choices.default;
   const ask = async (role: keyof Choices<Choice>) => {
+    // Neither the audio nor the text goes to Groq after that.
+    stopIfCancelled();
     const choice = choices[role];
     const asked = { model: choice.model, role };
     const result = await send(choice).catch((error: unknown) => {

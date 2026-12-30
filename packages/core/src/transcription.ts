@@ -4,6 +4,10 @@ import type { ModelChoice } from "./models";
 import type { HttpPort, HttpResult, MultipartPart, Ports } from "./ports";
 import { askWithReserve, type StepModels } from "./reserve";
 
+/**
+ * A Ditado may take four of them and the limit of the Limpeza. `ANSWER_LIMIT` in
+ * the `session.rs` of the Windows app has to be longer than that.
+ */
 const TRANSCRIPTION_TIMEOUT_MS = 15_000;
 
 /** What the transcription works on. */

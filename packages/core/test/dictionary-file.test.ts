@@ -58,40 +58,32 @@ test.each<[string, JsonValue]>([
   expect(storage.written).toEqual({});
 });
 
-test("a file with more than anybody would write changes nothing", async () => {
-  const { core, storage } = coreWith();
-  // The spelling counts too.
-  const forms = Array.from({ length: 4_999 }, () => "vortena");
-  expect(
-    await core.importDictionary(file(term("Vortana", ...forms, "vor tana"))),
-  ).toEqual({ type: "too-large" });
-  expect(storage.written).toEqual({});
-  expect(
-    await core.importDictionary(file(term("Vortana", ...forms))),
-  ).toMatchObject({ type: "imported", added: 1 });
+test("a Dicionário of any size comes back whole, long texts too", async () => {
+  const long = "vortena ".repeat(100).trim();
+  const terms = Array.from({ length: 3_000 }, (_, index) => ({
+    ...kaelith,
+    spelling: `Vortana ${String(index)}`,
+    heardForms: [`vortena ${String(index)}`, `${long} ${String(index)}`],
+  }));
+  const exported = await coreWith(...terms, {
+    ...kaelith,
+    spelling: long,
+  }).core.exportDictionary();
+  const to = coreWith();
+  expect(await to.core.importDictionary(exported)).toMatchObject({
+    added: 3_001,
+    refused: [],
+  });
+  expect(await to.core.exportDictionary()).toEqual(exported);
 });
 
-test("a text of more than 200 characters stays out, and comes back cut", async () => {
+test("a very long word does not hold the core", async () => {
   const { core } = coreWith();
-  const long = "v".repeat(200);
-  const imported = await core.importDictionary(
-    file(term(`${long}x`, "vortena"), term("Vortana", `${long}x`), term(long)),
-  );
-  expect(imported).toMatchObject({
-    added: 2,
-    refused: [
-      { spelling: `${long}…`, refusal: { type: "too-long", heardForm: null } },
-      {
-        spelling: "Vortana",
-        refusal: { type: "too-long", heardForm: `${long}…` },
-      },
-    ],
-  });
-  expect((await core.dictionary()).map(({ spelling }) => spelling)).toEqual([
-    "Vortana",
-    long,
-  ]);
-});
+  const word = "v".repeat(100_000);
+  const dots = `${".".repeat(100_000)}v${".".repeat(100_000)}v`;
+  const imported = core.importDictionary(file(term("Vortana", word, dots)));
+  expect(await imported).toMatchObject({ added: 1, refused: [] });
+}, 1_000);
 
 test("what one device exports, another imports in full", async () => {
   const from = coreWith(kaelith, {

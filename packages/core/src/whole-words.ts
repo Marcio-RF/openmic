@@ -20,8 +20,8 @@ export const WITHOUT_SPACES = "Han Hiragana Katakana Thai Lao Khmer Myanmar"
   .map((script) => `\\p{Script=${script}}`)
   .join("");
 
-/** One character that is part of a word. JS `\b` only knows those of ASCII. */
-const IN_WORD = `(?:[^\\s\\p{P}\\p{S}\\p{C}${WITHOUT_SPACES}]|_)`;
+/** A pattern: one character of a word. JS `\b` only knows those of ASCII. */
+export const IN_WORD = `(?:[^\\s\\p{P}\\p{S}\\p{C}${WITHOUT_SPACES}]|_)`;
 const HYPHEN = "[-\u2010\u2011]";
 
 /**
@@ -54,8 +54,8 @@ function wholeWord(words: string): string {
   ].join("");
 }
 
-/** Tells whether the text has a word or expression, in any case. */
-export function wordsOf(text: string): (words: string) => boolean {
+/** Gives what tells whether the text has a word or expression, in any case. */
+export function wordTester(text: string): (words: string) => boolean {
   const key = wordKey(text);
   const composed = text.normalize("NFC");
   return (words) =>

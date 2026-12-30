@@ -22,6 +22,8 @@ export type OptionsState =
       failed: SettingsChange | null;
     };
 
+type ChangeFrom = (settings: Settings) => SettingsChange;
+
 /** The options of the user, from any window, the tray or the FAB. */
 export interface Options {
   /** The same object until something changes. */
@@ -30,8 +32,12 @@ export interface Options {
   subscribe: (onChange: () => void) => () => void;
   /** Once, when the app opens: it then follows the options. Never rejects. */
   start: () => Promise<void>;
-  /** Never rejects. */
-  change: (change: SettingsChange) => Promise<void>;
+  /**
+   * One at a time, in the order they come. A change that is made from what the
+   * settings have must be a function, which gets them with all the changes before
+   * it: those on the screen may be older. Never rejects.
+   */
+  change: (change: SettingsChange | ChangeFrom) => Promise<void>;
 }
 
 export function createOptions({
@@ -52,13 +58,24 @@ export function createOptions({
     show({ type: "ready", settings, startsWithWindows, failed: null });
   }
 
-  async function change(change: SettingsChange) {
+  async function store(change: SettingsChange) {
     try {
       await follow(await core.changeSettings(change));
     } catch {
       if (state.type === "ready") show({ ...state, failed: change });
     }
   }
+
+  let last = Promise.resolve();
+  /** Runs it when those before it ended. It must never reject. */
+  const inTurn = (task: () => Promise<void>) => (last = last.then(task));
+
+  const change: Options["change"] = (change) =>
+    inTurn(async () => {
+      if (typeof change !== "function") await store(change);
+      // Without the settings, there is nothing to make a change from.
+      else if (state.type === "ready") await store(change(state.settings));
+    });
 
   return {
     state: () => state,
@@ -68,14 +85,15 @@ export function createOptions({
         listeners.delete(onChange);
       };
     },
-    async start() {
-      try {
-        await listen((wanted) => void change(wanted));
-        await follow(await core.settings());
-      } catch {
-        show({ type: "unreadable" });
-      }
-    },
+    start: () =>
+      inTurn(async () => {
+        try {
+          await listen((wanted) => void change(wanted));
+          await follow(await core.settings());
+        } catch {
+          show({ type: "unreadable" });
+        }
+      }),
     change,
   };
 }

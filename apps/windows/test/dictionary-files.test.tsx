@@ -249,8 +249,6 @@ const refusals: ImportRefusal[] = [
       spelling: "Kaelith",
     },
   },
-  { spelling: "Vortana", refusal: { type: "too-long", heardForm: null } },
-  { spelling: "Vortana", refusal: { type: "too-long", heardForm: "vorte…" } },
 ];
 
 test.each(["pt-BR", "en"] as const)(
@@ -261,8 +259,7 @@ test.each(["pt-BR", "en"] as const)(
       const { refusal } = each;
       expect(message).toContain(each.spelling);
       if ("spelling" in refusal) expect(message).toContain(refusal.spelling);
-      if ("heardForm" in refusal)
-        expect(message).toContain(refusal.heardForm ?? "");
+      if ("heardForm" in refusal) expect(message).toContain(refusal.heardForm);
       return message;
     });
     expect(new Set(messages).size).toBe(refusals.length);

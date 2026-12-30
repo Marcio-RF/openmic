@@ -20,6 +20,7 @@
     "operation": "observeCorrection",
     "input": {
       "insertedText": "Fala com a Caelite amanhã.",
+      "fieldTextBefore": "Oi, Renata! Fala com a Caelite amanhã. Abraço",
       "fieldText": "Oi, Renata! Fala com a Kaelith amanhã. Abraço"
     }
   },

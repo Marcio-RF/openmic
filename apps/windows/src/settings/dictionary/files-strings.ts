@@ -54,10 +54,6 @@ export const filesStrings = defineStrings({
           return `${form(refusal.heardForm)}: é uma palavra comum ou um número.`;
         case "heard-form-taken":
           return `${form(refusal.heardForm)}: já é do Termo “${refusal.spelling}”.`;
-        case "too-long":
-          return refusal.heardForm === null
-            ? `O Termo “${spelling}”: é longo demais.`
-            : `${form(refusal.heardForm)}: é longa demais.`;
       }
     },
   },
@@ -113,10 +109,6 @@ export const filesStrings = defineStrings({
           return `${form(refusal.heardForm)}: it is a common word or a number.`;
         case "heard-form-taken":
           return `${form(refusal.heardForm)}: it already belongs to the term “${refusal.spelling}”.`;
-        case "too-long":
-          return refusal.heardForm === null
-            ? `The term “${spelling}”: it is too long.`
-            : `${form(refusal.heardForm)}: it is too long.`;
       }
     },
   },

@@ -20,8 +20,9 @@ use crate::{
     threads::{self, ThreadName},
 };
 
-/// Much more than the core takes, which has its own limit.
-const MAX_BYTES: u64 = 4_000_000;
+/// The Dicionário has no limit, so this is only for a file that is of something
+/// else: a Termo takes some 200 bytes, so 150,000 of them still fit.
+const MAX_BYTES: u64 = 32_000_000;
 
 /// What came of the dialog to open a file.
 #[derive(Debug, PartialEq, Serialize)]
@@ -164,6 +165,21 @@ mod tests {
             assert_eq!(read(&path).unwrap(), OpenedFile::Opened { content });
         }
         assert_eq!(folder.names(), ["Dicionário.json"]);
+    }
+
+    #[test]
+    fn a_dicionario_larger_than_any_user_has_is_opened_again() {
+        let folder = Folder::new("large");
+        let path = folder.0.join("a.json");
+        let term = |number: usize| {
+            let forms = ["a", "b", "c"].map(|form| format!("forma ouvida {number} {form}"));
+            let spelling = format!("Termo do usuário {number}");
+            json!({ "spelling": spelling, "heardForms": forms, "origin": "manual" })
+        };
+        let content = json!({ "terms": (0..50_000).map(term).collect::<Vec<_>>() });
+        write(&path, &content).unwrap();
+        // Without the text of the file in the failure.
+        assert!(read(&path).unwrap() == OpenedFile::Opened { content });
     }
 
     #[test]

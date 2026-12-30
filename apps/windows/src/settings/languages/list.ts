@@ -1,5 +1,6 @@
 import { VERIFIED_LANGUAGES, WHISPER_LANGUAGES } from "@openmic/core";
 import type { Language } from "../../language";
+import type { Options } from "../general/options";
 
 /** The order is that of the preference: the first is the Idioma principal. */
 export function moveUp(
@@ -17,6 +18,35 @@ export function remove(
   language: string,
 ): string[] {
   return languages.filter((each) => each !== language);
+}
+
+/** What the user does with the list. */
+export interface LanguageActions {
+  add: (language: string) => Promise<void>;
+  moveUp: (language: string) => Promise<void>;
+  remove: (language: string) => Promise<void>;
+}
+
+/**
+ * Each one changes the list that is there by then, and not the one on the screen,
+ * which a quick click may find without the change of the click before.
+ */
+export function languageActions(
+  options: Pick<Options, "change">,
+): LanguageActions {
+  const change = (edit: (languages: string[]) => string[]) =>
+    options.change(({ languages }) => ({ languages: edit(languages) }));
+  return {
+    add: (language) =>
+      change((languages) => [...new Set([...languages, language])]),
+    moveUp: (language) => change((languages) => moveUp(languages, language)),
+    remove: (language) =>
+      change((languages) => {
+        const left = remove(languages, language);
+        // There is always an Idioma principal.
+        return left.length > 0 ? left : languages;
+      }),
+  };
 }
 
 export const isVerified = (language: string): boolean =>

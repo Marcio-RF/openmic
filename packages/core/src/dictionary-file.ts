@@ -1,3 +1,4 @@
+import { commonWordTester } from "./common-words";
 import {
   heardFormRefusal,
   takenBy,
@@ -29,10 +30,7 @@ export type DictionaryFile = {
 export type ImportRefusal = {
   /** Of the Termo that was refused, or that is left without the Forma ouvida. */
   spelling: string;
-  refusal:
-    | Exclude<TermRefusal, { type: "repeated-spelling" | "not-found" }>
-    /** The texts come cut. The one that is too long is the spelling if null. */
-    | { type: "too-long"; heardForm: string | null };
+  refusal: Exclude<TermRefusal, { type: "repeated-spelling" | "not-found" }>;
 };
 
 export type DictionaryImport =
@@ -51,19 +49,10 @@ export type DictionaryImport =
   /** Nothing changed: it is not a file of a Dicionário, or a part is wrong. */
   | { type: "invalid" }
   /** Nothing changed: a newer app made it. */
-  | { type: "newer-version" }
-  /** Nothing changed: it has more than anybody would write. */
-  | { type: "too-large" };
+  | { type: "newer-version" };
 
 const FORMAT = "openmic-dictionary";
 const VERSION = 1;
-/**
- * In a file, of spellings and Formas ouvidas together. No Ditado ends while they
- * are checked, which takes about a second for this many.
- */
-const MAX_TEXTS = 5_000;
-/** Of a spelling or Forma ouvida, in characters. */
-const MAX_LENGTH = 200;
 
 export async function exportDictionary(
   dictionary: Dictionary,
@@ -95,7 +84,11 @@ export async function importDictionary(
   });
 }
 
-/** The file may have anything, so all of it is checked before anything goes in. */
+/**
+ * The file may have anything, so all of it is checked before anything goes in. It
+ * may also have any size, because the Dicionário has no limit: the platform only
+ * refuses a file that is far larger than one of a Dicionário.
+ */
 function readFile(
   file: JsonValue,
 ): { terms: FileTerm[] } | Exclude<DictionaryImport, { type: "imported" }> {
@@ -106,11 +99,7 @@ function readFile(
   }
   if (version !== VERSION || !Array.isArray(terms) || !terms.every(isFileTerm))
     return { type: "invalid" };
-  const texts = terms.reduce(
-    (sum, term) => sum + 1 + term.heardForms.length,
-    0,
-  );
-  return texts > MAX_TEXTS ? { type: "too-large" } : { terms };
+  return { terms };
 }
 
 function isFileTerm(term: JsonValue): term is FileTerm {
@@ -134,11 +123,12 @@ function join(
   now: number,
 ) {
   const taken = takenBy(stored);
+  const isCommon = commonWordTester();
   const terms = [...stored];
   const byKey = new Map(terms.map((term) => [wordKey(term.spelling), term]));
   const refused: ImportRefusal[] = [];
   const refuse = (spelling: string, refusal: ImportRefusal["refusal"]) => {
-    refused.push({ spelling: cut(spelling), refusal });
+    refused.push({ spelling, refusal });
   };
 
   const placed: { term: Term; heardForms: string[] }[] = [];
@@ -166,9 +156,7 @@ function join(
     for (const form of tidyHeardForms({ spelling, heardForms })) {
       const key = wordKey(form);
       if (taken.heardForms.get(key) === spelling) continue;
-      const refusal = isTooLong(form)
-        ? ({ type: "too-long", heardForm: cut(form) } as const)
-        : heardFormRefusal(form, taken);
+      const refusal = heardFormRefusal(form, taken, isCommon);
       // In another case, its own spelling is worth replacing.
       if (
         refusal &&
@@ -198,12 +186,7 @@ function spellingRefusal(
   replacedBy: string | undefined,
 ): ImportRefusal["refusal"] | null {
   if (spelling === "") return { type: "no-spelling" };
-  if (isTooLong(spelling)) return { type: "too-long", heardForm: null };
   return replacedBy === undefined
     ? null
     : { type: "spelling-is-heard-form", spelling: replacedBy };
 }
-
-const isTooLong = (text: string) => text.length > MAX_LENGTH;
-const cut = (text: string) =>
-  isTooLong(text) ? `${text.slice(0, MAX_LENGTH)}…` : text;

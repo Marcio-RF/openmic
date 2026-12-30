@@ -18,7 +18,7 @@ use crate::{
     gesture::Gesture,
     insertion::{self, Attempt, CopyError, Desktop, Origin, Outcome, Refusal, Window},
     log_file::{self, Line},
-    observation,
+    observation::{self, Corrected},
     recorder::{self, Audio, Audios},
     session::{
         DONE_TIME, DictatedText, Effect, Id, NOTICE_TIME, Session, Sound, Step, Wait, WidgetState,
@@ -64,7 +64,7 @@ pub trait Platform: Send + Sync + 'static {
     fn ask_core(&self, id: Id, audio: Id, duration: Duration);
 
     /// The core compares both texts, and nothing comes back.
-    fn tell_core_corrected(&self, inserted: DictatedText, field: String);
+    fn tell_core_corrected(&self, inserted: DictatedText, field: Corrected);
 
     /// A new one for each step of an insertion, in the thread of that step, and for
     /// each observation.
@@ -445,8 +445,8 @@ impl<P: Platform> Dictation<P> {
     fn observe(&self, id: Id, window: Window, field: &[i32], text: DictatedText) {
         let goes_on = || self.lock().session.is_last(id);
         let mut desktop = self.platform.desktop();
-        if let Some(now) = observation::observe(&mut desktop, window, field, goes_on) {
-            self.platform.tell_core_corrected(text, now);
+        if let Some(corrected) = observation::observe(&mut desktop, window, field, goes_on) {
+            self.platform.tell_core_corrected(text, corrected);
         }
     }
 }
@@ -566,7 +566,8 @@ mod tests {
         Inserted(Outcome),
         Copied(String),
         /// The inserted text, and that of the field.
-        Corrected(String, String),
+        /// The text of the Ditado, and that of the field before and after.
+        Corrected(String, String, String),
     }
 
     /// Records with the real recorder, and pastes into an app that takes the text.
@@ -782,8 +783,12 @@ mod tests {
             }
         }
 
-        fn tell_core_corrected(&self, inserted: DictatedText, field: String) {
-            self.did("tell_core_corrected", Done::Corrected(inserted.0, field));
+        fn tell_core_corrected(&self, inserted: DictatedText, field: Corrected) {
+            let Corrected { before, now } = field;
+            self.did(
+                "tell_core_corrected",
+                Done::Corrected(inserted.0, before, now),
+            );
         }
 
         fn desktop(&self) -> TestDesktop {
@@ -1300,7 +1305,7 @@ mod tests {
         let desktop = FakeDesktop::default().then_text(5_000, "Antes. Segredo");
         let fixture = followed_by(desktop, None);
         until(|| fixture.platform.running.load(Ordering::SeqCst) == 0);
-        let corrected = Done::Corrected(TEXT.into(), "Antes. Segredo".into());
+        let corrected = Done::Corrected(TEXT.into(), "Antes. ".into(), "Antes. Segredo".into());
         assert_eq!(corrections(&fixture), [corrected]);
     }
 

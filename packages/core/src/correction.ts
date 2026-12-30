@@ -1,14 +1,19 @@
 import { isCommonWord } from "./common-words";
 import type { Dictionary, Term } from "./dictionary";
-import { WITHOUT_SPACES } from "./whole-words";
+import { IN_WORD, WITHOUT_SPACES } from "./whole-words";
 
 /** What the user made of a text that a Ditado put in a field. */
 export interface Correction {
   /** The text of the Ditado, as it went in. */
   insertedText: string;
   /**
-   * What is in the field now. Of a long one, only a part, which must begin and
-   * end with a whole word.
+   * What was in the field right after that, with the inserted text, before the
+   * user changed anything. It tells the words of the Ditado from those around.
+   */
+  fieldTextBefore: string;
+  /**
+   * What is in the field now. Of a long one, here and above, only a part, which
+   * must begin and end with a whole word.
    */
   fieldText: string;
 }
@@ -21,6 +26,12 @@ const FEWEST_LETTERS = 3;
  * 20,000 characters. More would hold the core for too long, so nothing is learned.
  */
 const MOST_PAIRS = 2_000_000;
+
+/**
+ * How many words on each side of the inserted text are looked for with it. They
+ * hold the place of their own, so that none is taken for a dictated one.
+ */
+const WORDS_AROUND = 20;
 
 /** Stores each new spelling. Gives the Termos that went in. */
 export async function learnFrom(
@@ -43,32 +54,45 @@ export async function learnFrom(
 /**
  * The new spellings of the dictated words that the user corrected, each one once.
  *
- * It finds the inserted text among the words of the field, with what changed in
- * it. A word like the dictated one counts anywhere. One that is not like it only
- * counts alone between two words that stayed, or it could be of a sentence that
- * was written again, or of the text around.
+ * It finds the inserted text, and some words around it, among the words that the
+ * field has now, with what changed in them. A word like the dictated one counts
+ * anywhere. One that is not like it only counts alone between two words that
+ * stayed, or it could be of a sentence that was written again.
  */
 export function correctedSpellings({
   insertedText,
+  fieldTextBefore,
   fieldText,
 }: Correction): string[] {
-  const inserted = wordsOf(insertedText);
+  const before = wordsOf(fieldTextBefore);
   const field = wordsOf(fieldText);
-  if (inserted.length * field.length > MOST_PAIRS) return [];
-  const pairs = pairsOf(inserted, field);
+  const place = placeOf(wordsOf(insertedText), before, field);
+  if (!place) return [];
+  const firstAround = Math.max(0, place.from - WORDS_AROUND);
+  const words = before.slice(firstAround, place.to + WORDS_AROUND);
+  const dictated = {
+    from: place.from - firstAround,
+    to: place.to - firstAround,
+  };
+  if (words.length * field.length > MOST_PAIRS) return [];
+  const pairs = pairsOf(words, field);
   const first = pairs[0];
   const last = pairs.at(-1);
   if (!first || !last) return [];
 
+  const isDictated = ({ from, to }: Place) =>
+    from >= dictated.from && to <= dictated.to;
   /** The word that stands between the two in the place of a dictated one. */
   const alone = (
     { to, end }: Pick<Pair, "to" | "end">,
     { from, at }: Pick<Pair, "from" | "at">,
-  ) => (from - to === 1 && at - end === 1 ? field[end] : undefined);
+  ) =>
+    from - to === 1 && at - end === 1 && isDictated({ from: to, to: from })
+      ? field[end]
+      : undefined;
 
-  const kept = pairs.reduce((sum, { from, to }) => sum + to - from, 0);
   // Most of it was deleted or written again.
-  if (kept * 2 < inserted.length) return [];
+  if (!isMostOf(dictated, pairs)) return [];
   const isFound =
     pairs.some(({ isSame }) => isSame) ||
     first.at === 0 ||
@@ -77,18 +101,67 @@ export function correctedSpellings({
   if (!isFound) return [];
 
   const corrected: (Word | undefined)[] = [];
-  const ends = { from: inserted.length, at: field.length };
-  let before = { to: 0, end: 0 };
+  const ends = { from: words.length, at: field.length };
+  let previous = { to: 0, end: 0 };
   for (const pair of pairs) {
-    corrected.push(alone(before, pair));
+    corrected.push(alone(previous, pair));
     // One word that became two is no spelling of a word.
-    if (!pair.isSame && pair.end - pair.at === 1)
+    if (!pair.isSame && pair.end - pair.at === 1 && isDictated(pair))
       corrected.push(field[pair.at]);
-    before = pair;
+    previous = pair;
   }
-  corrected.push(alone(before, ends));
+  corrected.push(alone(previous, ends));
   const spellings = corrected.flatMap((word) => (word ? [word.text] : []));
   return spellings.filter(isWorthLearning);
+}
+
+/** Positions of words, without the last one. */
+interface Place {
+  from: number;
+  to: number;
+}
+
+/**
+ * Where the inserted text was in the field before the user changed it. If it was
+ * there more than once, it is the one that changed.
+ */
+function placeOf(
+  inserted: readonly Word[],
+  before: readonly Word[],
+  field: readonly Word[],
+): Place | null {
+  const { length } = inserted;
+  if (length === 0 || length * before.length > MOST_PAIRS) return null;
+  const firstChange = before.findIndex(
+    ({ key }, index) => key !== field[index]?.key,
+  );
+  let place: Place | null = null;
+  for (let from = 0; from + length <= before.length; from++) {
+    if (!inserted.every(({ key }, index) => key === before[from + index]?.key))
+      continue;
+    place = { from, to: from + length };
+    if (place.to > firstChange) break;
+  }
+  if (place) return place;
+
+  // The app may have changed it, or the part that was read may not have all of it.
+  const pairs = pairsOf(inserted, before);
+  const first = pairs[0];
+  const last = pairs.at(-1);
+  if (!first || !last || !isMostOf({ from: 0, to: length }, pairs)) return null;
+  return {
+    from: Math.max(0, first.at - first.from),
+    to: Math.min(before.length, last.end + length - last.to),
+  };
+}
+
+/** Whether at least half of the words of the place are in the pairs. */
+function isMostOf(place: Place, pairs: readonly Pair[]): boolean {
+  const found = pairs.reduce((sum, { from, to }) => {
+    const both = Math.min(to, place.to) - Math.max(from, place.from);
+    return sum + Math.max(0, both);
+  }, 0);
+  return found * 2 >= place.to - place.from;
 }
 
 function isWorthLearning(spelling: string): boolean {
@@ -112,7 +185,6 @@ interface Word {
   mask: number;
 }
 
-const IN_WORD = `(?:(?![${WITHOUT_SPACES}])[\\p{L}\\p{M}\\p{N}_])`;
 /**
  * A word goes on after a hyphen, an apostrophe or an @, and after a point that
  * no new sentence follows. In a script without spaces, nothing tells where a word
@@ -195,12 +267,9 @@ function distance(one: string, other: string): number {
   return row[other.length] ?? 0;
 }
 
-/** Dictated words, and what stands for them in the field. */
-interface Pair {
-  /** The positions of the dictated words, without the last one. */
-  from: number;
-  to: number;
-  /** Those of the words in the field. */
+/** Words of a text, and what stands for them in the field. */
+interface Pair extends Place {
+  /** The positions of the words in the field, without the last one. */
   at: number;
   end: number;
   isSame: boolean;
@@ -226,19 +295,19 @@ const COST = { deleted: 2, added: 2, other: 3, alike: 1, joined: 1.5 };
 const DIFFERENCE_COST = 2;
 
 /**
- * The cheapest way to make a part of the field out of the inserted text: an
- * alignment of all of the one with any part of the other.
+ * The cheapest way to make a part of the field out of the text: an alignment of
+ * all of the one with any part of the other.
  */
-function pairsOf(inserted: readonly Word[], field: readonly Word[]): Pair[] {
+function pairsOf(text: readonly Word[], field: readonly Word[]): Pair[] {
   const width = field.length + 1;
-  const steps = new Uint8Array((inserted.length + 1) * width);
+  const steps = new Uint8Array((text.length + 1) * width);
   // What comes before the text in the field costs nothing.
   let row = new Float64Array(width);
   let twoAbove = row;
-  inserted.forEach((word, index) => {
+  text.forEach((word, index) => {
     const i = index + 1;
     const next = new Float64Array(width);
-    const wordBefore = inserted[index - 1];
+    const wordBefore = text[index - 1];
     const fromOne = remembered((now) => difference(word, now));
     const fromTwo = remembered((now) =>
       wordBefore ? differenceJoined(wordBefore, word, now) : null,
@@ -291,7 +360,7 @@ function pairsOf(inserted: readonly Word[], field: readonly Word[]): Pair[] {
   // Nor does what comes after it.
   let at = row.indexOf(row.reduce((least, cost) => Math.min(least, cost)));
   const pairs: Pair[] = [];
-  for (let i = inserted.length; i > 0;) {
+  for (let i = text.length; i > 0;) {
     const { name, words, now } = STEPS[steps[i * width + at] ?? 0] ?? STEPS[0];
     if (name !== "deleted" && name !== "added" && name !== "other") {
       const isSame = name === "same";

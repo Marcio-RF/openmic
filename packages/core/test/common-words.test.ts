@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { isCommonWord } from "../src/common-words";
+import { commonWordTester, isCommonWord } from "../src/common-words";
 
 const words = (text: string) => text.split(" ");
 
@@ -11,7 +11,9 @@ test.each([
   ],
   [
     "Portuguese verbs",
-    words("falei digitamos agendou enviaram revisando faríamos coubesse feito"),
+    words(
+      "digitaríamos falei digitamos agendou enviaram revisando faríamos coubesse feito",
+    ),
   ],
   ["verbs with a pronoun", words("mandou-me fazê-lo disse-lhe reuni-los")],
   ["English", words("the meeting children wrote better I Monday")],
@@ -24,6 +26,8 @@ test.each([
   ["numbers and signs", ["10", "2,5", "-", "..."]],
 ])("%s: they are common", (_, common) => {
   expect(common.filter((word) => !isCommonWord(word))).toEqual([]);
+  const isCommon = commonWordTester();
+  expect(common.filter((word) => !isCommon(word))).toEqual([]);
 });
 
 test.each([
@@ -33,4 +37,5 @@ test.each([
   ["other scripts", ["Шевченко", "渋谷"]],
 ])("%s: they are not common", (_, uncommon) => {
   expect(uncommon.filter(isCommonWord)).toEqual([]);
+  expect(uncommon.filter(commonWordTester())).toEqual([]);
 });

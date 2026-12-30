@@ -51,9 +51,11 @@ const RECORDING_LIMIT: Duration = Duration::from_secs(20);
 const ORIGIN_LIMIT: Duration = Duration::from_secs(5);
 /// One read of the field (1.5 s), so 1.5 s are left over.
 const PASSWORD_CHECK_LIMIT: Duration = Duration::from_secs(3);
-/// The core has its own time limits. This is only for a webview that does not
+/// The core has its own time limits. Two transcriptions, each with two models of
+/// 15 s, and the Limpeza of 5 minutes of speech (12 s) are 72 s, so 8 s are left
+/// over for what it reads and writes. It only runs out for a webview that does not
 /// work.
-const ANSWER_LIMIT: Duration = Duration::from_secs(60);
+const ANSWER_LIMIT: Duration = Duration::from_secs(80);
 /// The release of the keys (1.05 s), the search for the field (3.05 s), the
 /// clipboard (0.52 s), another read of the field (1.5 s), the confirmation
 /// (3.55 s), the clipboard again (0.52 s) and up to 5 lines in the log (2.5 s)
@@ -815,7 +817,13 @@ impl Session {
             }
             Step::Origin => self.on_origin(id, Err(Refusal::NotResponding)),
             Step::PasswordCheck => self.on_password_check(id, false),
-            Step::Answer => self.on_answer(id, now, Failure::Silence.into()),
+            // The core may still be at work. Its text goes nowhere, so it must not go
+            // to the Histórico, and a retry asks for another one.
+            Step::Answer => {
+                let mut effects = vec![Effect::TellCoreCancelled(id)];
+                effects.extend(self.on_answer(id, now, Failure::Silence.into()));
+                effects
+            }
             Step::Insertion => self.on_inserted(id, Err(Failure::InsertionDied)),
             Step::Copy => self.on_copied(id, false),
         }
@@ -2558,6 +2566,8 @@ mod tests {
             let_pass(&mut session, Step::Answer),
             [
                 Effect::ReportNoAnswer(Step::Answer),
+                // Or a late text would still go to the Histórico.
+                Effect::TellCoreCancelled(1),
                 Effect::Report(Failure::Silence)
             ]
         );
@@ -2675,10 +2685,15 @@ mod tests {
             + retry
             + desktop::FIELD_READ_LIMIT
             + clipboard(desktop::CLIPBOARD_LIMIT);
+        // Those of the core: `TRANSCRIPTION_TIMEOUT_MS` in `transcription.ts`, for
+        // two models in each of two transcriptions, and `timeLimitMs` in `cleanup.ts`.
+        let cleanup = Duration::from_secs(3) + (LONGEST_RECORDING - Duration::from_secs(30)) / 30;
+        let answer = Duration::from_secs(15) * 2 * 2 + cleanup;
         for (step, longest) in [
             (Step::Recording, Step::Microphone.limit() + LINE * 4),
             (Step::Origin, field),
             (Step::PasswordCheck, desktop::FIELD_READ_LIMIT),
+            (Step::Answer, answer),
             (Step::Insertion, insertion + LINE * 5),
             (Step::Copy, clipboard(desktop::COPY_LIMIT) + LINE * 3),
         ] {

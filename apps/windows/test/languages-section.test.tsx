@@ -16,6 +16,7 @@ import {
 } from "../src/settings/general/options.ts";
 import { LanguagesSection } from "../src/settings/languages/LanguagesSection.tsx";
 import {
+  languageActions,
   languageName,
   languagesToAdd,
   moveUp,
@@ -120,6 +121,46 @@ describe("the list", () => {
     const html = render(await openedApp(new FakeStorage({ settings })));
     expect(html).toContain("could not be read");
     expect(html).not.toContain("<button");
+  });
+});
+
+describe("clicks that come before the last change is stored", () => {
+  /** Three languages, and what is stored after the clicks. */
+  async function after(
+    click: (actions: ReturnType<typeof languageActions>) => Promise<unknown>[],
+    languages = ["pt", "en", "de"],
+  ) {
+    const options = await openedApp();
+    await options.change({ languages });
+    await Promise.all(click(languageActions(options)));
+    const state = options.state();
+    if (state.type !== "ready") throw new Error(state.type);
+    expect(state.failed).toBeNull();
+    return state.settings.languages;
+  }
+
+  test("none undoes another", async () => {
+    expect(
+      await after(({ add, remove }) => [remove("pt"), remove("de"), add("fr")]),
+    ).toEqual(["en", "fr"]);
+    expect(await after(({ moveUp }) => [moveUp("de"), moveUp("de")])).toEqual([
+      "de",
+      "pt",
+      "en",
+    ]);
+  });
+
+  test("the same language is only added once", async () => {
+    expect(await after(({ add }) => [add("fr"), add("fr")], ["pt"])).toEqual([
+      "pt",
+      "fr",
+    ]);
+  });
+
+  test("the last language stays", async () => {
+    expect(
+      await after(({ remove }) => [remove("pt"), remove("en")], ["pt", "en"]),
+    ).toEqual(["en"]);
   });
 });
 

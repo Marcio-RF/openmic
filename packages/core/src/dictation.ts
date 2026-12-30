@@ -118,6 +118,9 @@ async function dictate(
   { audioRef, durationMs }: Recording,
   cancellation: Cancellation,
 ): Promise<DictationResult> {
+  const stopIfCancelled = () => {
+    if (cancellation.cancelled) throw new DictationCancelled();
+  };
   const terms = await dictionary.forDictation();
   const prompt = promptOf(terms.spellings);
   const transcription = await transcribeForUser(
@@ -130,10 +133,11 @@ async function dictate(
           choices: models.transcription,
           status,
           trace: trace.transcription,
+          stopIfCancelled,
         },
         { audioRef, language, prompt },
       );
-      stopIfCancelled(cancellation);
+      stopIfCancelled();
       return transcription;
     },
   );
@@ -155,10 +159,16 @@ async function dictate(
 
   const cleanedText = await cleanUp(
     ports,
-    { step: "cleanup", choices: models.cleanup, status, trace: trace.cleanup },
+    {
+      step: "cleanup",
+      choices: models.cleanup,
+      status,
+      trace: trace.cleanup,
+      stopIfCancelled,
+    },
     { text: rawText, language, durationMs, spellings: terms.spellings },
   );
-  stopIfCancelled(cancellation);
+  stopIfCancelled();
   const cleaned = cleanedText !== null;
   const warnings = cleaned
     ? []
@@ -168,7 +178,7 @@ async function dictate(
   const texts = { text: cleanedText ?? rawText, rawText, language, cleaned };
   const isKept = await history.takesTexts();
   // From here to the result nothing waits, so no cancellation is missed.
-  stopIfCancelled(cancellation);
+  stopIfCancelled();
   dictionary.noteUse(texts.text);
   return {
     type: "text",
@@ -176,10 +186,6 @@ async function dictate(
     warnings,
     ...(isKept && { historyId: history.add(texts) }),
   };
-}
-
-function stopIfCancelled({ cancelled }: Cancellation): void {
-  if (cancelled) throw new DictationCancelled();
 }
 
 /** For after the Limpeza, which finds out whether it has any model left. */

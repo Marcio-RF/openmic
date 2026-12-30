@@ -212,6 +212,7 @@ describe("the Termos aprendidos", () => {
   const learn = (core: Core, from: string, to: string) =>
     core.observeCorrection({
       insertedText: `Fala com ${from} hoje`,
+      fieldTextBefore: `Fala com ${from} hoje`,
       fieldText: `Fala com ${to} hoje`,
     });
 
@@ -300,6 +301,7 @@ test("what is of the user in the list is hidden in the output of dev-check", asy
   const { core, list } = await sectionWith(kaelith);
   await core.observeCorrection({
     insertedText: "Fala com Soraide hoje",
+    fieldTextBefore: "Fala com Soraide hoje",
     fieldText: "Fala com Zoraide hoje",
   });
   await list.reload();
@@ -360,3 +362,21 @@ test.each(["pt-BR", "en"] as const)(
     expect(new Set(messages).size).toBe(Object.keys(refusals).length);
   },
 );
+
+test("the region of the messages is there before any of them", async () => {
+  const region = '<div role="status">';
+  const { core } = await sectionWith(openMic);
+  const list = createTermList(core);
+  expect(render(list)).toBe(`${region}</div>`);
+  await settled();
+  expect(render(list)).toContain(`${region}</div>`);
+
+  const unreadable = createTermList({
+    ...core,
+    dictionary: () => Promise.reject(new Error("unreadable")),
+  });
+  await settled();
+  const html = render(unreadable);
+  expect(html.startsWith(`${region}<p class="warning">`)).toBe(true);
+  expect(text(html)).toContain("could not be read");
+});

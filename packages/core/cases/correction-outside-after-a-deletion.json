@@ -1,0 +1,13 @@
+{
+  "base": "correction-one-word",
+  "description": "A word after the inserted text is not learned when the dictated word next to it is deleted, even if they are alike",
+  "change": {
+    "call.input": {
+      "insertedText": "vou à reunião com Marina",
+      "fieldTextBefore": "vou à reunião com Marina Mariana disse que sim ontem",
+      "fieldText": "vou à reunião com Mariana disse que sim ontem"
+    },
+    "expect.result.value": []
+  },
+  "remove": ["expect.documents.dictionary"]
+}

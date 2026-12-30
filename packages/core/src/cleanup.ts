@@ -112,7 +112,10 @@ function maxTokens(text: string, parameters: ModelParameters): number {
   return (words + withoutSpaces) * 3 + 64 + reasoning;
 }
 
-/** 3 s for up to 30 s of speech, and 1 s more for each 30 s that start. */
+/**
+ * 3 s for up to 30 s of speech, and 1 s more for each 30 s that start. It also counts
+ * for `ANSWER_LIMIT`, as in `transcription.ts`.
+ */
 function timeLimitMs(durationMs: number): number {
   const extraSpeechMs = Math.max(0, durationMs - 30_000);
   return 3_000 + Math.ceil(extraSpeechMs / 30_000) * 1_000;
