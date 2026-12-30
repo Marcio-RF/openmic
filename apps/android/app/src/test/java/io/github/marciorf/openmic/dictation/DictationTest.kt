@@ -123,6 +123,17 @@ class DictationTest {
         dictation.onAct()
         assertEquals(listOf("open microphone settings"), platform.events)
         assertEquals(WidgetState.Fab, dictation.state)
+        // Unlike one with an audio, it does not wait for the user to come back.
+        dictation.onFab(CLOSED)
+        dictation.onFab(PLACE)
+        assertEquals(WidgetState.Fab, dictation.state)
+
+        dictation.onTouch()
+        assertEquals(Failed(Problem.Microphone), dictation.state)
+        platform.mayRecord = true
+        dictation.onTouch()
+        dictation.onCancel()
+        assertEquals("another Ditado ends the error", WidgetState.Fab, dictation.state)
     }
 
     @Test
