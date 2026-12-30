@@ -15,6 +15,8 @@ const COMMANDS: &[&str] = &[
     "read_document",
     "write_document",
     "copy_text",
+    "save_dictionary_file",
+    "open_dictionary_file",
     "apply_settings",
     "finish_dictation",
     "record_diagnosis",

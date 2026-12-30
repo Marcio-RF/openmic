@@ -1,0 +1,30 @@
+{
+  "base": "dictionary-list",
+  "description": "One Termo without the shape of the format makes the whole file invalid",
+  "change": {
+    "call": {
+      "operation": "importDictionary",
+      "input": {
+        "format": "openmic-dictionary",
+        "version": 1,
+        "terms": [
+          {
+            "spelling": "Vortana",
+            "heardForms": [],
+            "origin": "manual"
+          },
+          {
+            "spelling": "Bentivar",
+            "heardForms": "benti var",
+            "origin": "manual"
+          }
+        ]
+      }
+    },
+    "expect.result": {
+      "value": {
+        "type": "invalid"
+      }
+    }
+  }
+}

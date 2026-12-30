@@ -1,0 +1,175 @@
+{
+  "base": "dictionary-list",
+  "description": "What the user could not add by hand stays out, and the rest of the file goes in",
+  "change": {
+    "call": {
+      "operation": "importDictionary",
+      "input": {
+        "format": "openmic-dictionary",
+        "version": 1,
+        "terms": [
+          {
+            "spelling": "Vortana",
+            "heardForms": [
+              "casa",
+              "123",
+              "open mike",
+              "OPENMIC",
+              "bentivar",
+              "vortena"
+            ],
+            "origin": "manual"
+          },
+          {
+            "spelling": " \n",
+            "heardForms": ["vazio lá"],
+            "origin": "manual"
+          },
+          {
+            "spelling": "Open Mike",
+            "heardForms": ["open maique"],
+            "origin": "manual"
+          },
+          {
+            "spelling": "Kaelith",
+            "heardForms": ["vortena", "quei lite"],
+            "origin": "manual"
+          },
+          {
+            "spelling": "Bentivar",
+            "heardForms": [],
+            "origin": "manual"
+          }
+        ]
+      }
+    },
+    "expect.result": {
+      "value": {
+        "type": "imported",
+        "terms": [
+          {
+            "spelling": "Kaelith",
+            "heardForms": ["caelite", "kai lite", "quei lite"],
+            "origin": "manual",
+            "lastUsedAt": 1767323045000
+          },
+          {
+            "spelling": "OpenMic",
+            "heardForms": ["open mike"],
+            "origin": "manual",
+            "lastUsedAt": 1767236645000
+          },
+          {
+            "spelling": "Vortana",
+            "heardForms": ["vortena"],
+            "origin": "manual",
+            "lastUsedAt": 1767323045000
+          },
+          {
+            "spelling": "Bentivar",
+            "heardForms": [],
+            "origin": "manual",
+            "lastUsedAt": 1767323045000
+          }
+        ],
+        "added": 2,
+        "joined": 1,
+        "unchanged": 0,
+        "refused": [
+          {
+            "spelling": "",
+            "refusal": {
+              "type": "no-spelling"
+            }
+          },
+          {
+            "spelling": "Open Mike",
+            "refusal": {
+              "type": "spelling-is-heard-form",
+              "spelling": "OpenMic"
+            }
+          },
+          {
+            "spelling": "Vortana",
+            "refusal": {
+              "type": "common-word",
+              "heardForm": "casa"
+            }
+          },
+          {
+            "spelling": "Vortana",
+            "refusal": {
+              "type": "common-word",
+              "heardForm": "123"
+            }
+          },
+          {
+            "spelling": "Vortana",
+            "refusal": {
+              "type": "heard-form-taken",
+              "heardForm": "open mike",
+              "spelling": "OpenMic"
+            }
+          },
+          {
+            "spelling": "Vortana",
+            "refusal": {
+              "type": "heard-form-taken",
+              "heardForm": "OPENMIC",
+              "spelling": "OpenMic"
+            }
+          },
+          {
+            "spelling": "Vortana",
+            "refusal": {
+              "type": "heard-form-taken",
+              "heardForm": "bentivar",
+              "spelling": "Bentivar"
+            }
+          },
+          {
+            "spelling": "Kaelith",
+            "refusal": {
+              "type": "heard-form-taken",
+              "heardForm": "vortena",
+              "spelling": "Vortana"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "add": {
+    "expect.documents.dictionary": {
+      "version": 1,
+      "data": {
+        "terms": [
+          {
+            "spelling": "Kaelith",
+            "heardForms": ["caelite", "kai lite", "quei lite"],
+            "origin": "manual",
+            "lastUsedAt": 1767323045000
+          },
+          {
+            "spelling": "OpenMic",
+            "heardForms": ["open mike"],
+            "origin": "manual",
+            "lastUsedAt": 1767236645000
+          },
+          {
+            "spelling": "Vortana",
+            "heardForms": ["vortena"],
+            "origin": "manual",
+            "lastUsedAt": 1767323045000
+          },
+          {
+            "spelling": "Bentivar",
+            "heardForms": [],
+            "origin": "manual",
+            "lastUsedAt": 1767323045000
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,10 +1,18 @@
 import type { Term } from "@openmic/core";
 import { type SubmitEvent, use, useRef, useSyncExternalStore } from "react";
 import { LanguageContext, useStrings } from "../../language";
+import type { DictionaryFiles } from "./files";
+import { FilesPart } from "./FilesPart";
 import { dictionaryStrings } from "./strings";
 import type { TermList } from "./term-list";
 
-export function DictionarySection({ termList }: { termList: TermList }) {
+export function DictionarySection({
+  termList,
+  dictionaryFiles,
+}: {
+  termList: TermList;
+  dictionaryFiles: DictionaryFiles;
+}) {
   const t = useStrings(dictionaryStrings);
   const spellingField = useRef<HTMLInputElement>(null);
   const { terms, draft, editing, problem, busy } = useSyncExternalStore(
@@ -91,6 +99,11 @@ export function DictionarySection({ termList }: { termList: TermList }) {
           spellingField.current?.focus();
         }}
         onRemove={(spelling) => void termList.remove(spelling)}
+      />
+      <FilesPart
+        files={dictionaryFiles}
+        isEmpty={terms.length === 0}
+        isEditing={editing !== null}
       />
     </>
   );

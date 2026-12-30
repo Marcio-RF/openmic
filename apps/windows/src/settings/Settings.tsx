@@ -1,7 +1,12 @@
 import type { ComponentType } from "react";
 import { core } from "../core";
 import { useStrings } from "../language";
+import { openDictionaryFile, saveDictionaryFile } from "../native";
 import { DictionarySection } from "./dictionary/DictionarySection";
+import {
+  createDictionaryFiles,
+  type DictionaryFiles,
+} from "./dictionary/files";
 import { createTermList, type TermList } from "./dictionary/term-list";
 import { appOptions } from "./general/app-options";
 import { GeneralSection } from "./general/GeneralSection";
@@ -23,6 +28,7 @@ interface SectionProps {
   groqKey: GroqKey;
   options: Options;
   termList: TermList;
+  dictionaryFiles: DictionaryFiles;
   history: History;
 }
 
@@ -40,6 +46,7 @@ const sections: {
 
 let production: GroqKey | undefined;
 let productionTerms: TermList | undefined;
+let productionFiles: DictionaryFiles | undefined;
 
 /**
  * One for as long as the app lives, with the Windows adapters. It is made with
@@ -57,10 +64,21 @@ function productionTermList(): TermList {
   return (productionTerms ??= createTermList(core));
 }
 
+/** One for as long as the app lives, as the ones above. */
+function productionDictionaryFiles(): DictionaryFiles {
+  return (productionFiles ??= createDictionaryFiles({
+    core,
+    saveFile: saveDictionaryFile,
+    openFile: openDictionaryFile,
+    termList: productionTermList(),
+  }));
+}
+
 export function Settings({
   groqKey = productionGroqKey(),
   options = appOptions,
   termList = productionTermList(),
+  dictionaryFiles = productionDictionaryFiles(),
   history = appHistory,
 }: Partial<SectionProps>) {
   const t = useStrings(settingsStrings);
@@ -82,6 +100,7 @@ export function Settings({
               groqKey={groqKey}
               options={options}
               termList={termList}
+              dictionaryFiles={dictionaryFiles}
               history={history}
             />
           </section>

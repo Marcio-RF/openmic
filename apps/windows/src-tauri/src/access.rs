@@ -7,7 +7,7 @@ use tauri::{Context, Wry, ipc::Origin};
 
 use crate::screens::{DIAGNOSTICS, SETTINGS, WIDGET};
 
-const ACCESS: [(&str, &[&str]); 18] = [
+const ACCESS: [(&str, &[&str]); 20] = [
     ("interface_language", &[SETTINGS, WIDGET, DIAGNOSTICS]),
     ("saved_groq_key", &[SETTINGS]),
     ("save_groq_key", &[SETTINGS]),
@@ -16,6 +16,8 @@ const ACCESS: [(&str, &[&str]); 18] = [
     ("read_document", &[SETTINGS]),
     ("write_document", &[SETTINGS]),
     ("copy_text", &[SETTINGS]),
+    ("save_dictionary_file", &[SETTINGS]),
+    ("open_dictionary_file", &[SETTINGS]),
     ("apply_settings", &[SETTINGS]),
     ("finish_dictation", &[SETTINGS]),
     ("record_diagnosis", &[SETTINGS]),
@@ -150,13 +152,14 @@ fn each_window_can_call_only_its_own_commands() {
 }
 
 /// The effects of a Ditado wait for the main thread, a copy waits for other apps,
-/// and in development that thread prints the message of a panic, which could have
+/// a dialog waits for the user, and in development that thread prints the message of a panic, which could have
 /// the Groq key or what the user said.
 #[test]
 fn the_commands_that_wait_or_take_a_secret_are_not_on_the_main_thread() {
     let sources = [
         include_str!("desktop.rs"),
         include_str!("dictation.rs"),
+        include_str!("dictionary_file.rs"),
         include_str!("groq_key.rs"),
     ];
     let on_the_main_thread: Vec<_> = sources

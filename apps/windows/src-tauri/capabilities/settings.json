@@ -13,6 +13,8 @@
     "allow-read-document",
     "allow-write-document",
     "allow-copy-text",
+    "allow-save-dictionary-file",
+    "allow-open-dictionary-file",
     "allow-apply-settings",
     "allow-finish-dictation",
     "allow-record-diagnosis",

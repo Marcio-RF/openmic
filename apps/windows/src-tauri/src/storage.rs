@@ -38,8 +38,7 @@ impl Documents {
         let temporary = path.with_extension("tmp");
         let _writing = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
         fs::create_dir_all(&self.folder)?;
-        write_to_disk(&temporary, &serde_json::to_vec(document)?)?;
-        fs::rename(temporary, path)
+        replace(&path, &temporary, &serde_json::to_vec(document)?)
     }
 
     /// Only names that cannot lead out of the folder.
@@ -54,6 +53,16 @@ impl Documents {
             Err(io::ErrorKind::InvalidInput.into())
         }
     }
+}
+
+/// The file is whole or as it was, even if the app ends meanwhile. The temporary
+/// one has to be in the same folder, and does not stay there if it fails.
+pub fn replace(path: &Path, temporary: &Path, bytes: &[u8]) -> io::Result<()> {
+    write_to_disk(temporary, bytes)
+        .and_then(|()| fs::rename(temporary, path))
+        .inspect_err(|_| {
+            let _ = fs::remove_file(temporary);
+        })
 }
 
 fn write_to_disk(path: &Path, bytes: &[u8]) -> io::Result<()> {
