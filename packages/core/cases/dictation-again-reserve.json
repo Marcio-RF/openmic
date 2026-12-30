@@ -1,0 +1,38 @@
+{
+  "base": "dictation-language-not-declared",
+  "description": "The second transcription has its own reserve",
+  "add": {
+    "http.1": {
+      "type": "response",
+      "status": 503,
+      "headers": {},
+      "body": ""
+    },
+    "expect.requests.2": {
+      "method": "POST",
+      "url": "https://api.groq.com/openai/v1/audio/transcriptions",
+      "timeoutMs": 15000,
+      "body": {
+        "type": "multipart",
+        "parts": [
+          {
+            "name": "model",
+            "value": "whisper-large-v3"
+          },
+          {
+            "name": "temperature",
+            "value": "0"
+          },
+          {
+            "name": "language",
+            "value": "pt"
+          },
+          {
+            "name": "file",
+            "fileRef": "recording-7"
+          }
+        ]
+      }
+    }
+  }
+}

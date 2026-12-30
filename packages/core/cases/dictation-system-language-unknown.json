@@ -1,16 +1,10 @@
 {
   "base": "dictation-transcribed",
-  "description": "A system language that Whisper does not know is not sent, and Groq detects it",
+  "description": "With a system language that Whisper does not know, the language is English, as in the settings",
   "change": {
     "systemLanguage": "ga-IE",
-    "http.0.body.text": " Dia dhuit.",
-    "http.1.body.choices.0.message.content": "Dia dhuit.",
-    "expect.result.value.text": "Dia dhuit.",
-    "expect.result.value.rawText": "Dia dhuit.",
-    "expect.result.value.language": null,
-    "expect.requests.1.body.value.max_completion_tokens": "{{maxTokens}}",
-    "expect.requests.1.body.value.messages.0.content": "{{cleanup.default.prompt}}",
-    "expect.requests.1.body.value.messages.1.content": "<ditado>Dia dhuit.</ditado>"
-  },
-  "remove": ["http.0.body.x_groq", "expect.requests.0.body.parts.2"]
+    "expect.result.value.language": "en",
+    "expect.requests.0.body.parts.2.value": "en",
+    "expect.requests.1.body.value.messages.0.content": "{{cleanup.default.prompt}}\n\nIdioma do ditado: en."
+  }
 }

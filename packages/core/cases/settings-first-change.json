@@ -1,6 +1,6 @@
 {
   "base": "settings-never-changed",
-  "description": "The first change stores all the settings",
+  "description": "The first change stores all the settings, and that nobody chose the languages",
   "change": {
     "call": {
       "operation": "changeSettings",
@@ -14,9 +14,10 @@
   },
   "add": {
     "expect.documents.settings": {
-      "version": 1,
+      "version": 2,
       "data": {
         "sounds": true,
+        "languages": null,
         "windows": {
           "showFab": true,
           "startWithWindows": null,

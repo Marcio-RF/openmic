@@ -6,8 +6,8 @@ import { askWithReserve, type StepModels } from "./reserve";
 /** What the Limpeza works on. */
 export interface RawText {
   text: string;
-  /** The Whisper code of the language of the Ditado. Null if unknown. */
-  language: string | null;
+  /** The Whisper code of the language of the Ditado. */
+  language: string;
   /** How long the user spoke. */
   durationMs: number;
 }
@@ -75,7 +75,7 @@ function cleanupRequest(
 
 /** What the system prompt says of this Ditado, after the prompt of the model. */
 function contextOf({ language }: RawText): string {
-  return language === null ? "" : `\n\nIdioma do ditado: ${language}.`;
+  return `\n\nIdioma do ditado: ${language}.`;
 }
 
 /**

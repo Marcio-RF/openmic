@@ -105,6 +105,21 @@ describe("the diagnosis of a Ditado", () => {
     });
   });
 
+  test("a second transcription, in the main language, that fails served nothing", async () => {
+    const storage = new FakeStorage({});
+    await diagnosed([], { storage }).core.changeSettings({
+      languages: ["pt", "en"],
+    });
+    const told = await dictationWith([heard, { type: "timeout" }], { storage });
+    const { model } = transcription.default;
+    expect(told?.transcription).toEqual({
+      type: "run",
+      defaultSkipped: null,
+      failures: [{ model, role: "default", failure: { type: "timeout" } }],
+      answeredBy: null,
+    });
+  });
+
   describe.each(steps)("in the $step", ({ step, before, choices, served }) => {
     const byDefault = { model: choices.default.model, role: "default" };
     const byReserve = { model: choices.reserve.model, role: "reserve" };

@@ -1,0 +1,10 @@
+{
+  "base": "settings-stored",
+  "description": "An empty list of languages in the storage is not taken for the initial one",
+  "change": {
+    "documents.settings.data.languages": [],
+    "expect.result": {
+      "error": "UnsupportedDocumentVersionError"
+    }
+  }
+}
