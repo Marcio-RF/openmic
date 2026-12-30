@@ -760,6 +760,7 @@ mod tests {
             atomic::{AtomicUsize, Ordering},
         },
         thread,
+        time::Instant,
     };
 
     use super::*;
@@ -895,15 +896,27 @@ mod tests {
         assert_eq!(all(widget, done), []);
     }
 
+    /// Until the surface was asked for that many things, even if it panicked.
+    #[track_caller]
+    fn wait_until_asked(asked: &AtomicUsize, times: usize) {
+        let started = Instant::now();
+        while asked.load(Ordering::SeqCst) < times {
+            let asked = asked.load(Ordering::SeqCst);
+            assert!(started.elapsed() < Duration::from_secs(20), "only {asked}");
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
     #[test]
     fn a_panic_with_an_order_does_not_stop_the_next_ones() {
         // Each of what the surface is asked to do.
         for dies_at in 0..6 {
             let (sender, done) = channel();
+            let asked = Arc::<AtomicUsize>::default();
             let surface = FakeSurface {
                 done: sender,
                 dies: Box::new(move |asked, _| asked == dies_at),
-                asked: Arc::default(),
+                asked: asked.clone(),
             };
             let widget = Widget::spawn(surface).unwrap();
             let press = press(true, LPARAM(0));
@@ -911,8 +924,8 @@ mod tests {
             widget.show_level(0.2);
             widget.send(Order::Press(press));
             widget.show(WidgetState::Idle);
-            // Longer than `TIME_TO_CLEAR`, for it to vanish.
-            thread::sleep(TIME_TO_CLEAR * 3);
+            // The last one is to vanish, if it had appeared.
+            wait_until_asked(&asked, [4, 5, 6, 6, 6, 6][dies_at]);
             widget.show(PROCESSING);
 
             let done = all(widget, done);
@@ -933,7 +946,9 @@ mod tests {
         let widget = Widget::spawn(surface).unwrap();
         widget.show(WidgetState::Recording);
         widget.show(WidgetState::Idle);
-        thread::sleep(TIME_TO_CLEAR * 5);
+        wait_until_asked(&asked, 4);
+        // For it to try again, if it did. A slow PC cannot make this fail.
+        thread::sleep(TIME_TO_CLEAR * 4);
         assert_eq!(all(widget, done).len(), 3);
         assert_eq!(asked.load(Ordering::SeqCst), 4);
     }
