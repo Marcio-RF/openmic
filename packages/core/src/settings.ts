@@ -175,6 +175,10 @@ export function settingsStore({
           windows: { ...stored.windows, ...change.windows },
           android: { ...stored.android, ...change.android },
         };
+        // Once stored, it would make all the settings unreadable for good.
+        if (!SETTINGS.isValid(data)) {
+          throw new InvalidSettingsError("The change has an invalid value");
+        }
         return { data, result: data };
       });
       return complete(settings);
