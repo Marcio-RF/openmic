@@ -1,6 +1,7 @@
 package io.github.marciorf.openmic.dictation
 
 import io.github.marciorf.openmic.core.kinds
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableJob
 import kotlinx.coroutines.CoroutineScope
@@ -99,6 +100,7 @@ class Dictation(
 
     /** Gives why the text is not in the field, unless a screen that opened says it. */
     private suspend fun dictate(): DictationProblem? {
+        val touched = TimeSource.Monotonic.markNow()
         // The settings say what is wrong with a key that cannot be read.
         if (!attempt("read the key", false) { platform.hasKey() }) {
             platform.openKeySettings()
@@ -109,7 +111,11 @@ class Dictation(
             return null
         }
         val audio = try {
-            recorder.record(stop) { current.value = DictationState.RECORDING }
+            recorder.record(stop) {
+                current.value = DictationState.RECORDING
+                // What the user says before it is lost.
+                log("The Ditado records, ${touched.elapsedNow().inWholeMilliseconds} ms after the touch")
+            }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {

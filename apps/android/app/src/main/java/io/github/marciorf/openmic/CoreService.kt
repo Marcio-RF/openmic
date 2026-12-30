@@ -110,7 +110,8 @@ class CoreService : Service() {
         groqKey = GroqKeySettings(scope, keyVault, ::validateKey)
         val audio = File(cacheDir, "audio")
         recorder = Recorder(audio, ::openMicrophone)
-        scope.launch(Dispatchers.IO) { recorder.deleteLeftBehind() }
+        // Before any touch on the FAB, which could start a new one. There is at most one file.
+        recorder.deleteLeftBehind()
         core = scope.keepOpen(Dispatchers.IO) {
             val bundle = assets.open("core.quickjs.js").bufferedReader().use { it.readText() }
             val http = HttpAdapter(audio, keyVault::read)
