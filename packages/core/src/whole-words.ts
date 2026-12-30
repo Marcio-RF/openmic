@@ -12,8 +12,8 @@ export function wordKey(text: string): string {
 }
 
 /** The scripts that write one word after the other without a space. */
-const WITHOUT_SPACES = ["Han", "Hiragana", "Katakana", "Thai", "Lao", "Khmer"]
-  .concat("Myanmar")
+const WITHOUT_SPACES = "Han Hiragana Katakana Thai Lao Khmer Myanmar"
+  .split(" ")
   .map((script) => `\\p{Script=${script}}`)
   .join("");
 
