@@ -1,6 +1,7 @@
 package io.github.marciorf.openmic.widget
 
 import android.accessibilityservice.AccessibilityService
+import android.annotation.SuppressLint
 import android.graphics.PixelFormat
 import android.os.Build
 import android.view.Gravity
@@ -10,6 +11,7 @@ import android.view.WindowManager.LayoutParams
 import io.github.marciorf.openmic.R
 import io.github.marciorf.openmic.field.Bounds
 import io.github.marciorf.openmic.field.RestingFab
+import io.github.marciorf.openmic.inAppLanguage
 
 /**
  * The window of the Widget, in any state. An accessibility overlay needs no
@@ -32,6 +34,9 @@ class WidgetWindow(
     private val view = WidgetView(service, fab, onTouch, onFinish, onCancel, onAct, onDiscard)
     private var shown: Widget.Shown? = null
 
+    /** The one that [shown] got its place for. */
+    private var screenOfPlace: Bounds? = null
+
     fun show(widget: Widget) {
         if (widget == shown) return
         when (widget) {
@@ -43,13 +48,17 @@ class WidgetWindow(
 
     /** The screen turned, or the language or the size of the text changed. */
     fun showAgain() {
-        shown?.let(::put)
+        shown?.let { put(it, isChanged = true) }
     }
 
-    private fun put(widget: Widget.Shown) {
+    private fun put(widget: Widget.Shown, isChanged: Boolean = false) {
         val screen = screen()
-        val content = view.show(widget, screen, margin)
-        val params = params(content, widget.at.placeOf(content, fabSize, screen))
+        if (widget.at != shown?.at) screenOfPlace = screen
+        val at = widget.at.turned(from = screenOfPlace ?: screen, to = screen, fabSize)
+        // Not in each step of a drag: it asks Android.
+        if (widget.state != shown?.state || isChanged) view.texts = service.inAppLanguage()
+        val content = view.show(widget.copy(at = at), screen, margin)
+        val params = params(content, at.placeOf(content, fabSize, screen))
         if (shown == null) windows.addView(view, params) else windows.updateViewLayout(view, params)
     }
 
@@ -59,11 +68,18 @@ class WidgetWindow(
     fun screen(): Bounds {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             val metrics = service.resources.displayMetrics
-            return Bounds(0, 0, metrics.widthPixels, metrics.heightPixels)
+            return Bounds(0, statusBarHeight(), metrics.widthPixels, metrics.heightPixels)
         }
         val metrics = windows.maximumWindowMetrics
         val top = metrics.windowInsets.getInsets(WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()).top
         return metrics.bounds.let { Bounds(it.left, it.top + top, it.right, it.bottom) }
+    }
+
+    /** Android only tells it to a window that is under the bar. */
+    @SuppressLint("DiscouragedApi", "InternalInsetResource")
+    private fun statusBarHeight(): Int {
+        val id = service.resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (id == 0) 0 else service.resources.getDimensionPixelSize(id)
     }
 
     private fun params(content: Content, corner: Corner) = LayoutParams(
@@ -84,6 +100,8 @@ class WidgetWindow(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             fitInsetsTypes = 0
             layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
     }
 }

@@ -54,6 +54,28 @@ class RestingFabTest {
     }
 
     @Test
+    fun `during a Ditado there is no drag, and one that was in progress ends without a trace`() {
+        fab.keyboardAt(OPEN)
+        fab.onDown(975f, 1411f)
+        fab.onMove(975f, 1011f)
+
+        fab.isAtRest = false
+
+        assertEquals(at(1338), fab.place)
+        assertFalse(fab.isDragged)
+        fab.onMove(975f, 911f)
+        assertFalse("the finger that is still there is no touch", fab.onUp(975f, 911f))
+        assertFalse("the FAB took a finger", fab.onDown(975f, 1411f))
+        fab.onMove(975f, 1011f)
+        fab.onUp(975f, 1011f)
+        assertEquals(at(1338), fab.place)
+        assertEquals(emptyList<Int>(), kept)
+
+        fab.isAtRest = true
+        assertTrue(fab.onDown(975f, 1411f))
+    }
+
+    @Test
     fun `what was kept puts the FAB at the same place after the service restarts`() {
         fab.keyboardAt(OPEN)
         fab.drag(975f to 1411f, 975f to 1001f)

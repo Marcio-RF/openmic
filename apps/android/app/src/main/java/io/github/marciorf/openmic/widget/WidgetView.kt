@@ -3,6 +3,7 @@ package io.github.marciorf.openmic.widget
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Rect
+import android.graphics.Region
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.os.Build
@@ -51,9 +52,11 @@ class WidgetView(
         setOnTouchListener { circle, event -> onFinger(circle, event) }
     }
 
+    /** Has the texts in the language of the app. The other resources come from the [context]. */
+    var texts: Context = context
+
     /** Whether [fab] gets what the finger does, until it goes up. */
     private var isForFab = false
-    private var isAtRest = false
 
     /**
      * The FAB is over the edge where Android has the gesture of going back. A
@@ -100,10 +103,8 @@ class WidgetView(
     /** Gives what the window has to have room for. The [margin] is to the sides of the [screen]. */
     fun show(widget: Widget.Shown, screen: Bounds, margin: Int): Content {
         val state = widget.state
-        val recording = state == WidgetState.Recording || state is WidgetState.Ending
-        isAtRest = state == WidgetState.Fab
-        // A Ditado can start without the finger: TalkBack has its own touch.
-        if (!isAtRest) fab.onCancel()
+        val isAtRest = state == WidgetState.Fab
+        fab.isAtRest = isAtRest
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             circle.systemGestureExclusionRects = if (isAtRest) withoutBackGesture else emptyList()
         }
@@ -112,20 +113,23 @@ class WidgetView(
         val hasBalloon = state is WidgetState.Told || state is WidgetState.Failed
         circle.accessibilityLiveRegion =
             if (isAtRest || hasBalloon) ACCESSIBILITY_LIVE_REGION_NONE else ACCESSIBILITY_LIVE_REGION_POLITE
-        val description = context.getString(state.description)
+        val description = texts.getString(state.description)
+        // While the Ditado goes on they keep their places: the second of two quick
+        // touches must not fall on the app below.
+        val hidden = if (state is WidgetState.Processing) INVISIBLE else GONE
         // Setting it again would say it again each second of the countdown.
         if (circle.contentDescription != description) circle.contentDescription = description
-        cancel.contentDescription = context.getString(R.string.widget_cancel)
-        finish.contentDescription = context.getString(R.string.widget_finish)
-        cancel.visible(recording || (state is WidgetState.Processing && state.canCancel))
-        finish.visible(recording)
+        cancel.contentDescription = texts.getString(R.string.widget_cancel)
+        finish.contentDescription = texts.getString(R.string.widget_finish)
+        cancel.visible(state.isRecording || (state is WidgetState.Processing && state.canCancel), otherwise = hidden)
+        finish.visible(state.isRecording, otherwise = hidden)
         balloon.visible(hasBalloon)
         return when (state) {
             WidgetState.Fab -> {
                 circle.layoutParams = LayoutParams(fabSize, fabSize)
                 Content(fabSize, fabSize, circleY = fabSize / 2)
             }
-            is WidgetState.Told -> showBalloon(widget.at, screen, margin) { tell(context.getString(state.notice.text)) }
+            is WidgetState.Told -> showBalloon(widget.at, screen, margin) { tell(texts.getString(state.notice.text)) }
             is WidgetState.Failed -> showBalloon(widget.at, screen, margin) { tell(state.problem) }
             // The circle stays in its place until the end, also without the ✓:
             // a second touch on it must not fall on the ✕.
@@ -146,7 +150,7 @@ class WidgetView(
         title.typeface = Typeface.DEFAULT
         this.detail.text = detail
         this.detail.visible(detail != null)
-        action?.let(act::setText)
+        action?.let { act.text = texts.getString(it) }
         act.visible(action != null)
         actions.visible(false)
     }
@@ -154,12 +158,12 @@ class WidgetView(
     private fun tell(problem: Problem) {
         val minutes = (problem as? Problem.RateLimited)?.minutes
         tell(
-            context.getString(problem.text),
-            minutes?.let { context.getString(R.string.dictation_back_in, it) },
+            texts.getString(problem.text),
+            minutes?.let { texts.getString(R.string.dictation_back_in, it) },
             problem.action?.text,
         )
         title.typeface = Typeface.DEFAULT_BOLD
-        discard.setText(R.string.dictation_discard)
+        discard.text = texts.getString(R.string.dictation_discard)
         actions.visible(true)
     }
 
@@ -168,16 +172,9 @@ class WidgetView(
         // The user may have changed the size of the text since the last one.
         for (part in listOf(title, detail, act, discard)) part.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         // It may have to be beside the circle.
-        val widest = minOf(screen.right - screen.left - 2 * margin - gap - fabSize, pixels(R.dimen.widget_balloon_width))
-        val inside = widest - balloon.paddingLeft - balloon.paddingRight
-        title.maxWidth = inside
-        detail.maxWidth = inside
-        actions.orientation = LinearLayout.HORIZONTAL
-        actions.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
-        // With a large text, one over the other.
-        if (actions.measuredWidth > inside) actions.orientation = LinearLayout.VERTICAL
-        balloon.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
-        val content = at.withBalloon(balloon.measuredWidth, balloon.measuredHeight, gap, fabSize, screen)
+        val room = screen.right - screen.left - 2 * margin - gap - fabSize
+        val widest = minOf(room, pixels(R.dimen.widget_balloon_width))
+        val content = at.withBalloon(widest, room, gap, fabSize, screen, ::measureBalloon)
         balloon.layoutParams = LayoutParams(
             LayoutParams.WRAP_CONTENT,
             LayoutParams.WRAP_CONTENT,
@@ -187,15 +184,51 @@ class WidgetView(
         return content
     }
 
+    private fun measureBalloon(widest: Int): Size {
+        val inside = widest - balloon.paddingLeft - balloon.paddingRight
+        title.maxWidth = inside
+        detail.maxWidth = inside
+        actions.orientation = LinearLayout.HORIZONTAL
+        actions.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+        // With a large text, one over the other.
+        if (actions.measuredWidth > inside) actions.orientation = LinearLayout.VERTICAL
+        balloon.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+        return Size(balloon.measuredWidth, balloon.measuredHeight)
+    }
+
+    /** Where the window takes a touch: the rest of it is transparent, and the app below gets it. */
+    private var touchable = Region()
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        // Before, all of the window takes them.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val now = shownParts()
+        if (now == touchable) return
+        touchable = now
+        rootSurfaceControl?.setTouchableRegion(now)
+    }
+
+    private fun shownParts() = Region().apply {
+        for (part in listOf(balloon, circle, cancel, finish)) {
+            if (part.visibility != GONE) op(part.left, part.top, part.right, part.bottom, Region.Op.UNION)
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        // The next window does not know it.
+        touchable = Region()
+    }
+
     fun showWave(levels: List<Float>) = circle.showWave(levels)
 
     /** At rest, the FAB can be dragged. In the other states, Android tells what is a click. */
     private fun onFinger(circle: View, event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) isForFab = isAtRest
-        if (!isForFab) return false
         // Points of the screen, and not of the window, which moves.
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) isForFab = fab.onDown(event.rawX, event.rawY)
+        if (!isForFab) return false
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> fab.onDown(event.rawX, event.rawY)
             MotionEvent.ACTION_MOVE -> fab.onMove(event.rawX, event.rawY)
             MotionEvent.ACTION_UP -> if (fab.onUp(event.rawX, event.rawY)) circle.performClick()
             // With a second finger, the points could jump from one to the other.
@@ -204,8 +237,8 @@ class WidgetView(
         return true
     }
 
-    private fun View.visible(shown: Boolean) {
-        visibility = if (shown) VISIBLE else GONE
+    private fun View.visible(shown: Boolean, otherwise: Int = GONE) {
+        visibility = if (shown) VISIBLE else otherwise
     }
 
     private fun text() = TextView(context).apply {
