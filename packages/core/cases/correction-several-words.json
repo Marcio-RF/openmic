@@ -1,0 +1,44 @@
+{
+  "base": "correction-one-word",
+  "description": "Each corrected word becomes a Termo, once, in the order of the text",
+  "change": {
+    "call.input": {
+      "insertedText": "A Caelite e a Soraide viram a Caelite.",
+      "fieldText": "A Kaelith e a Zoraide viram a Kaelith."
+    },
+    "expect.result.value": [
+      {
+        "spelling": "Kaelith",
+        "heardForms": [],
+        "origin": "learned",
+        "lastUsedAt": 1767323045000
+      },
+      {
+        "spelling": "Zoraide",
+        "heardForms": [],
+        "origin": "learned",
+        "lastUsedAt": 1767323045000
+      }
+    ],
+    "expect.documents.dictionary.data.terms": [
+      {
+        "spelling": "Vortana",
+        "heardForms": ["vortena"],
+        "origin": "manual",
+        "lastUsedAt": 1767150245000
+      },
+      {
+        "spelling": "Kaelith",
+        "heardForms": [],
+        "origin": "learned",
+        "lastUsedAt": 1767323045000
+      },
+      {
+        "spelling": "Zoraide",
+        "heardForms": [],
+        "origin": "learned",
+        "lastUsedAt": 1767323045000
+      }
+    ]
+  }
+}

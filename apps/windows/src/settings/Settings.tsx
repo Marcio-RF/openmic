@@ -2,12 +2,13 @@ import type { ComponentType } from "react";
 import { core } from "../core";
 import { useStrings } from "../language";
 import { openDictionaryFile, saveDictionaryFile } from "../native";
+import { appTermList } from "./dictionary/app-term-list";
 import { DictionarySection } from "./dictionary/DictionarySection";
 import {
   createDictionaryFiles,
   type DictionaryFiles,
 } from "./dictionary/files";
-import { createTermList, type TermList } from "./dictionary/term-list";
+import type { TermList } from "./dictionary/term-list";
 import { appOptions } from "./general/app-options";
 import { GeneralSection } from "./general/GeneralSection";
 import type { Options } from "./general/options";
@@ -45,7 +46,6 @@ const sections: {
 ];
 
 let production: GroqKey | undefined;
-let productionTerms: TermList | undefined;
 let productionFiles: DictionaryFiles | undefined;
 
 /**
@@ -60,24 +60,19 @@ function productionGroqKey(): GroqKey {
 }
 
 /** One for as long as the app lives, as the one above. */
-function productionTermList(): TermList {
-  return (productionTerms ??= createTermList(core));
-}
-
-/** One for as long as the app lives, as the ones above. */
 function productionDictionaryFiles(): DictionaryFiles {
   return (productionFiles ??= createDictionaryFiles({
     core,
     saveFile: saveDictionaryFile,
     openFile: openDictionaryFile,
-    termList: productionTermList(),
+    termList: appTermList(),
   }));
 }
 
 export function Settings({
   groqKey = productionGroqKey(),
   options = appOptions,
-  termList = productionTermList(),
+  termList = appTermList(),
   dictionaryFiles = productionDictionaryFiles(),
   history = appHistory,
 }: Partial<SectionProps>) {

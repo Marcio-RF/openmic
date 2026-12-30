@@ -1,4 +1,5 @@
 import { cleanupNotice } from "./cleanup-notice";
+import { learnFrom, type Correction } from "./correction";
 import { fixedModels, repositoryModels } from "./current-models";
 import {
   type Cancellation,
@@ -29,6 +30,7 @@ import { settingsStore, type Settings, type SettingsChange } from "./settings";
 import { tellerOf } from "./trace";
 
 export type * from "./diagnosis";
+export type { Correction } from "./correction";
 export { DictationCancelled } from "./dictation";
 export type {
   Cancellation,
@@ -112,6 +114,13 @@ export interface Core {
    */
   importDictionary(file: JsonValue): Promise<DictionaryImport>;
   /**
+   * For once the user is done with the field where a Ditado put its text. Gives
+   * the Termos aprendidos, already stored: the dictated words that now have
+   * another spelling, and that are not common or short. Rejects when the
+   * Dicionário cannot be read or written.
+   */
+  observeCorrection(correction: Correction): Promise<Term[]>;
+  /**
    * The Histórico, with the newest Ditado first. It has what the Ditados that
    * already gave their result left there.
    *
@@ -167,6 +176,7 @@ export function createCore(
     removeTerm: (spelling) => dictionary.remove(spelling),
     exportDictionary: () => exportDictionary(dictionary),
     importDictionary: (file) => importDictionary(dictionary, file),
+    observeCorrection: (correction) => learnFrom(dictionary, correction),
     history: () => history.list(),
     deleteHistoryItem: (id) => history.deleteItem(id),
     clearHistory: () => history.clear(),

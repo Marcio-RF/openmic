@@ -18,6 +18,7 @@ use crate::{
     gesture::Gesture,
     insertion::{self, Attempt, CopyError, Desktop, Origin, Outcome, Refusal, Window},
     log_file::{self, Line},
+    observation,
     recorder::{self, Audio, Audios},
     session::{
         DONE_TIME, DictatedText, Effect, Id, NOTICE_TIME, Session, Sound, Step, Wait, WidgetState,
@@ -35,8 +36,8 @@ pub trait Platform: Send + Sync + 'static {
     /// The clock of the session.
     fn now(&self) -> Duration;
     /// For the effects that take long.
-    fn spawn(&self, run: Box<dyn FnOnce() + Send>) -> Result<(), Cause> {
-        threads::spawn(ThreadName::INSERTION, run).map(drop)
+    fn spawn(&self, name: ThreadName, run: Box<dyn FnOnce() + Send>) -> Result<(), Cause> {
+        threads::spawn(name, run).map(drop)
     }
 
     /// Whether Esc is only for the Ditado. With the session locked.
@@ -62,7 +63,11 @@ pub trait Platform: Send + Sync + 'static {
     /// The answer goes to the session as `on_answer`.
     fn ask_core(&self, id: Id, audio: Id, duration: Duration);
 
-    /// A new one for each step of an insertion, in the thread of that step.
+    /// The core compares both texts, and nothing comes back.
+    fn tell_core_corrected(&self, inserted: DictatedText, field: String);
+
+    /// A new one for each step of an insertion, in the thread of that step, and for
+    /// each observation.
     fn desktop(&self) -> Self::Desktop;
     /// This and the next two are only for the diagnostics. They may panic.
     fn on_insertion_started(&self, id: Id);
@@ -374,6 +379,17 @@ impl<P: Platform> Dictation<P> {
             Effect::KeepNotice(id) => {
                 self.later(NOTICE_TIME, move |session, _| session.on_notice_seen(id));
             }
+            Effect::ObserveField {
+                id,
+                window,
+                field,
+                text,
+            } => {
+                let dictation = self.clone();
+                let run = move || dictation.observe(id, window, &field, text);
+                // Without a thread, nothing is learned.
+                let _ = platform.spawn(ThreadName::OBSERVATION, Box::new(run));
+            }
             Effect::PlaySound(sound) => platform.play(sound),
             Effect::ReportNothingHeard => log_file::log(&Line::NothingHeard),
             Effect::Warn(warning) => log_file::log(&Line::Warned(warning)),
@@ -397,7 +413,9 @@ impl<P: Platform> Dictation<P> {
             Some(end) => on_end(&dictation, end),
             None => wait.into_iter().for_each(|wait| dictation.fail(wait)),
         };
-        self.platform.spawn(Box::new(run)).is_ok()
+        self.platform
+            .spawn(ThreadName::INSERTION, Box::new(run))
+            .is_ok()
     }
 
     fn insert(
@@ -422,6 +440,14 @@ impl<P: Platform> Dictation<P> {
             log_file::log(&Line::MaybeNotInserted(&attempt.outcome));
         }
         attempt
+    }
+
+    fn observe(&self, id: Id, window: Window, field: &[i32], text: DictatedText) {
+        let goes_on = || self.lock().session.is_last(id);
+        let mut desktop = self.platform.desktop();
+        if let Some(now) = observation::observe(&mut desktop, window, field, goes_on) {
+            self.platform.tell_core_corrected(text, now);
+        }
     }
 }
 
@@ -539,6 +565,8 @@ mod tests {
         Asked(Id),
         Inserted(Outcome),
         Copied(String),
+        /// The inserted text, and that of the field.
+        Corrected(String, String),
     }
 
     /// Records with the real recorder, and pastes into an app that takes the text.
@@ -662,7 +690,7 @@ mod tests {
             *self.now.lock().unwrap()
         }
 
-        fn spawn(&self, run: Box<dyn FnOnce() + Send>) -> Result<(), Cause> {
+        fn spawn(&self, name: ThreadName, run: Box<dyn FnOnce() + Send>) -> Result<(), Cause> {
             let trouble = self.of_threads.lock().unwrap().pop_front().flatten();
             if trouble == Some(Trouble::NoThread) {
                 return Err(std::io::Error::from(std::io::ErrorKind::OutOfMemory).into());
@@ -674,7 +702,7 @@ mod tests {
                 run();
                 running.fetch_sub(1, Ordering::SeqCst);
             };
-            threads::spawn(ThreadName::INSERTION, run).map(drop)
+            threads::spawn(name, run).map(drop)
         }
 
         fn take_esc(&self, takes: bool) {
@@ -752,6 +780,10 @@ mod tests {
                 self.dictation()
                     .advance(|session| session.on_answer(id, now, answer));
             }
+        }
+
+        fn tell_core_corrected(&self, inserted: DictatedText, field: String) {
+            self.did("tell_core_corrected", Done::Corrected(inserted.0, field));
         }
 
         fn desktop(&self) -> TestDesktop {
@@ -1242,6 +1274,57 @@ mod tests {
         let place = |wanted: Done| fixture.done().iter().position(|done| *done == wanted);
         let stopped = place(Done::Stopped(1)).unwrap();
         assert!(stopped < place(Done::Played(Sound::RecordingFinished)).unwrap());
+    }
+
+    /// Its first Ditado ends in this app, where the user goes on.
+    fn followed_by(observed: FakeDesktop, trouble: Option<Trouble>) -> Fixture {
+        let fixture = Fixture::new();
+        *fixture.platform.of_threads.lock().unwrap() = [None, None, trouble].into();
+        *fixture.platform.desktops.lock().unwrap() =
+            [FakeDesktop::default(), FakeDesktop::default(), observed].into();
+        fixture.record();
+        fixture.finish();
+        until(|| fixture.is_over());
+        assert_eq!(fixture.widget(), WidgetState::Done);
+        fixture
+    }
+
+    fn corrections(fixture: &Fixture) -> Vec<Done> {
+        let mut done = fixture.done();
+        done.retain(|done| matches!(done, Done::Corrected(..)));
+        done
+    }
+
+    #[test]
+    fn the_core_gets_the_text_that_the_user_corrected() {
+        let desktop = FakeDesktop::default().then_text(5_000, "Antes. Segredo");
+        let fixture = followed_by(desktop, None);
+        until(|| fixture.platform.running.load(Ordering::SeqCst) == 0);
+        let corrected = Done::Corrected(TEXT.into(), "Antes. Segredo".into());
+        assert_eq!(corrections(&fixture), [corrected]);
+    }
+
+    #[test]
+    fn another_ditado_ends_the_observation_and_does_not_wait_for_it() {
+        let fixture = followed_by(FakeDesktop::default(), Some(Trouble::Stuck));
+        // It has its own thread, which is still stuck.
+        fixture.assert_works();
+        // What it would see from now on.
+        let desktop = FakeDesktop::default().then_text(5_000, "Antes. Segredo");
+        *fixture.platform.desktops.lock().unwrap() = [desktop].into();
+        fixture.release();
+        until(|| fixture.platform.running.load(Ordering::SeqCst) == 0);
+        assert_eq!(corrections(&fixture), []);
+    }
+
+    #[test]
+    fn an_observation_that_dies_changes_no_ditado() {
+        for trouble in [Trouble::Panic, Trouble::NoThread] {
+            let fixture = followed_by(FakeDesktop::default(), Some(trouble));
+            assert!(!fixture.has_kept_audio());
+            fixture.assert_works();
+            assert_eq!(corrections(&fixture), []);
+        }
     }
 
     #[test]

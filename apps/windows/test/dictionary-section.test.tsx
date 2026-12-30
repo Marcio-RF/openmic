@@ -197,13 +197,118 @@ test("the list has all the Termos in alphabetical order, with their Formas ouvid
   expect(html).toContain('aria-label="Remover Bento"');
 });
 
+describe("the Termos aprendidos", () => {
+  /** The spellings under each title. */
+  const lists = (html: string): Record<string, unknown> =>
+    Object.fromEntries(
+      html
+        .split("<h3>")
+        .slice(1)
+        .map((part): [string, unknown] => [
+          part.split("</h3>")[0] ?? "",
+          spellings(part),
+        ]),
+    );
+  const learn = (core: Core, from: string, to: string) =>
+    core.observeCorrection({
+      insertedText: `Fala com ${from} hoje`,
+      fieldText: `Fala com ${to} hoje`,
+    });
+
+  test("come from the newest to the oldest, and are among all the others too", async () => {
+    const { core, list } = await sectionWith(openMic);
+    await learn(core, "Caelite", "Kaelith");
+    await learn(core, "Soraide", "Zoraide");
+    await list.reload();
+    expect(Object.entries(lists(render(list, "pt-BR")))).toEqual([
+      ["Novo Termo", []],
+      ["Aprendidos recentemente", ["Zoraide", "Kaelith"]],
+      ["Todos os Termos", ["Kaelith", "OpenMic", "Zoraide"]],
+      ["Exportar e importar", []],
+    ]);
+  });
+
+  test("an edited one keeps its place, and a removed one goes away", async () => {
+    const { core, list } = await sectionWith();
+    await learn(core, "Caelite", "Kaelith");
+    await learn(core, "Soraide", "Zoraide");
+    await list.reload();
+    list.edit("Kaelith");
+    list.write({ spelling: "Kaelyth" });
+    await list.save();
+    const learned = () =>
+      lists(render(list, "pt-BR"))["Aprendidos recentemente"];
+    expect(learned()).toEqual(["Zoraide", "Kaelyth"]);
+    await list.remove("Zoraide");
+    expect(learned()).toEqual(["Kaelyth"]);
+    expect(
+      render(list, "pt-BR").match(/aria-label="Editar Kaelyth"/g),
+    ).toHaveLength(2);
+    expect(
+      render(list, "pt-BR").match(/aria-label="Remover Kaelyth"/g),
+    ).toHaveLength(2);
+  });
+
+  test("without any, the section says how they come", async () => {
+    const { list } = await sectionWith(openMic);
+    const html = render(list, "pt-BR");
+    expect(lists(html)["Aprendidos recentemente"]).toEqual([]);
+    expect(text(html)).toContain("corrige");
+  });
+});
+
+describe("the reload", () => {
+  test("shows what is new, and leaves the form as it is", async () => {
+    const { core, list } = await sectionWith(kaelith);
+    list.edit("Kaelith");
+    list.write({ spelling: "Kaely" });
+    await core.addTerm(openMic);
+    await list.reload();
+    expect(spellings(render(list))).toEqual(["Kaelith", "OpenMic"]);
+    expect(list.state()).toMatchObject({
+      editing: "Kaelith",
+      draft: { spelling: "Kaely", heardForms: "caelite\nkai lite" },
+    });
+  });
+
+  test("that ends after a change does not hide it", async () => {
+    const { core, list } = await sectionWith(kaelith);
+    const read = core.dictionary();
+    let answer: () => void = () => undefined;
+    core.dictionary = () =>
+      new Promise((resolve) => {
+        answer = () => {
+          resolve(read);
+        };
+      });
+    const reload = list.reload();
+    await list.remove("Kaelith");
+    answer();
+    await reload;
+    expect(spellings(render(list))).toEqual([]);
+  });
+
+  test("that cannot read says so", async () => {
+    const { core, list } = await sectionWith(kaelith);
+    core.dictionary = () => Promise.reject(new Error("no disk"));
+    await list.reload();
+    expect(text(render(list))).toContain("could not be read");
+  });
+});
+
 test("what is of the user in the list is hidden in the output of dev-check", async () => {
-  const { list } = await sectionWith(kaelith);
+  const { core, list } = await sectionWith(kaelith);
+  await core.observeCorrection({
+    insertedText: "Fala com Soraide hoje",
+    fieldText: "Fala com Zoraide hoje",
+  });
+  await list.reload();
+  expect(text(render(list))).toContain("Zoraide");
   const shown = render(list).replace(
     /<(\w+) class="[^"]*\bdictated\b[^"]*">.*?<\/\1>/g,
     "",
   );
-  expect(text(shown)).not.toMatch(/Kaelith|caelite|kai lite/);
+  expect(text(shown)).not.toMatch(/Kaelith|caelite|kai lite|Zoraide/);
 });
 
 test("an empty Dicionário says so", async () => {

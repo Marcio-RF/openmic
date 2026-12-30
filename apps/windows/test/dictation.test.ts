@@ -1,4 +1,10 @@
-import type { Core, DictationResult, Recording } from "@openmic/core";
+import type {
+  Core,
+  Correction,
+  DictationResult,
+  Recording,
+  Term,
+} from "@openmic/core";
 import { expect, test } from "vitest";
 import dictationResults from "../../../packages/core/wire/dictation-result.json";
 import { answerDictations, startMainWebview } from "../src/dictation.ts";
@@ -6,13 +12,25 @@ import type { DictationAnswer, DictationEvent } from "../src/native.ts";
 import { answersWithoutResult, dictationEvents } from "./wire.ts";
 
 /** A webview that listens, how to send it an event, and what goes back to Rust. */
-async function webview(processDictation: Core["processDictation"]) {
+async function webview(
+  processDictation: Core["processDictation"],
+  observeCorrection: Core["observeCorrection"] = () =>
+    Promise.reject(new Error("not expected")),
+) {
   const answers: [number, DictationAnswer][] = [];
   let send: (event: DictationEvent) => void = () => undefined;
   const deleted: number[] = [];
   let reloads = 0;
+  let termReloads = 0;
   await answerDictations({
     processDictation,
+    observeCorrection,
+    termList: {
+      reload: () => {
+        termReloads++;
+        return Promise.resolve();
+      },
+    },
     onDictation: (onEvent) => {
       send = onEvent;
       return Promise.resolve(() => undefined);
@@ -36,6 +54,7 @@ async function webview(processDictation: Core["processDictation"]) {
     answers,
     deleted,
     reloads: () => reloads,
+    termReloads: () => termReloads,
     send: async (event: DictationEvent) => {
       send(event);
       await new Promise((resolve) => setTimeout(resolve));
@@ -121,6 +140,48 @@ test("the Histórico on the screen follows each Ditado", async () => {
   expect(reloads()).toBe(1);
 });
 
+const kaelith: Term = {
+  spelling: "Kaelith",
+  heardForms: [],
+  origin: "learned",
+  lastUsedAt: 0,
+};
+
+test("the core gets a correction, and the Dicionário on the screen follows it", async () => {
+  const corrections: Correction[] = [];
+  const { answers, termReloads, send } = await webview(
+    () => Promise.reject(new Error("not expected")),
+    (correction) => {
+      corrections.push(correction);
+      return Promise.resolve([kaelith]);
+    },
+  );
+  await send(dictationEvents.corrected);
+  expect(corrections).toEqual([
+    {
+      insertedText: "Fala com a Caelite.",
+      fieldText: "Oi! Fala com a Kaelith.",
+    },
+  ]);
+  expect(termReloads()).toBe(1);
+  expect(answers).toEqual([]);
+});
+
+test.each<[string, Core["observeCorrection"]]>([
+  ["teaches nothing", () => Promise.resolve([])],
+  ["fails", () => Promise.reject(new Error("bad field: what the user wrote"))],
+])("a correction that %s changes nothing", async (_, observeCorrection) => {
+  const text = dictationResults.text as DictationResult;
+  const { answers, termReloads, send } = await webview(
+    () => Promise.resolve(text),
+    observeCorrection,
+  );
+  await send(dictationEvents.corrected);
+  await send(dictationEvents.stopped);
+  expect(termReloads()).toBe(0);
+  expect(answers).toEqual([[7, text]]);
+});
+
 test("a recording that comes after its cancellation does not reach the core", async () => {
   const asked: number[] = [];
   const { answers, send } = await webview(({ durationMs }) => {
@@ -149,6 +210,7 @@ test("the main webview reads the options and the Histórico and asks for the mod
   await startMainWebview({
     core: {
       processDictation: () => Promise.reject(new Error("not expected")),
+      observeCorrection: () => Promise.reject(new Error("not expected")),
       refreshModels: () => {
         steps.push("models");
         return new Promise(() => undefined);
@@ -172,6 +234,7 @@ test("the main webview reads the options and the Histórico and asks for the mod
       },
       deleteItem: () => Promise.reject(new Error("not expected")),
     },
+    termList: { reload: () => Promise.reject(new Error("not expected")) },
   });
   expect(steps).toEqual(["listening", "options", "history", "models"]);
 });

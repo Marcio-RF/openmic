@@ -1,0 +1,12 @@
+{
+  "base": "correction-one-word",
+  "description": "A common word, a name such as Silva included, is not learned",
+  "change": {
+    "call.input": {
+      "insertedText": "Manda o contrato para o Selva hoje.",
+      "fieldText": "Manda o acordo para o Silva hoje."
+    },
+    "expect.result.value": []
+  },
+  "remove": ["expect.documents.dictionary"]
+}

@@ -1,0 +1,60 @@
+{
+  "description": "A dictated word that the user changed becomes a Termo aprendido, with no Forma ouvida",
+  "documents": {
+    "dictionary": {
+      "version": 1,
+      "data": {
+        "terms": [
+          {
+            "spelling": "Vortana",
+            "heardForms": ["vortena"],
+            "origin": "manual",
+            "lastUsedAt": 1767150245000
+          }
+        ]
+      }
+    }
+  },
+  "clock": "2026-01-02T03:04:05.000Z",
+  "call": {
+    "operation": "observeCorrection",
+    "input": {
+      "insertedText": "Fala com a Caelite amanhã.",
+      "fieldText": "Oi, Renata! Fala com a Kaelith amanhã. Abraço"
+    }
+  },
+  "expect": {
+    "result": {
+      "value": [
+        {
+          "spelling": "Kaelith",
+          "heardForms": [],
+          "origin": "learned",
+          "lastUsedAt": 1767323045000
+        }
+      ]
+    },
+    "requests": [],
+    "documents": {
+      "dictionary": {
+        "version": 1,
+        "data": {
+          "terms": [
+            {
+              "spelling": "Vortana",
+              "heardForms": ["vortena"],
+              "origin": "manual",
+              "lastUsedAt": 1767150245000
+            },
+            {
+              "spelling": "Kaelith",
+              "heardForms": [],
+              "origin": "learned",
+              "lastUsedAt": 1767323045000
+            }
+          ]
+        }
+      }
+    }
+  }
+}

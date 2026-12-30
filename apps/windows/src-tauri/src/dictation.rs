@@ -25,7 +25,7 @@ use crate::{
     microphone::DefaultMicrophone,
     recorder::{self, Audios, Recorder},
     screens::{self, SETTINGS},
-    session::{Answer, Id, Session, Sound, WidgetState},
+    session::{Answer, DictatedText, Id, Session, Sound, WidgetState},
     settings::Settings,
     sounds::Sounds,
     tray,
@@ -58,6 +58,18 @@ enum ToCore {
     Cancelled {
         id: Id,
     },
+    /// The user changed the field where a Ditado put its text, and is done with it.
+    Corrected {
+        correction: Correction,
+    },
+}
+
+/// `Correction` in `packages/core/src/correction.ts`.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Correction {
+    inserted_text: String,
+    field_text: String,
 }
 
 /// `Recording` in `packages/core/src/dictation.ts`.
@@ -244,6 +256,14 @@ impl Platform for Windows {
         tell_main_webview(&self.app, TO_CORE, ToCore::Stopped { id, recording });
     }
 
+    fn tell_core_corrected(&self, inserted: DictatedText, field: String) {
+        let correction = Correction {
+            inserted_text: inserted.0,
+            field_text: field,
+        };
+        tell_main_webview(&self.app, TO_CORE, ToCore::Corrected { correction });
+    }
+
     fn desktop(&self) -> WindowsDesktop {
         WindowsDesktop::new()
     }
@@ -293,6 +313,12 @@ mod tests {
                 recording: recording_ref(7, Duration::from_millis(4200)),
             },
             ToCore::Cancelled { .. } => "cancelled": ToCore::Cancelled { id: 7 },
+            ToCore::Corrected { .. } => "corrected": ToCore::Corrected {
+                correction: Correction {
+                    inserted_text: "Fala com a Caelite.".into(),
+                    field_text: "Oi! Fala com a Kaelith.".into(),
+                },
+            },
         });
     }
 }

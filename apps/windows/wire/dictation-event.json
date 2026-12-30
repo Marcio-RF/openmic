@@ -14,5 +14,12 @@
   "cancelled": {
     "kind": "cancelled",
     "id": 7
+  },
+  "corrected": {
+    "kind": "corrected",
+    "correction": {
+      "insertedText": "Fala com a Caelite.",
+      "fieldText": "Oi! Fala com a Kaelith."
+    }
   }
 }

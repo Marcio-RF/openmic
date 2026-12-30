@@ -6,6 +6,7 @@ import { Diagnostics } from "./diagnostics/Diagnostics";
 import { startMainWebview } from "./dictation";
 import { LanguageContext } from "./language";
 import { finishDictation, interfaceLanguage, onDictation } from "./native";
+import { appTermList } from "./settings/dictionary/app-term-list";
 import { appOptions } from "./settings/general/app-options";
 import { appHistory } from "./settings/history/app-history";
 import { Settings } from "./settings/Settings";
@@ -31,6 +32,7 @@ if (label === "settings") {
     finishDictation,
     options: appOptions,
     history: appHistory,
+    termList: appTermList(),
   });
 }
 

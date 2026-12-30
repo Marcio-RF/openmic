@@ -1,5 +1,6 @@
-import type { Core, Recording } from "@openmic/core";
+import type { Core, Correction, Recording } from "@openmic/core";
 import type { DictationAnswer, finishDictation, onDictation } from "./native";
+import type { TermList } from "./settings/dictionary/term-list";
 import type { Options } from "./settings/general/options";
 import type { History } from "./settings/history/history";
 
@@ -8,15 +9,17 @@ export async function startMainWebview({
   core,
   options,
   history,
+  termList,
   ...native
 }: {
-  core: Pick<Core, "processDictation" | "refreshModels">;
+  core: Pick<Core, "processDictation" | "observeCorrection" | "refreshModels">;
   onDictation: typeof onDictation;
   finishDictation: typeof finishDictation;
   options: Pick<Options, "start">;
   history: Pick<History, "reload" | "deleteItem">;
+  termList: Pick<TermList, "reload">;
 }): Promise<void> {
-  await answerDictations({ ...core, ...native, history });
+  await answerDictations({ ...core, ...native, history, termList });
   void options.start();
   // It also deletes the Ditados that are too old.
   void history.reload();
@@ -25,18 +28,22 @@ export async function startMainWebview({
 }
 
 /**
- * Gives each finished recording to the core, and its result back to Rust. Never
- * logs a result or an error: both could have what the user said.
+ * Gives each finished recording to the core, and its result back to Rust, and to
+ * the core what the user corrected in the field. Never logs a result or an error:
+ * both could have what the user said.
  */
 export async function answerDictations({
   processDictation,
+  observeCorrection,
   onDictation: listen,
   finishDictation: finish,
   history,
-}: Pick<Core, "processDictation"> & {
+  termList,
+}: Pick<Core, "processDictation" | "observeCorrection"> & {
   onDictation: typeof onDictation;
   finishDictation: typeof finishDictation;
   history: Pick<History, "reload" | "deleteItem">;
+  termList: Pick<TermList, "reload">;
 }): Promise<void> {
   let lastCancelled = 0;
   /** The last Ditado that is in the Histórico. */
@@ -64,6 +71,14 @@ export async function answerDictations({
     void history.reload();
     await finishing;
   }
+  async function learn(correction: Correction) {
+    try {
+      const learned = await observeCorrection(correction);
+      if (learned.length > 0) await termList.reload();
+    } catch {
+      // Nothing is learned, and the Ditado is already over.
+    }
+  }
   await listen((event) => {
     if (event.kind === "cancelled") {
       lastCancelled = event.id;
@@ -71,5 +86,6 @@ export async function answerDictations({
       if (kept?.id === event.id) void history.deleteItem(kept.historyId);
     }
     if (event.kind === "stopped") void answer(event.id, event.recording);
+    if (event.kind === "corrected") void learn(event.correction);
   });
 }

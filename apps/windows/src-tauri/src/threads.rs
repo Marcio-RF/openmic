@@ -45,6 +45,7 @@ names! {
     KEYBOARD_HOOK = "keyboard hook";
     LATER = "later";
     MICROPHONE_LOG = "microphone log";
+    OBSERVATION = "observation";
     OLD_RECORDINGS = "old recordings";
     RECORDER = "recorder";
     RECORDING_WRITER = "recording writer";

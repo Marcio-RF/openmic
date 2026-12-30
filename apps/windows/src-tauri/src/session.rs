@@ -173,6 +173,15 @@ pub enum Effect {
     KeepDone(Id),
     /// Comes back as `on_notice_seen`, when the user had the time to read it.
     KeepNotice(Id),
+    /// Follows the field where the text went in, to learn from what the user
+    /// corrects there. Nothing waits for it, and it ends once the Ditado is no
+    /// longer the last one.
+    ObserveField {
+        id: Id,
+        window: Window,
+        field: Vec<i32>,
+        text: DictatedText,
+    },
     PlaySound(Sound),
     /// The text goes in, but the user has to know this about it.
     Warn(Warning),
@@ -204,6 +213,7 @@ impl Effect {
             | Self::WakeAt { .. }
             | Self::KeepDone(_)
             | Self::KeepNotice(_)
+            | Self::ObserveField { .. }
             | Self::PlaySound(_)
             | Self::Warn(_)
             | Self::Report(_)
@@ -510,6 +520,11 @@ impl Session {
             self.phase,
             Phase::Recording { .. } | Phase::Processing | Phase::Inserting
         )
+    }
+
+    /// Whether no other Ditado started after this one.
+    pub fn is_last(&self, id: Id) -> bool {
+        self.id == id
     }
 
     /// Whether there is something for `on_retry` to try again.
@@ -1065,12 +1080,25 @@ impl Session {
                 self.phase = Phase::Done;
                 Effect::KeepDone(id)
             }));
+            if end == Ok(Outcome::Inserted) {
+                effects.extend(self.observe(text));
+            }
             return effects;
         }
         self.phase = Phase::Copying;
         let failure = end.err().map(Effect::Report);
         let copy = text.map(|text| Effect::Copy { id, text });
         failure.into_iter().chain(copy).collect()
+    }
+
+    fn observe(&self, text: Option<DictatedText>) -> Option<Effect> {
+        let Speech { window, origin, .. } = &self.speech;
+        Some(Effect::ObserveField {
+            id: self.id,
+            window: (*window)?,
+            field: origin.clone()?.ok()?,
+            text: text?,
+        })
     }
 
     pub fn on_copied(&mut self, id: Id, is_copied: bool) -> Vec<Effect> {
@@ -1203,6 +1231,16 @@ mod tests {
         }
     }
 
+    /// The field of `origin`, in `WINDOW`.
+    fn observe(id: Id, text: &str) -> Effect {
+        Effect::ObserveField {
+            id,
+            window: Window(7),
+            field: vec![4, 2],
+            text: DictatedText(text.into()),
+        }
+    }
+
     fn ask(id: Id, audio: Id, duration: Duration) -> Effect {
         Effect::AskCore {
             id,
@@ -1306,7 +1344,11 @@ mod tests {
         assert!(session.on_pasting(1));
         assert_eq!(
             session.on_inserted(1, Ok(Outcome::Inserted)),
-            [Effect::DeleteAudio(1), Effect::KeepDone(1)]
+            [
+                Effect::DeleteAudio(1),
+                Effect::KeepDone(1),
+                observe(1, "Olá!")
+            ]
         );
         session.on_done_seen(1);
         assert_eq!(session.gesture(STARTED), started(2));
@@ -1386,6 +1428,35 @@ mod tests {
             session.on_inserted(1, Ok(outcome));
             assert_eq!(session.widget(), expected);
         }
+    }
+
+    #[test]
+    fn only_a_text_that_was_seen_in_the_field_is_observed() {
+        for (end, expected) in [
+            (Ok(Outcome::Inserted), true),
+            // The field cannot be read.
+            (Ok(Outcome::Unconfirmed(Doubt::Unreadable)), false),
+            (Ok(Outcome::Unconfirmed(Doubt::NotSeen)), false),
+            (Ok(Outcome::Refused(Refusal::FocusChanged)), false),
+            (Err(Failure::InsertionDied), false),
+        ] {
+            let mut session = inserting();
+            let effects = session.on_inserted(1, end.clone());
+            assert_eq!(effects.contains(&observe(1, "Olá!")), expected, "{end:?}");
+            assert!(!session.on_copied(1, true).contains(&observe(1, "Olá!")));
+        }
+    }
+
+    #[test]
+    fn a_ditado_is_the_last_one_until_another_starts() {
+        let mut session = inserting();
+        session.on_inserted(1, Ok(Outcome::Inserted));
+        session.on_done_seen(1);
+        session.gesture(HANDS_FREE);
+        assert!(session.is_last(1));
+        session.gesture(STARTED);
+        assert!(!session.is_last(1));
+        assert!(session.is_last(2));
     }
 
     #[test]
@@ -1954,7 +2025,11 @@ mod tests {
             assert_eq!(session.widget(), TOO_LATE);
             assert_eq!(
                 session.on_inserted(1, Ok(Outcome::Inserted)),
-                [Effect::DeleteAudio(1), Effect::KeepDone(1)]
+                [
+                    Effect::DeleteAudio(1),
+                    Effect::KeepDone(1),
+                    observe(1, "Olá!")
+                ]
             );
         }
     }
@@ -2277,7 +2352,11 @@ mod tests {
         assert!(session.on_pasting(2));
         assert_eq!(
             session.on_inserted(2, Ok(Outcome::Inserted)),
-            [Effect::DeleteAudio(1), Effect::KeepDone(2)]
+            [
+                Effect::DeleteAudio(1),
+                Effect::KeepDone(2),
+                observe(2, "Olá!")
+            ]
         );
         assert!(!session.has_kept_audio());
         assert_eq!(session.on_retry(), []);
@@ -2745,7 +2824,8 @@ mod tests {
             [
                 Effect::DeleteAudio(2),
                 Effect::DeleteAudio(1),
-                Effect::KeepDone(2)
+                Effect::KeepDone(2),
+                observe(2, "Olá!")
             ]
         );
         assert!(!session.has_kept_audio());
@@ -2899,7 +2979,11 @@ mod tests {
             assert_eq!(session.widget(), PROCESSING);
             assert_eq!(
                 session.on_inserted(1, Ok(Outcome::Inserted)),
-                [Effect::DeleteAudio(1), Effect::KeepNotice(1)]
+                [
+                    Effect::DeleteAudio(1),
+                    Effect::KeepNotice(1),
+                    observe(1, "é olá")
+                ]
             );
             assert_eq!(session.widget(), notice(expected));
             assert_eq!(session.on_notice_seen(1), []);

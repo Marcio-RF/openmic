@@ -373,7 +373,7 @@ fn wait_for_release(desktop: &mut impl Desktop) -> Result<(), Refusal> {
 }
 
 /// Why there is no field of the target to look at.
-enum ReadError {
+pub enum ReadError {
     /// Another window is in front.
     FocusChanged,
     Field(FieldError),
@@ -392,7 +392,7 @@ impl From<ReadError> for Refusal {
 /// The field in focus, only if `window` is in front before and after the read.
 /// The focus is that of the whole system, so what was read could otherwise be
 /// of another app, and it is thrown away.
-fn read_field(desktop: &mut impl Desktop, window: Window) -> Result<Field, ReadError> {
+pub fn read_field(desktop: &mut impl Desktop, window: Window) -> Result<Field, ReadError> {
     if desktop.foreground() != Some(window) {
         return Err(ReadError::FocusChanged);
     }
@@ -587,6 +587,8 @@ fn strokes(shortcut: Shortcut, held: &[Key]) -> Vec<Stroke> {
 
 #[cfg(test)]
 pub mod tests {
+    use std::collections::VecDeque;
+
     use windows::core::HRESULT;
 
     use super::*;
@@ -601,13 +603,15 @@ pub mod tests {
         windows::core::Error::from_hresult(HRESULT(code.cast_signed())).into()
     }
 
+    type Change = Box<dyn FnOnce(&mut FakeDesktop) + Send>;
+
     /// An app with one field, which pastes what is in the clipboard.
     pub struct FakeDesktop {
-        foreground: Window,
+        pub foreground: Window,
         target: Target,
-        content: Content,
-        identity: Vec<i32>,
-        field_error: Option<FieldError>,
+        pub content: Content,
+        pub identity: Vec<i32>,
+        pub field_error: Option<FieldError>,
         /// Until then, the focus is on nothing editable.
         field_ready_at: Duration,
         copy_error: Option<CopyError>,
@@ -628,12 +632,14 @@ pub mod tests {
         error_after_paste: Option<FieldError>,
         /// The read, counted from 1, during which another app comes to front.
         other_app_at_read: Option<usize>,
+        /// What the user does later, in the order of the times.
+        later: VecDeque<(Duration, Change)>,
         now: Duration,
         clipboard: Option<String>,
         given_back: bool,
         sent: Vec<Stroke>,
         pending: Option<(Duration, String)>,
-        field_reads: usize,
+        pub field_reads: usize,
     }
 
     impl Default for FakeDesktop {
@@ -660,6 +666,7 @@ pub mod tests {
                 after_paste: None,
                 error_after_paste: None,
                 other_app_at_read: None,
+                later: VecDeque::new(),
                 now: Duration::ZERO,
                 clipboard: None,
                 given_back: false,
@@ -671,11 +678,15 @@ pub mod tests {
     }
 
     impl FakeDesktop {
-        pub fn not_editable() -> Self {
+        pub fn with(content: Content) -> Self {
             Self {
-                content: Content::NotEditable,
+                content,
                 ..Self::default()
             }
+        }
+
+        pub fn not_editable() -> Self {
+            Self::with(Content::NotEditable)
         }
 
         pub fn without_input() -> Self {
@@ -683,6 +694,17 @@ pub mod tests {
                 takes_input: false,
                 ..Self::default()
             }
+        }
+
+        /// The changes come in the order of their times.
+        pub fn then(mut self, ms: u64, change: impl FnOnce(&mut Self) + Send + 'static) -> Self {
+            let at = Duration::from_millis(ms);
+            self.later.push_back((at, Box::new(change)));
+            self
+        }
+
+        pub fn then_text(self, ms: u64, text: &'static str) -> Self {
+            self.then(ms, |desktop| desktop.content = editable(text))
         }
     }
 
@@ -773,10 +795,14 @@ pub mod tests {
 
         fn wait(&mut self, duration: Duration) {
             self.now += duration;
+            while self.later.front().is_some_and(|(at, _)| *at <= self.now) {
+                let (_, change) = self.later.pop_front().unwrap();
+                change(self);
+            }
         }
     }
 
-    fn editable(text: &str) -> Content {
+    pub fn editable(text: &str) -> Content {
         Content::Editable {
             text: Some(FieldText::whole(text)),
         }

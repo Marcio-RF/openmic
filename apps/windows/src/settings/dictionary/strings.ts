@@ -14,6 +14,9 @@ export const dictionaryStrings = defineStrings({
     add: "Adicionar",
     save: "Salvar alterações",
     cancel: "Cancelar",
+    learnedTerms: "Aprendidos recentemente",
+    learnedHint:
+      "Quando você corrige, no próprio campo, uma palavra que acabou de ditar, a nova grafia entra aqui.",
     allTerms: "Todos os Termos",
     empty: "Nenhum Termo ainda.",
     heardFormsOf: (forms: string) => `Formas ouvidas: ${forms}`,
@@ -53,6 +56,9 @@ export const dictionaryStrings = defineStrings({
     add: "Add",
     save: "Save changes",
     cancel: "Cancel",
+    learnedTerms: "Recently learned",
+    learnedHint:
+      "When you correct a word that you just dictated, right in the field, the new spelling comes here.",
     allTerms: "All terms",
     empty: "No terms yet.",
     heardFormsOf: (forms: string) => `Misheard forms: ${forms}`,

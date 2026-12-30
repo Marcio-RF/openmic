@@ -30,15 +30,16 @@ export interface TermList {
   state: () => TermListState;
   /** Returns how to stop. */
   subscribe: (onChange: () => void) => () => void;
+  /**
+   * For when something else changed the Dicionário. The form stays as it is.
+   * Never rejects.
+   */
+  reload: () => Promise<void>;
   /** Changes what is in the form. */
   write: (change: Partial<Draft>) => void;
   /** Puts the Termo in the form, in the place of what was there. */
   edit: (spelling: string) => void;
   cancelEdit: () => void;
-  /**
-   * For a change that was not made here. The form stays as it is. Never rejects.
-   */
-  reload: () => Promise<void>;
   /** Adds or changes the Termo of the form. Never rejects. */
   save: () => Promise<void>;
   /** Never rejects. */
@@ -54,6 +55,7 @@ const EMPTY_FORM = {
 /** Reads the Dicionário at once. */
 export function createTermList(core: TermListPort): TermList {
   let state: TermListState = { terms: "loading", ...EMPTY_FORM, busy: false };
+  let lastRead = 0;
   const listeners = new Set<() => void>();
 
   function change(next: Partial<TermListState>) {
@@ -71,18 +73,16 @@ export function createTermList(core: TermListPort): TermList {
     } catch {
       next = { problem: "failed" };
     }
+    // A read that is still on its way may not have this change.
+    if (next.terms) lastRead++;
     change({ ...next, busy: false });
   }
 
-  const reload = () =>
-    core.dictionary().then(
-      (terms) => {
-        change({ terms });
-      },
-      () => {
-        change({ terms: "unreadable" });
-      },
-    );
+  async function reload() {
+    const read = ++lastRead;
+    const terms = await core.dictionary().catch(() => "unreadable" as const);
+    if (read === lastRead) change({ terms });
+  }
 
   void reload();
 
@@ -94,6 +94,7 @@ export function createTermList(core: TermListPort): TermList {
         listeners.delete(onChange);
       };
     },
+    reload,
     write(written) {
       change({ draft: { ...state.draft, ...written } });
     },
@@ -111,7 +112,6 @@ export function createTermList(core: TermListPort): TermList {
     cancelEdit() {
       change(EMPTY_FORM);
     },
-    reload,
     save: () =>
       alone(async () => {
         const { draft, editing } = state;

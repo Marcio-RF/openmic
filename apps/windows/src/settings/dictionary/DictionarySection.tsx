@@ -14,6 +14,7 @@ export function DictionarySection({
   dictionaryFiles: DictionaryFiles;
 }) {
   const t = useStrings(dictionaryStrings);
+  const language = use(LanguageContext);
   const spellingField = useRef<HTMLInputElement>(null);
   const { terms, draft, editing, problem, busy } = useSyncExternalStore(
     termList.subscribe,
@@ -29,6 +30,21 @@ export function DictionarySection({
       </p>
     );
   }
+
+  // The stored order is that of arrival, and an edit does not change it.
+  const learned = terms.filter(({ origin }) => origin === "learned").reverse();
+  const sorted = terms.toSorted((one, other) =>
+    one.spelling.localeCompare(other.spelling, language),
+  );
+  const actions = {
+    busy,
+    onEdit: (spelling: string) => {
+      termList.edit(spelling);
+      // The form may be far above the list.
+      spellingField.current?.focus();
+    },
+    onRemove: (spelling: string) => void termList.remove(spelling),
+  };
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -89,17 +105,15 @@ export function DictionarySection({
           </p>
         )}
       </div>
+      <h3>{t.learnedTerms}</h3>
+      <p className="muted">{t.learnedHint}</p>
+      <Terms terms={learned} {...actions} />
       <h3>{t.allTerms}</h3>
-      <Terms
-        terms={terms}
-        busy={busy}
-        onEdit={(spelling) => {
-          termList.edit(spelling);
-          // The form may be far above the list.
-          spellingField.current?.focus();
-        }}
-        onRemove={(spelling) => void termList.remove(spelling)}
-      />
+      {sorted.length === 0 ? (
+        <p className="muted">{t.empty}</p>
+      ) : (
+        <Terms terms={sorted} {...actions} />
+      )}
       <FilesPart
         files={dictionaryFiles}
         isEmpty={terms.length === 0}
@@ -109,6 +123,7 @@ export function DictionarySection({
   );
 }
 
+/** In the order they come. */
 function Terms(props: {
   terms: readonly Term[];
   busy: boolean;
@@ -116,14 +131,10 @@ function Terms(props: {
   onRemove: (spelling: string) => void;
 }) {
   const t = useStrings(dictionaryStrings);
-  const language = use(LanguageContext);
-  if (props.terms.length === 0) return <p className="muted">{t.empty}</p>;
-  const sorted = props.terms.toSorted((one, other) =>
-    one.spelling.localeCompare(other.spelling, language),
-  );
+  if (props.terms.length === 0) return null;
   return (
     <ul className="terms">
-      {sorted.map(({ spelling, heardForms }) => (
+      {props.terms.map(({ spelling, heardForms }) => (
         <li key={spelling}>
           <div>
             {/* `dev-check` hides what has the class `dictated`. */}
