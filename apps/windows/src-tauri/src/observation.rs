@@ -30,58 +30,82 @@ pub struct Corrected {
     pub now: String,
 }
 
-/// The texts of the field once the user is done with it, if it changed. It ends
-/// when the focus leaves the field, when `goes_on` says no, or after `LIMIT`.
+/// What ended an observation. The log has it, to tell why nothing was learned.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum End {
+    /// Another window is in front.
+    WindowLeft,
+    /// The focus is in another field, or the app made the same one again.
+    OtherField,
+    /// The field takes no text any more.
+    NotEditable,
+    FieldEmptied,
+    /// `goes_on` said no.
+    AnotherDitado,
+    TimeOver,
+    NotReadable,
+    Password,
+}
+
+pub struct Observed {
+    pub end: End,
+    /// The texts of the field once the user is done with it, if it changed.
+    pub corrected: Option<Corrected>,
+}
+
+/// Ends when the focus leaves the field, when `goes_on` says no, or after `LIMIT`.
 ///
-/// `None` too if the field could not be read or became one of a password. No read
-/// comes after one that got no answer: it may still be running, and would hold
-/// those of the next Ditado.
+/// Nothing is corrected if the field could not be read or became one of a
+/// password. No read comes after one that got no answer: it may still be running,
+/// and would hold those of the next Ditado.
 pub fn observe(
     desktop: &mut impl Desktop,
     window: Window,
     field: &[i32],
     goes_on: impl Fn() -> bool,
-) -> Option<Corrected> {
-    let end = desktop.now() + LIMIT;
+) -> Observed {
+    let limit = desktop.now() + LIMIT;
     let mut texts = None;
-    while goes_on() && desktop.now() < end {
+    let end = loop {
+        if !goes_on() {
+            break End::AnotherDitado;
+        }
+        if desktop.now() >= limit {
+            break End::TimeOver;
+        }
         match look(desktop, window, field) {
-            Seen::Text(text) if is_blank(&text) => break,
-            Seen::Text(text) => {
+            Ok(text) if is_blank(&text) => break End::FieldEmptied,
+            Ok(text) => {
                 let now = desktop.now();
                 texts
                     .get_or_insert_with(|| Texts::new(text.clone(), now))
                     .see(text, now);
             }
-            Seen::Elsewhere => break,
-            Seen::Unreadable => return None,
+            Err(end) => break end,
         }
         // In short waits, so that the next Ditado gets what was learned.
         let next = desktop.now() + READ_INTERVAL;
         while goes_on() && desktop.now() < next {
             desktop.wait(RETRY_INTERVAL);
         }
-    }
-    texts?.corrected()
+    };
+    let corrected = match end {
+        End::NotReadable | End::Password => None,
+        _ => texts.and_then(Texts::corrected),
+    };
+    Observed { end, corrected }
 }
 
-enum Seen {
-    Text(String),
-    /// The focus is not in the field, or the field takes no text any more.
-    Elsewhere,
-    /// Nothing is to be learned from this field.
-    Unreadable,
-}
-
-fn look(desktop: &mut impl Desktop, window: Window, wanted: &[i32]) -> Seen {
+fn look(desktop: &mut impl Desktop, window: Window, wanted: &[i32]) -> Result<String, End> {
     match read_field(desktop, window) {
-        Err(ReadError::FocusChanged) => Seen::Elsewhere,
-        Err(ReadError::Field(_)) => Seen::Unreadable,
-        Ok(Field { identity, .. }) if identity != wanted => Seen::Elsewhere,
+        Err(ReadError::FocusChanged) => Err(End::WindowLeft),
+        Err(ReadError::Field(_)) => Err(End::NotReadable),
+        Ok(Field { identity, .. }) if identity != wanted => Err(End::OtherField),
         Ok(Field { content, .. }) => match content {
-            Content::Editable { text: Some(text) } => Seen::Text(whole_words(text)),
-            Content::Editable { text: None } | Content::Password => Seen::Unreadable,
-            Content::NotEditable => Seen::Elsewhere,
+            Content::Editable { text: Some(text) } => Ok(whole_words(text)),
+            Content::Editable { text: None } => Err(End::NotReadable),
+            Content::Password => Err(End::Password),
+            Content::NotEditable => Err(End::NotEditable),
         },
     }
 }
@@ -196,7 +220,8 @@ mod tests {
 
     /// The text after the correction.
     fn observed(desktop: &mut FakeDesktop) -> Option<String> {
-        observe(desktop, WINDOW, &[1], || true).map(|corrected| corrected.now)
+        let observed = observe(desktop, WINDOW, &[1], || true);
+        observed.corrected.map(|corrected| corrected.now)
     }
 
     fn leave(desktop: &mut FakeDesktop) {
@@ -219,11 +244,40 @@ mod tests {
     }
 
     #[test]
+    fn it_tells_what_ended_it() {
+        type Way = fn(&mut FakeDesktop);
+        let ways: [(Way, End); 8] = [
+            (leave, End::WindowLeft),
+            (|desktop| desktop.identity = vec![2], End::OtherField),
+            (
+                |desktop| desktop.content = Content::NotEditable,
+                End::NotEditable,
+            ),
+            (|desktop| desktop.content = editable(""), End::FieldEmptied),
+            (|_| {}, End::TimeOver),
+            (
+                |desktop| desktop.content = Content::Editable { text: None },
+                End::NotReadable,
+            ),
+            (
+                |desktop| desktop.field_error = Some(FieldError::NotResponding),
+                End::NotReadable,
+            ),
+            (|desktop| desktop.content = Content::Password, End::Password),
+        ];
+        for (way, end) in ways {
+            let mut desktop = field().then(3_000, way);
+            assert_eq!(observe(&mut desktop, WINDOW, &[1], || true).end, end);
+        }
+    }
+
+    #[test]
     fn the_text_before_is_that_of_right_after_the_ditado() {
         let mut desktop = field()
             .then_text(2_000, "Oi, Zoraide")
             .then_text(5_000, AFTER);
-        let corrected = observe(&mut desktop, WINDOW, &[1], || true).unwrap();
+        let observed = observe(&mut desktop, WINDOW, &[1], || true);
+        let corrected = observed.corrected.unwrap();
         assert!(corrected.before == BEFORE && corrected.now == AFTER);
     }
 
@@ -248,13 +302,15 @@ mod tests {
             asked.set(asked.get() + 1);
             asked.get() < 60
         };
-        let text = observe(&mut desktop, WINDOW, &[1], goes_on);
-        assert!(text.is_some_and(|text| text.now == AFTER));
+        let observed = observe(&mut desktop, WINDOW, &[1], goes_on);
+        assert_eq!(observed.end, End::AnotherDitado);
+        assert!(observed.corrected.is_some_and(|text| text.now == AFTER));
         assert!(desktop.now() < Duration::from_secs(4));
 
         // Before the first read, too.
         let mut desktop = field();
-        assert!(observe(&mut desktop, WINDOW, &[1], || false).is_none());
+        let observed = observe(&mut desktop, WINDOW, &[1], || false);
+        assert!(observed.corrected.is_none());
         assert_eq!(desktop.field_reads, 0);
     }
 
@@ -270,8 +326,11 @@ mod tests {
                 .then(5_000, move |desktop| desktop.content = editable(&with_both))
                 .then(5_400, move |_| ends.store(true, Ordering::SeqCst));
             let goes_on = || !has_ended.load(Ordering::SeqCst);
-            let corrected = observe(&mut desktop, WINDOW, &[1], goes_on);
-            assert_eq!(corrected.map(|texts| texts.now).as_deref(), expected);
+            let observed = observe(&mut desktop, WINDOW, &[1], goes_on);
+            assert_eq!(
+                observed.corrected.map(|texts| texts.now).as_deref(),
+                expected
+            );
         }
     }
 
@@ -363,7 +422,8 @@ mod tests {
         let mut desktop = FakeDesktop::with(before).then(2_000, move |desktop| {
             desktop.content = part("es Oi, Kaelith, tudo bom ho");
         });
-        let corrected = observe(&mut desktop, WINDOW, &[1], || true).unwrap();
+        let observed = observe(&mut desktop, WINDOW, &[1], || true);
+        let corrected = observed.corrected.unwrap();
         assert!(corrected.before == whole && corrected.now == "Oi, Kaelith, tudo bom");
     }
 }

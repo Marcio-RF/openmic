@@ -6,6 +6,9 @@ import { FilesPart } from "./FilesPart";
 import { dictionaryStrings } from "./strings";
 import type { TermList } from "./term-list";
 
+/** An import may bring hundreds, which would hide what this PC learned. */
+const MOST_LEARNED = 10;
+
 export function DictionarySection({
   termList,
   dictionaryFiles,
@@ -26,7 +29,8 @@ export function DictionarySection({
   const stored = typeof terms === "string" ? null : terms;
   const learned = stored
     ?.filter(({ origin }) => origin === "learned")
-    .reverse();
+    .reverse()
+    .slice(0, MOST_LEARNED);
   const sorted = stored?.toSorted((one, other) =>
     one.spelling.localeCompare(other.spelling, language),
   );

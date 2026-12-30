@@ -74,6 +74,10 @@ const SETTINGS: DocumentDefinition<StoredSettings> = {
     typeof data.history === "boolean" &&
     (data.languages === null || areUserLanguages(data.languages)) &&
     areWindowsSettings(data.windows),
+  // After adding one, look for the documents named `settings` that still have the
+  // old version, and change them by hand. They pass without that, through the
+  // migration, so no test tells. Keep one case from each old version.
+  //   grep -rnE '"?version"?: <old>' packages/core/cases packages/core/wire apps/windows/test
   migrations: [
     // There were no Idiomas do usuário.
     (data) =>

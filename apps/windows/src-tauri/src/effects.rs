@@ -18,7 +18,7 @@ use crate::{
     gesture::Gesture,
     insertion::{self, Attempt, CopyError, Desktop, Origin, Outcome, Refusal, Window},
     log_file::{self, Line},
-    observation::{self, Corrected},
+    observation::{self, Corrected, Observed},
     recorder::{self, Audio, Audios},
     session::{
         DONE_TIME, DictatedText, Effect, Id, NOTICE_TIME, Session, Sound, Step, Wait, WidgetState,
@@ -445,7 +445,13 @@ impl<P: Platform> Dictation<P> {
     fn observe(&self, id: Id, window: Window, field: &[i32], text: DictatedText) {
         let goes_on = || self.lock().session.is_last(id);
         let mut desktop = self.platform.desktop();
-        if let Some(corrected) = observation::observe(&mut desktop, window, field, goes_on) {
+        let Observed { end, corrected } =
+            observation::observe(&mut desktop, window, field, goes_on);
+        log_file::log(&Line::Observed {
+            end,
+            is_corrected: corrected.is_some(),
+        });
+        if let Some(corrected) = corrected {
             self.platform.tell_core_corrected(text, corrected);
         }
     }

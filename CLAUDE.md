@@ -14,7 +14,7 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
 
 ## Windows app
 
-After changing the interface in `apps/windows/src`, see it in the real app: `pnpm --filter @openmic/windows dev-check` starts the dev app, prints the text of each window and stops it. The tests render static markup only, so no effect or handler runs in them.
+After changing the interface in `apps/windows/src`, see it in the real app: `pnpm --filter @openmic/windows dev-check` starts the dev app, prints the text of each window and stops it. The tests render static markup only, so no effect or handler runs in them. To click in a section, without the app and with documents in memory, use `node apps/windows/scripts/click.ts <clicks.tsx>`: its first lines show how.
 
 `dev-check` also fails if any thread of the app panics, and checks which commands each window can call. Add a new command that changes nothing to `CALLS` in `apps/windows/scripts/dev-check.ts`.
 

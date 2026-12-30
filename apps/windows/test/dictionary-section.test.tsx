@@ -250,6 +250,28 @@ describe("the Termos aprendidos", () => {
     ).toHaveLength(2);
   });
 
+  test("are only the last ten, also after an import with many", async () => {
+    const { core, list } = await sectionWith(kaelith);
+    const names = "a b c d e f g h i j k l"
+      .split(" ")
+      .map((letter) => `Vortan${letter}`);
+    await core.importDictionary({
+      format: "openmic-dictionary",
+      version: 1,
+      terms: names.map((spelling) => ({
+        spelling,
+        heardForms: [],
+        origin: "learned",
+      })),
+    });
+    await list.reload();
+    const shown = lists(render(list, "pt-BR"));
+    expect(shown["Aprendidos recentemente"]).toEqual(
+      names.toReversed().slice(0, 10),
+    );
+    expect(shown["Todos os Termos"]).toEqual(["Kaelith", ...names]);
+  });
+
   test("without any, the section says how they come", async () => {
     const { list } = await sectionWith(openMic);
     const html = render(list, "pt-BR");
