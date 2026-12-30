@@ -3,6 +3,7 @@ package io.github.marciorf.openmic.field
 import io.github.marciorf.openmic.field.Insertion.Result.NO_EFFECT
 import io.github.marciorf.openmic.field.Insertion.Result.REFUSED
 import io.github.marciorf.openmic.field.Insertion.Result.UNCONFIRMED
+import io.github.marciorf.openmic.field.Insertion.Result.UNREADABLE
 import io.github.marciorf.openmic.field.Insertion.Result.WORKED
 import io.github.marciorf.openmic.field.Insertion.Try
 import io.github.marciorf.openmic.field.InsertionPath.AT_CURSOR
@@ -17,13 +18,15 @@ import org.junit.Test
 
 class InsertionTest {
     @Test
-    fun `the text counts as inserted unless every way failed`() {
+    fun `the text counts as inserted if it was seen, or if the field never lets it be seen`() {
         fun wentIn(vararg results: Insertion.Result) =
             Insertion(results.mapIndexed { index, result -> Try(InsertionPath.entries[index], result) }, null).wentIn
 
         assertEquals(true, wentIn(WORKED))
         assertEquals(true, wentIn(REFUSED, NO_EFFECT, WORKED))
-        assertEquals("reading did not say that it is missing", true, wentIn(REFUSED, UNCONFIRMED))
+        assertEquals(true, wentIn(REFUSED, UNREADABLE))
+        assertEquals("it can be read, and is not there", false, wentIn(REFUSED, UNCONFIRMED))
+        assertEquals("the user left before anything was tried", false, wentIn())
         assertEquals(false, wentIn(REFUSED, REFUSED, REFUSED))
         assertEquals(false, wentIn(REFUSED, REFUSED, NO_EFFECT))
     }
@@ -88,7 +91,7 @@ class InsertionTest {
                 override fun read() = null
             }
 
-            assertEquals(Insertion(listOf(Try(AT_CURSOR, UNCONFIRMED)), null), insert("Até já.", field))
+            assertEquals(Insertion(listOf(Try(AT_CURSOR, UNREADABLE)), null), insert("Até já.", field))
             assertEquals("Até já.", field.text)
         }
 
@@ -110,7 +113,7 @@ class InsertionTest {
         }
 
         assertEquals(
-            listOf(Try(AT_CURSOR, REFUSED), Try(REPLACE_TEXT, REFUSED), Try(PASTE, UNCONFIRMED)),
+            listOf(Try(AT_CURSOR, REFUSED), Try(REPLACE_TEXT, REFUSED), Try(PASTE, UNREADABLE)),
             insert("Até já.", field)?.tries,
         )
         assertEquals("Rascunho. Até já.", field.text)
@@ -162,6 +165,27 @@ class InsertionTest {
 
             assertEquals("Oi. Até já.", insert(". Até já.", field)?.text)
         }
+    }
+
+    @Test
+    fun `a field that can no longer be read after the text does not count as one that never could`() = runTest {
+        val field = object : FakeField("Oi") {
+            var reads = 0
+
+            override fun read() = if (reads++ == 0) super.read() else null
+        }
+
+        assertEquals(Insertion(listOf(Try(AT_CURSOR, UNCONFIRMED)), null), insert(" Até já.", field))
+    }
+
+    @Test
+    fun `a field that the user left is not read, and nothing is written in it`() = runTest {
+        val field = object : SecretField(becomesSecretAfter = 100) {
+            override fun inFocus() = false
+        }
+
+        assertEquals(Insertion(emptyList(), null), insert("Até já.", field))
+        assertEquals(emptyList<String>(), field.used)
     }
 
     @Test
@@ -223,6 +247,8 @@ class InsertionTest {
 
 /** A field that behaves as a real one, except in what a test changes. */
 private open class FakeField(var text: String, var cursor: Int = text.length) : EditableField {
+    override fun inFocus(): Boolean = true
+
     override fun secret(): Boolean = false
 
     override fun read(): FieldText? = FieldText(text, cursor, cursor)
@@ -245,7 +271,7 @@ private open class FakeField(var text: String, var cursor: Int = text.length) : 
 }
 
 /** Refuses the way at the cursor, ignores the others, and becomes secret after it was used some times. */
-private class SecretField(private val becomesSecretAfter: Int) : FakeField("Oi") {
+private open class SecretField(private val becomesSecretAfter: Int) : FakeField("Oi") {
     val used = mutableListOf<String>()
 
     override fun secret() = used.size >= becomesSecretAfter

@@ -11,4 +11,5 @@
     <color name="widget_ring">#66000000</color>
     <color name="widget_ending">#ffd43b</color>
     <color name="widget_done">#23935a</color>
+    <color name="widget_error">#c92a2a</color>
 </resources>

@@ -7,7 +7,6 @@ import android.content.ServiceConnection
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
-import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -23,7 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import io.github.marciorf.openmic.core.kinds
+import io.github.marciorf.openmic.core.AppLog
 
 /** A screen that starts the service and, while it is visible, is connected to it. */
 abstract class ServiceActivity : ComponentActivity() {
@@ -75,7 +74,7 @@ abstract class ServiceActivity : ComponentActivity() {
         } catch (error: IllegalStateException) {
             // From Android 12 on, ForegroundServiceStartNotAllowedException:
             // the app is not in the foreground, as with the screen locked.
-            Log.w("OpenMic", "Android refused to start the service: ${error.kinds()}")
+            AppLog.warning("Android refused to start the service", error)
             true
         }
         // The service was started, so it goes on when the screen lets it go.

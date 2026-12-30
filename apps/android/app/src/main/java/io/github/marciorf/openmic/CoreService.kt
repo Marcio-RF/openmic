@@ -14,10 +14,10 @@ import android.os.Binder
 import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
-import android.util.Log
 import androidx.annotation.MainThread
 import androidx.annotation.StringRes
 import androidx.core.app.ServiceCompat
+import io.github.marciorf.openmic.core.AppLog
 import io.github.marciorf.openmic.core.Core
 import io.github.marciorf.openmic.core.DocumentFolder
 import io.github.marciorf.openmic.core.HttpAdapter
@@ -93,7 +93,7 @@ class CoreService : Service() {
         private set
 
     /** Only the main thread uses it. */
-    val fabHeight = FabHeight(scope, { Log.e(TAG, it) }) { call("changeSettings", it) }
+    val fabHeight = FabHeight(scope, { AppLog.error(it) }) { call("changeSettings", it) }
 
     /** What the notification says. Only the main thread changes it. */
     @Volatile
@@ -119,11 +119,13 @@ class CoreService : Service() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.service_channel), NotificationManager.IMPORTANCE_LOW),
         )
-        keyVault = KeyVault(File(noBackupFilesDir, "groq-key"), KeystoreCipher()) { Log.e(TAG, it) }
+        keyVault = KeyVault(File(noBackupFilesDir, "groq-key"), KeystoreCipher()) { AppLog.error(it) }
         groqKey = GroqKeySettings(scope, keyVault, ::validateKey)
-        val audio = File(cacheDir, "audio")
+        // Not in the cache, which Android may empty: the audio of a Ditado that
+        // failed stays there. This folder is in no backup.
+        val audio = File(noBackupFilesDir, "audio")
         recorder = Recorder(audio, ::openMicrophone)
-        // Before any touch on the FAB, which could start a new one. There is at most one file.
+        // Before any touch on the FAB, which could start a new one. An error does not outlive the app, so nothing would use its audio.
         recorder.deleteLeftBehind()
         core = scope.keepOpen(Dispatchers.IO) {
             val bundle = assets.open("core.quickjs.js").bufferedReader().use { it.readText() }
@@ -132,7 +134,7 @@ class CoreService : Service() {
             val system = SystemAdapter { Resources.getSystem().configuration.locales[0] }
             Core.load(bundle, Ports(http, storage, System::currentTimeMillis, system))
         }
-        speechToText = CoreSpeechToText(scope, { Log.e(TAG, it) }) { operation, input, isCancelled ->
+        speechToText = CoreSpeechToText(scope, { AppLog.error(it) }) { operation, input, isCancelled ->
             core.await().call(operation, input, isCancelled)
         }
         if (resources.getBoolean(R.bool.diagnostics)) checkPorts()
@@ -150,12 +152,12 @@ class CoreService : Service() {
             showInForeground()
         } catch (error: IllegalStateException) {
             // Android can refuse it when nothing of the app is on the screen.
-            Log.w(TAG, "The service could not start in the foreground: ${error.kinds()}")
+            AppLog.warning("The service could not start in the foreground", error)
             stopSelf()
             return START_NOT_STICKY
         } catch (error: SecurityException) {
             // The type of the microphone was refused, and who opens it is told too.
-            Log.w(TAG, "The service cannot use the microphone: ${error.kinds()}")
+            AppLog.warning("The service cannot use the microphone", error)
         }
         if (intent?.action == CHECK) checkPorts()
         return START_STICKY
@@ -186,7 +188,7 @@ class CoreService : Service() {
             val result = withContext(Dispatchers.Default) { runCheck() }
             // Back in the main thread, where a service that was destroyed does not get.
             state.update { it.copy(lastCheck = result) }
-            Log.i(TAG, "${state.value}")
+            AppLog.info("${state.value}")
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification())
         }
     }
@@ -229,7 +231,7 @@ class CoreService : Service() {
         try {
             showInForeground()
         } catch (error: IllegalStateException) {
-            Log.w(TAG, "The service left the foreground: ${error.kinds()}")
+            AppLog.warning("The service left the foreground", error)
         }
     }
 
@@ -252,7 +254,7 @@ class CoreService : Service() {
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                Log.e(TAG, "$failed: ${error.kinds()}")
+                AppLog.error(failed, error)
             }
         }
     }
@@ -262,7 +264,7 @@ class CoreService : Service() {
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
-        Log.e(TAG, "The Groq key could not be checked: ${error.kinds()}")
+        AppLog.error("The Groq key could not be checked", error)
         throw error
     }
 
@@ -277,7 +279,7 @@ class CoreService : Service() {
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
-        Log.e(TAG, "The port check failed: ${error.kinds()}")
+        AppLog.error("The port check failed", error)
         Diagnostics.Check.Failed(error.kinds())
     }
 
@@ -328,7 +330,6 @@ class CoreService : Service() {
     }
 
     companion object {
-        private const val TAG = "OpenMic"
         private const val CHANNEL = "service"
         private const val NOTIFICATION = 1
         private const val CHECK = "io.github.marciorf.openmic.CHECK"
@@ -342,7 +343,7 @@ class CoreService : Service() {
 
 private val WidgetState.title: Int
     @StringRes get() = when (this) {
-        WidgetState.Fab, WidgetState.Done, is WidgetState.Told -> R.string.service_running
+        WidgetState.Fab, WidgetState.Done, is WidgetState.Told, is WidgetState.Failed -> R.string.service_running
         WidgetState.Recording, is WidgetState.Ending -> R.string.service_recording
         is WidgetState.Processing -> R.string.service_processing
     }

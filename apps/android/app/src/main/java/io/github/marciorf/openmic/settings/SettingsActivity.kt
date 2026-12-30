@@ -27,7 +27,7 @@ class SettingsActivity : ServiceActivity() {
     private val requestMicrophone = registerForActivityResult(RequestPermission()) { granted ->
         // After two refusals Android asks no more, and only its own screen can change it.
         if (!granted && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+            startActivity(permissionsIntent(this))
         }
     }
 
@@ -77,6 +77,11 @@ class SettingsActivity : ServiceActivity() {
         /** Opens the settings and asks the user for the microphone. It also works from a service. */
         fun microphoneIntent(context: Context): Intent =
             Intent(context, SettingsActivity::class.java).setAction(MICROPHONE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+        /** Opens the page of the app in the settings of Android, which has its permissions. It also works from a service. */
+        fun permissionsIntent(context: Context): Intent =
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
         /** Opens the settings on the field of the key. It also works from a service. */
         fun groqKeyIntent(context: Context): Intent =

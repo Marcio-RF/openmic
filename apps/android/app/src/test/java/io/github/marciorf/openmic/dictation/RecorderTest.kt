@@ -107,14 +107,25 @@ class RecorderTest {
     }
 
     @Test
-    fun `a recording that breaks in the middle leaves no file and closes the microphone`() = test {
-        val microphone = FakeMicrophone(breaksWith = IOException("gone"))
+    fun `a recording that breaks in the middle keeps what was heard, and says that it has no end`() = test {
+        val heard = ShortArray(8_000) { 3_277 }
+        val microphone = FakeMicrophone(heard, breaksWith = IOException("gone"))
 
-        val error = runCatching { Recorder(folder, microphone).record(CompletableDeferred<Unit>()) }.exceptionOrNull()
+        val audio = Recorder(folder, microphone).record(CompletableDeferred<Unit>())
 
-        assertTrue("$error", error is IOException)
-        assertEquals(emptyList<String>(), files)
+        assertEquals("gone", audio.cutBy?.message)
+        assertEquals(500, audio.durationMs)
+        assertEquals(-20, audio.loudnessDb)
+        val wav = ByteBuffer.wrap(File(folder, audio.reference).readBytes()).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals("the length in the header", 16_000, wav.getInt(40))
+        assertEquals(44 + 16_000, wav.capacity())
         assertEquals(false, microphone.isOpen)
+    }
+
+    @Test
+    fun `a recording that got to its end was not cut`() = test {
+        val microphone = FakeMicrophone()
+        assertEquals(null, Recorder(folder, microphone).record(microphone.allHeard).cutBy)
     }
 
     @Test
