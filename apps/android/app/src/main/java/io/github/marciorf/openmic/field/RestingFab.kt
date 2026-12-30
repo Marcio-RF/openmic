@@ -67,7 +67,9 @@ class RestingFab(
     }
 
     /** True if it was a touch. The end of a drag is not. */
-    fun onUp(): Boolean {
+    fun onUp(x: Float, y: Float): Boolean {
+        // With the screen busy, Android may not tell the last move.
+        onMove(x, y)
         val finger = finger ?: return false
         val dragged = place
         this.finger = null

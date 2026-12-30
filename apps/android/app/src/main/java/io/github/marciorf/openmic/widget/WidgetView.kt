@@ -2,8 +2,10 @@ package io.github.marciorf.openmic.widget
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
+import android.os.Build
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
@@ -44,6 +46,12 @@ class WidgetView(
     /** Whether [fab] gets what the finger does, until it goes up. */
     private var isForFab = false
     private var isAtRest = false
+
+    /**
+     * The FAB is over the edge where Android has the gesture of going back. A
+     * finger that moves to the side there would close the keyboard.
+     */
+    private val withoutBackGesture = listOf(Rect(0, 0, fabSize, fabSize))
     private val cancel = button(R.drawable.ic_cancel, R.color.widget_surface, onCancel)
     private val finish = button(R.drawable.ic_check, R.color.widget_wave, onFinish).apply {
         setColorFilter(context.getColor(R.color.widget_on_wave))
@@ -74,6 +82,9 @@ class WidgetView(
         isAtRest = state == WidgetState.Fab
         // A Ditado can start without the finger: TalkBack has its own touch.
         if (!isAtRest) fab.onCancel()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            circle.systemGestureExclusionRects = if (isAtRest) withoutBackGesture else emptyList()
+        }
         circle.show(state)
         circle.isClickable = state !is WidgetState.Processing
         circle.accessibilityLiveRegion =
@@ -124,7 +135,7 @@ class WidgetView(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> fab.onDown(event.rawX, event.rawY)
             MotionEvent.ACTION_MOVE -> fab.onMove(event.rawX, event.rawY)
-            MotionEvent.ACTION_UP -> if (fab.onUp()) circle.performClick()
+            MotionEvent.ACTION_UP -> if (fab.onUp(event.rawX, event.rawY)) circle.performClick()
             // With a second finger, the points could jump from one to the other.
             MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> fab.onCancel()
         }

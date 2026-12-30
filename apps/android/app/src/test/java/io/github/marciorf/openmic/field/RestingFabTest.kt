@@ -45,7 +45,7 @@ class RestingFabTest {
         assertEquals(at(938), fab.place)
         assertEquals(emptyList<Int>(), kept)
 
-        assertFalse("it was a touch", fab.onUp())
+        assertFalse("it was a touch", fab.onUp(975f, 1011f))
         assertFalse(fab.isDragged)
         // 432 px from the keyboard.
         assertEquals(listOf(165), kept)
@@ -93,6 +93,21 @@ class RestingFabTest {
         assertEquals(emptyList<Int>(), kept)
     }
 
+    /** On the emulator, the last move was 64 px before the end. */
+    @Test
+    fun `the FAB ends where the finger goes up, also when Android did not tell the last move`() {
+        fab.keyboardAt(OPEN)
+
+        fab.onDown(975f, 1411f)
+        fab.onMove(975f, 1075f)
+        assertFalse("it was a touch", fab.onUp(975f, 1011f))
+        assertNear(938, fab.place)
+
+        fab.onDown(975f, 1011f)
+        assertFalse("it was a touch", fab.onUp(975f, 1111f))
+        assertNear(1038, fab.place)
+    }
+
     @Test
     fun `a drag stops at the keyboard and at the status bar, and comes back with the finger`() {
         fab.keyboardAt(OPEN)
@@ -104,8 +119,7 @@ class RestingFabTest {
         assertEquals(at(TOP), fab.place)
         fab.onMove(975f, 1000f)
         assertEquals(at(927), fab.place)
-        fab.onMove(975f, 0f)
-        fab.onUp()
+        fab.onUp(975f, 0f)
 
         // 1307 px, and not the 1443 of the finger.
         assertEquals(listOf(498), kept)
@@ -149,7 +163,7 @@ class RestingFabTest {
         fab.keyboardAt(1891)
         fab.keyboardAt(OPEN)
         assertEquals(at(1238), fab.place)
-        fab.onUp()
+        fab.onUp(975f, 2156f)
 
         // 132 px.
         assertEquals(listOf(50), kept)
@@ -168,7 +182,7 @@ class RestingFabTest {
             assertEquals(Fab.Hidden(KEYBOARD_CLOSED), fab.place)
             assertFalse(fab.isDragged)
             fab.onMove(975f, 1011f)
-            assertFalse("it was a touch", fab.onUp())
+            assertFalse("it was a touch", fab.onUp(975f, 1011f))
             assertEquals(emptyList<Int>(), kept)
             fab.keyboardAt(OPEN)
             assertEquals(at(1338), fab.place)
@@ -187,7 +201,7 @@ class RestingFabTest {
         assertEquals(at(1338), places.last())
         fab.onMove(975f, 1011f)
         assertEquals(at(1338), fab.place)
-        assertFalse("it was a touch", fab.onUp())
+        assertFalse("it was a touch", fab.onUp(975f, 1011f))
         assertEquals(emptyList<Int>(), kept)
     }
 
@@ -208,7 +222,8 @@ class RestingFabTest {
     private fun RestingFab.drag(from: Pair<Float, Float>, vararg to: Pair<Float, Float>): Boolean {
         onDown(from.first, from.second)
         to.forEach { (x, y) -> onMove(x, y) }
-        return onUp()
+        val (x, y) = to.lastOrNull() ?: from
+        return onUp(x, y)
     }
 
     private fun at(y: Int) = Fab.Shown(x = 901, y = y)
