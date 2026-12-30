@@ -3,10 +3,10 @@ import { LanguageContext, useStrings } from "../../language";
 import type { Options } from "../general/options";
 import {
   isVerified,
+  type LanguageActions,
+  languageActions,
   languageName,
   languagesToAdd,
-  moveUp,
-  remove,
 } from "./list";
 import { languagesStrings } from "./strings";
 
@@ -25,7 +25,7 @@ export function LanguagesSection({ options }: { options: Options }) {
       {state.type === "ready" && (
         <UserLanguages
           languages={state.settings.languages}
-          onChange={(languages) => void options.change({ languages })}
+          actions={languageActions(options)}
         />
       )}
       <div role="status">
@@ -40,10 +40,10 @@ export function LanguagesSection({ options }: { options: Options }) {
 
 function UserLanguages({
   languages,
-  onChange,
+  actions,
 }: {
   languages: string[];
-  onChange: (languages: string[]) => void;
+  actions: LanguageActions;
 }) {
   const t = useStrings(languagesStrings);
   const shownIn = use(LanguageContext);
@@ -52,7 +52,7 @@ function UserLanguages({
   function add(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const language = new FormData(event.currentTarget).get("language");
-    if (typeof language === "string") onChange([...languages, language]);
+    if (typeof language === "string") void actions.add(language);
   }
 
   return (
@@ -75,9 +75,7 @@ function UserLanguages({
                   type="button"
                   aria-label={`${t.moveUp}: ${name}`}
                   disabled={index === 0}
-                  onClick={() => {
-                    onChange(moveUp(languages, language));
-                  }}
+                  onClick={() => void actions.moveUp(language)}
                 >
                   {t.moveUp}
                 </button>
@@ -85,9 +83,7 @@ function UserLanguages({
                   type="button"
                   aria-label={`${t.remove}: ${name}`}
                   disabled={isOnly}
-                  onClick={() => {
-                    onChange(remove(languages, language));
-                  }}
+                  onClick={() => void actions.remove(language)}
                 >
                   {t.remove}
                 </button>
