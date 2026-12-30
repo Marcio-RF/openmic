@@ -1,6 +1,19 @@
 {
   "description": "With both models gone, the user is told that there is no Limpeza, and the file is read again",
   "documents": {
+    "settings": {
+      "version": 3,
+      "data": {
+        "sounds": true,
+        "languages": null,
+        "history": false,
+        "windows": {
+          "showFab": false,
+          "startWithWindows": null,
+          "fabPosition": null
+        }
+      }
+    },
     "models-file": {
       "version": 1,
       "data": {

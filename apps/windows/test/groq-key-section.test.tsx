@@ -85,6 +85,7 @@ describe("the settings page", () => {
       "groq-key",
       "languages",
       "dictionary",
+      "history",
     ]);
     expect(sections).toEqual(shortcuts);
   });

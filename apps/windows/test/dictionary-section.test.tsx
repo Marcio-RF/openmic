@@ -54,7 +54,7 @@ const text = (html: string) =>
   html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
 
 const spellings = (html: string) =>
-  [...html.matchAll(/<strong>([^<]*)/g)].map(([, spelling]) => spelling);
+  [...html.matchAll(/<strong[^>]*>([^<]*)/g)].map(([, spelling]) => spelling);
 
 describe("the form", () => {
   test("adds a Termo, with a Forma ouvida in each line, and is empty again", async () => {
@@ -186,6 +186,15 @@ test("the list has all the Termos in alphabetical order, with their Formas ouvid
   expect(text(html)).toContain("Formas ouvidas: bentu, vento sul");
   expect(html).toContain('aria-label="Editar Bento"');
   expect(html).toContain('aria-label="Remover Bento"');
+});
+
+test("what is of the user in the list is hidden in the output of dev-check", async () => {
+  const { list } = await sectionWith(kaelith);
+  const shown = render(list).replace(
+    /<(\w+) class="[^"]*\bdictated\b[^"]*">.*?<\/\1>/g,
+    "",
+  );
+  expect(text(shown)).not.toMatch(/Kaelith|caelite|kai lite/);
 });
 
 test("an empty Dicionário says so", async () => {

@@ -3,6 +3,7 @@ import type { CleanupNotice } from "./cleanup-notice";
 import type { CurrentModels } from "./current-models";
 import { transcribeForUser } from "./dictation-language";
 import type { Dictionary } from "./dictionary";
+import type { HistoryStore } from "./history";
 import type { ModelStatus, ModelStatusStore } from "./model-status";
 import type { ModelsFile } from "./models";
 import type { Ports } from "./ports";
@@ -44,6 +45,11 @@ export interface DictatedText {
   cleaned: boolean;
   /** What to tell the user. */
   warnings: DictationWarning[];
+  /**
+   * The item of the Histórico with this text. Without it, there is none. If the
+   * user cancels the Ditado after this result, the platform deletes the item.
+   */
+  historyId?: number;
 }
 
 export type DictationWarning =
@@ -63,6 +69,7 @@ export interface DictationDependencies {
   modelStatus: ModelStatusStore;
   cleanupNotice: CleanupNotice;
   dictionary: Dictionary;
+  history: HistoryStore;
   teller: Teller;
 }
 
@@ -80,6 +87,7 @@ export async function processDictation(
   cancellation: Cancellation,
 ): Promise<DictationResult> {
   const trace = dependencies.teller.dictation();
+  dependencies.history.deleteExpired();
   const models = await dependencies.models.get();
   const status = await dependencies.modelStatus.read(models);
   try {
@@ -99,7 +107,13 @@ export async function processDictation(
 }
 
 async function dictate(
-  { ports, settings, cleanupNotice, dictionary }: DictationDependencies,
+  {
+    ports,
+    settings,
+    cleanupNotice,
+    dictionary,
+    history,
+  }: DictationDependencies,
   { models, status, trace }: DictationModels,
   { audioRef, durationMs }: Recording,
   cancellation: Cancellation,
@@ -149,18 +163,18 @@ async function dictate(
   const warnings = cleaned
     ? []
     : await warningsWithoutCleanup(cleanupNotice, status);
-  stopIfCancelled(cancellation);
 
   // Every Ditado with words ends here, with or without the Limpeza.
-  const text = cleanedText ?? rawText;
-  dictionary.noteUse(text);
+  const texts = { text: cleanedText ?? rawText, rawText, language, cleaned };
+  const isKept = await history.takesTexts();
+  // From here to the result nothing waits, so no cancellation is missed.
+  stopIfCancelled(cancellation);
+  dictionary.noteUse(texts.text);
   return {
     type: "text",
-    text,
-    rawText,
-    language,
-    cleaned,
+    ...texts,
     warnings,
+    ...(isKept && { historyId: history.add(texts) }),
   };
 }
 

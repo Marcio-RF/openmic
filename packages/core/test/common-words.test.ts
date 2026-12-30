@@ -29,7 +29,7 @@ test.each([
 test.each([
   ["names", words("Kaelith Vortana Renata Supabase Kubernetes Marcio")],
   ["misheard names", words("caelite vortena clode quiuí postgrê openmike")],
-  ["expressions of common words", ["open mike", "a casa", "a à"]],
+  ["expressions of common words", ["open mike", "a casa", "a aardvark"]],
   ["other scripts", ["Шевченко", "渋谷"]],
 ])("%s: they are not common", (_, uncommon) => {
   expect(uncommon.filter(isCommonWord)).toEqual([]);

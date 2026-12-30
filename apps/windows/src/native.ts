@@ -64,6 +64,13 @@ export const writeDocument = (
 ): Promise<void> => invoke("write_document", { name, document });
 
 /**
+ * Leaves a text in the clipboard for the user to paste, on this PC only. Rejects
+ * if Windows does not take it, which it can take seconds to say.
+ */
+export const copyText = (text: string): Promise<void> =>
+  invoke("copy_text", { text });
+
+/**
  * Makes the app follow the settings. Resolves with whether it starts with
  * Windows now.
  */

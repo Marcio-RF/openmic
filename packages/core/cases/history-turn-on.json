@@ -1,0 +1,52 @@
+{
+  "base": "history-list",
+  "description": "To turn the Histórico on deletes nothing",
+  "change": {
+    "call": {
+      "operation": "changeSettings",
+      "input": {
+        "history": true
+      }
+    },
+    "expect.result.value": {
+      "sounds": true,
+      "languages": ["pt"],
+      "history": true,
+      "windows": {
+        "showFab": false,
+        "startWithWindows": null,
+        "fabPosition": null
+      }
+    }
+  },
+  "remove": ["clock"],
+  "add": {
+    "systemLanguage": "pt-BR",
+    "documents.settings": {
+      "version": 3,
+      "data": {
+        "sounds": true,
+        "languages": null,
+        "history": false,
+        "windows": {
+          "showFab": false,
+          "startWithWindows": null,
+          "fabPosition": null
+        }
+      }
+    },
+    "expect.documents.settings": {
+      "version": 3,
+      "data": {
+        "sounds": true,
+        "languages": null,
+        "history": true,
+        "windows": {
+          "showFab": false,
+          "startWithWindows": null,
+          "fabPosition": null
+        }
+      }
+    }
+  }
+}

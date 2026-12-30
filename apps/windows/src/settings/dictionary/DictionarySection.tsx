@@ -113,9 +113,10 @@ function Terms(props: {
       {sorted.map(({ spelling, heardForms }) => (
         <li key={spelling}>
           <div>
-            <strong>{spelling}</strong>
+            {/* `dev-check` hides what has the class `dictated`. */}
+            <strong className="dictated">{spelling}</strong>
             {heardForms.length > 0 && (
-              <small className="muted">
+              <small className="muted dictated">
                 {t.heardFormsOf(heardForms.join(", "))}
               </small>
             )}

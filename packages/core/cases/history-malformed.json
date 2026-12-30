@@ -1,0 +1,10 @@
+{
+  "base": "history-list",
+  "description": "A Histórico in a shape that the core does not know is not taken for an empty one",
+  "change": {
+    "documents.history.data.items.0.at": "yesterday",
+    "expect.result": {
+      "error": "UnsupportedDocumentVersionError"
+    }
+  }
+}

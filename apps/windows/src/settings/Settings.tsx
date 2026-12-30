@@ -10,6 +10,9 @@ import { GroqKeySection } from "./groq-key/GroqKeySection";
 import { createGroqKey, type GroqKey } from "./groq-key/key";
 import { vault } from "./groq-key/vault";
 import { LanguagesSection } from "./languages/LanguagesSection";
+import { appHistory } from "./history/app-history";
+import type { History } from "./history/history";
+import { HistorySection } from "./history/HistorySection";
 import "./settings.css";
 import { settingsStrings } from "./strings";
 
@@ -20,6 +23,7 @@ interface SectionProps {
   groqKey: GroqKey;
   options: Options;
   termList: TermList;
+  history: History;
 }
 
 /** In the order of the page. */
@@ -31,6 +35,7 @@ const sections: {
   { id: "groq-key", Section: GroqKeySection },
   { id: "languages", Section: LanguagesSection },
   { id: "dictionary", Section: DictionarySection },
+  { id: "history", Section: HistorySection },
 ];
 
 let production: GroqKey | undefined;
@@ -56,6 +61,7 @@ export function Settings({
   groqKey = productionGroqKey(),
   options = appOptions,
   termList = productionTermList(),
+  history = appHistory,
 }: Partial<SectionProps>) {
   const t = useStrings(settingsStrings);
   return (
@@ -72,7 +78,12 @@ export function Settings({
         {sections.map(({ id, Section }) => (
           <section key={id} id={id} aria-labelledby={`${id}-title`}>
             <h2 id={`${id}-title`}>{t.sections[id]}</h2>
-            <Section groqKey={groqKey} options={options} termList={termList} />
+            <Section
+              groqKey={groqKey}
+              options={options}
+              termList={termList}
+              history={history}
+            />
           </section>
         ))}
       </main>

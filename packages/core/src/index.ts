@@ -13,6 +13,7 @@ import {
   type TermChange,
   type TermInput,
 } from "./dictionary";
+import { historyStore, type HistoryItem } from "./history";
 import { validateKey, type KeyState } from "./key";
 import { modelStatusStore } from "./model-status";
 import type { ModelsFile } from "./models";
@@ -30,6 +31,7 @@ export type {
   Recording,
 } from "./dictation";
 export type { Term, TermChange, TermInput, TermRefusal } from "./dictionary";
+export type { HistoryItem } from "./history";
 export type { JsonValue } from "./json";
 export type { KeyState } from "./key";
 export { VERIFIED_LANGUAGES, WHISPER_LANGUAGES } from "./languages";
@@ -72,6 +74,9 @@ export interface Core {
    * Stores the change and gives all the settings. If it rejects, they are as
    * they were. A list of languages that is empty, repeats one or has one that is
    * not of `WHISPER_LANGUAGES` is an `InvalidSettingsError`.
+   *
+   * To turn the Histórico off also deletes all that it has, first. If it rejects
+   * then, it is still on, but may already be empty: `history` tells.
    */
   changeSettings(change: SettingsChange): Promise<Settings>;
   /**
@@ -86,6 +91,18 @@ export interface Core {
   editTerm(change: { spelling: string; term: TermInput }): Promise<TermChange>;
   /** Gives the Termos that are left. */
   removeTerm(spelling: string): Promise<Term[]>;
+  /**
+   * The Histórico, with the newest Ditado first. It has what the Ditados that
+   * already gave their result left there.
+   *
+   * Also for each start of the app, because it deletes the Ditados that are too
+   * old, as each new Ditado does. Rejects when it cannot be read.
+   */
+  history(): Promise<HistoryItem[]>;
+  /** Does nothing if the item is no longer there. */
+  deleteHistoryItem(id: number): Promise<void>;
+  /** Also deletes a Histórico that cannot be read. */
+  clearHistory(): Promise<void>;
 }
 
 /**
@@ -103,6 +120,7 @@ export function createCore(
     : repositoryModels(ports, teller);
   const dictionary = dictionaryStore(ports);
   const settings = settingsStore(ports);
+  const history = historyStore(ports, settings);
   const dictationDependencies = {
     ports,
     models,
@@ -110,6 +128,7 @@ export function createCore(
     modelStatus: modelStatusStore(ports),
     cleanupNotice: cleanupNotice(ports),
     dictionary,
+    history,
     teller,
   };
   return {
@@ -118,10 +137,16 @@ export function createCore(
       processDictation(dictationDependencies, recording, cancellation),
     refreshModels: () => models.refresh(),
     settings: () => settings.read(),
-    changeSettings: (change) => settings.change(change),
+    changeSettings: (change) =>
+      change.history === false
+        ? history.turnOff(() => settings.change(change))
+        : settings.change(change),
     dictionary: () => dictionary.list(),
     addTerm: (term) => dictionary.add(term, "manual"),
     editTerm: (change) => dictionary.edit(change),
     removeTerm: (spelling) => dictionary.remove(spelling),
+    history: () => history.list(),
+    deleteHistoryItem: (id) => history.deleteItem(id),
+    clearHistory: () => history.clear(),
   };
 }

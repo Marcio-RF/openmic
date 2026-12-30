@@ -95,6 +95,7 @@ describe("the Formas ouvidas", () => {
       "私は鈴気です",
       "私は鈴木です",
     ],
+    ["in Japanese next to digits", term("鈴木", "鈴気"), "2鈴気2", "2鈴木2"],
     [
       "with a $ in the spelling",
       term("$& Cia", "caelite"),
@@ -213,6 +214,25 @@ describe("the last use", () => {
       expect(termsIn(storage)).toBeUndefined();
     },
   );
+});
+
+test("a Ditado cancelled after the Limpeza, while the core looks at the settings, changes nothing", async () => {
+  const storage = new FakeStorage(stored(kaelith));
+  const { core, http } = dictating("a caelite", storage);
+  const cancellation = { cancelled: false };
+  const read = storage.read.bind(storage);
+  storage.read = (name) => {
+    // The transcription and both models of the Limpeza have answered.
+    cancellation.cancelled ||=
+      name === "settings" && http.requests.length === 3;
+    return read(name);
+  };
+  await expect(
+    core.processDictation(recording, cancellation),
+  ).rejects.toBeInstanceOf(DictationCancelled);
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(Object.keys(storage.written)).not.toContain("dictionary");
+  expect(Object.keys(storage.written)).not.toContain("history");
 });
 
 test("of two Termos used at the same time, the last to come in goes first", async () => {

@@ -1,19 +1,10 @@
 {
   "base": "dictation-dictionary",
   "description": "An audio that is transcribed again has the spellings in both requests",
+  "change": {
+    "documents.settings.data.languages": ["pt", "en"]
+  },
   "add": {
-    "documents.settings": {
-      "version": 2,
-      "data": {
-        "sounds": true,
-        "languages": ["pt", "en"],
-        "windows": {
-          "showFab": false,
-          "startWithWindows": null,
-          "fabPosition": null
-        }
-      }
-    },
     "http.0": {
       "type": "response",
       "status": 200,
