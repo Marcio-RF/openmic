@@ -24,6 +24,7 @@ import type {
   KeyError,
   Modifier,
   Notice,
+  OpenedFile,
   Outcome,
   Problem,
   Refusal,
@@ -50,6 +51,7 @@ import modelsFileRead from "../wire/models-file-read.json";
 import modelsInUse from "../wire/models-in-use.json";
 import modifier from "../wire/modifier.json";
 import notice from "../wire/notice.json";
+import openedFile from "../wire/opened-file.json";
 import outcome from "../wire/outcome.json";
 import problem from "../wire/problem.json";
 import refusal from "../wire/refusal.json";
@@ -98,10 +100,11 @@ type Because<Kind extends Outcome["kind"]> = Extract<
   { kind: Kind; because: unknown }
 >["because"];
 
-export const dictationEvents = variants<
-  DictationEvent["kind"],
-  DictationEvent
->()(dictationEvent);
+export const dictationEvents = variants<DictationEvent["kind"]>()(
+  dictationEvent,
+) as unknown as {
+  [Kind in DictationEvent["kind"]]: Extract<DictationEvent, { kind: Kind }>;
+};
 
 export const widgetStates = variants<WidgetState["kind"], WidgetState>()(
   widgetState,
@@ -131,6 +134,10 @@ export const modelsFileReads = variants<
   ModelsFileRead["type"],
   ModelsFileRead
 >()(modelsFileRead);
+
+export const openedFiles = variants<OpenedFile["kind"], OpenedFile>()(
+  openedFile,
+);
 
 export const keyErrors = variants<KeyError>()(keyError);
 

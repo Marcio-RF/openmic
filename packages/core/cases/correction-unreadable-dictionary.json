@@ -1,0 +1,11 @@
+{
+  "base": "correction-one-word",
+  "description": "A Dicionário that cannot be read is left as it is",
+  "change": {
+    "documents.dictionary.version": 99,
+    "expect.result": {
+      "error": "UnsupportedDocumentVersionError"
+    }
+  },
+  "remove": ["expect.documents.dictionary"]
+}

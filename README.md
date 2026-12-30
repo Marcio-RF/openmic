@@ -64,6 +64,14 @@ left in the clipboard for you to paste, and then it is in the history, but never
 in the sync with other devices. In a password field there is no dictation.
 Diagnostics shows what came of the last insertion, without the text.
 
+When the text went in, the app follows that field for up to 30 seconds. If you
+correct a word that you dictated, the new spelling becomes a term of the
+dictionary, and the settings show it in "Recently learned". It stops when you
+leave the field or dictate again, and it never reads a password field, nor learns
+from an app that does not let its text be read. `src-tauri/src/observation.rs`
+says when the text is ready, and `packages/core/src/correction.ts` what is learned
+from it. The text goes nowhere else, not even to the log.
+
 The Widget, above the taskbar, shows the dictation: ✓ finishes it, and ✕ or Esc
 cancels it. A recording lasts up to 5 minutes, with a countdown in the last 30
 seconds, and one that is too short or silent is discarded. If a dictation fails,
@@ -188,6 +196,10 @@ Besides `add`, there are `change`, which also has a value for each path, and
 start from it. `pnpm build` writes every case in full in
 `packages/core/dist/cases`, for the runners that are not in TypeScript.
 
+`packages/core/src/common-words.json` has the frequent words that the core does
+not take as a wrong spelling of a term. `packages/core/scripts/common-words.ts`
+makes it, and says from what: run it again after a change to `word-forms.ts`.
+
 `models.v1.json` has the default and the reserve model of the transcription and
 of the cleanup of the text, each with its parameters and, for the cleanup, its
 prompt. Its format is `ModelsFile` in `packages/core/src/models.ts`. The app
@@ -204,6 +216,11 @@ without a field that they need, or with a new parameter: such a change needs a
 `models.v2.json`. The core adds the language of the dictation to the end of the
 prompt, puts the text between `<ditado>` and `</ditado>`, and limits the tokens
 of the answer by the length of the text (`packages/core/src/cleanup.ts`).
+
+With one language in the settings, the core tells it to Groq. With more, it asks
+Groq to detect the language, and transcribes the audio again in the first one of
+the list when the detected language is not there
+(`packages/core/src/dictation-language.ts`).
 
 When Groq cannot serve a default model, the core asks the reserve in the same
 dictation (`packages/core/src/reserve.ts`). The document `model-status` keeps

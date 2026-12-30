@@ -105,6 +105,21 @@ describe("the diagnosis of a Ditado", () => {
     });
   });
 
+  test("a second transcription, in the main language, that fails served nothing", async () => {
+    const storage = new FakeStorage({});
+    await diagnosed([], { storage }).core.changeSettings({
+      languages: ["pt", "en"],
+    });
+    const told = await dictationWith([heard, { type: "timeout" }], { storage });
+    const { model } = transcription.default;
+    expect(told?.transcription).toEqual({
+      type: "run",
+      defaultSkipped: null,
+      failures: [{ model, role: "default", failure: { type: "timeout" } }],
+      answeredBy: null,
+    });
+  });
+
   describe.each(steps)("in the $step", ({ step, before, choices, served }) => {
     const byDefault = { model: choices.default.model, role: "default" };
     const byReserve = { model: choices.reserve.model, role: "reserve" };
@@ -252,14 +267,31 @@ describe("the diagnosis of a Ditado", () => {
 
   test("the Limpeza does not run in a Ditado cancelled during the transcription", async () => {
     const { core, dictations } = diagnosed([heard, { type: "network-error" }]);
+    // It is asked before and after the request.
+    let asked = 0;
+    const cancellation = {
+      get cancelled() {
+        return ++asked > 1;
+      },
+    };
     await expect(
-      core.processDictation(recording, { cancelled: true }),
+      core.processDictation(recording, cancellation),
     ).rejects.toBeInstanceOf(DictationCancelled);
     expect(dictations()).toEqual([
       {
         transcription: answeredByDefault(transcription.default.model),
         cleanup: { type: "not-run" },
       },
+    ]);
+  });
+
+  test("nothing runs in a Ditado cancelled before the first request", async () => {
+    const { core, dictations } = diagnosed([{ type: "network-error" }]);
+    await expect(
+      core.processDictation(recording, { cancelled: true }),
+    ).rejects.toBeInstanceOf(DictationCancelled);
+    expect(dictations()).toEqual([
+      { transcription: { type: "not-run" }, cleanup: { type: "not-run" } },
     ]);
   });
 

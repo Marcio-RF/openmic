@@ -8,6 +8,7 @@ import {
   type ModelsFile,
   type Ports,
 } from "@openmic/core";
+import { languageOfTag } from "@openmic/groq-risk/language";
 import type { Case } from "./cases.ts";
 import {
   GroqHttp,
@@ -105,7 +106,7 @@ export async function runCheck(
 
 async function runCase(
   groq: GroqHttp,
-  { id, language, source }: Case,
+  { id, language, source, terms }: Case,
   models: ModelsFile,
   { findAudio, log }: RunOptions,
 ): Promise<CaseResult> {
@@ -131,10 +132,17 @@ async function runCase(
   ): Promise<Dictation> => {
     const start = groq.exchanges.length;
     const http = new OncePerStep(groq, transcription);
-    const result = await createCore(
+    const core = createCore(
       portsOf(http, language),
       withoutReserves(models, choice),
-    ).processDictation({
+    );
+    for (const spelling of terms) {
+      const { type } = await core.addTerm({ spelling, heardForms: [] });
+      if (type === "refused") {
+        throw new Error(`Case ${id}: the core refused the Termo ${spelling}`);
+      }
+    }
+    const result = await core.processDictation({
       audioRef: audio?.ref ?? id,
       durationMs:
         audio?.durationMs ??
@@ -153,7 +161,9 @@ async function runCase(
 
   const first = await dictate(
     "default",
-    source.type === "text" ? transcriptionOf(source.text) : null,
+    source.type === "text"
+      ? transcriptionOf({ text: source.text, language })
+      : null,
   );
   const { result, transcribed } = first;
   const durationMs = audio?.durationMs ?? null;
@@ -250,12 +260,19 @@ class OncePerStep implements HttpPort {
   }
 }
 
-function transcriptionOf(text: string): HttpResult {
+/** What Groq would answer to an audio with this text. */
+export function transcriptionOf({
+  text,
+  language,
+}: {
+  text: string;
+  language: string;
+}): HttpResult {
   return {
     type: "response",
     status: 200,
     headers: {},
-    body: JSON.stringify({ text }),
+    body: JSON.stringify({ text, language: languageOfTag(language) }),
   };
 }
 

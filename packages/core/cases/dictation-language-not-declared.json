@@ -1,0 +1,58 @@
+{
+  "base": "dictation-transcribed",
+  "description": "With a detected language that the user did not declare, the audio is transcribed again in the main one, without a warning",
+  "add": {
+    "http.0": {
+      "type": "response",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": {
+        "text": " entonces eu acho que podiamos marcar",
+        "language": "galician"
+      }
+    },
+    "expect.requests.0": {
+      "method": "POST",
+      "url": "https://api.groq.com/openai/v1/audio/transcriptions",
+      "timeoutMs": 15000,
+      "body": {
+        "type": "multipart",
+        "parts": [
+          {
+            "name": "model",
+            "value": "whisper-large-v3-turbo"
+          },
+          {
+            "name": "temperature",
+            "value": "0"
+          },
+          {
+            "name": "response_format",
+            "value": "verbose_json"
+          },
+          {
+            "name": "file",
+            "fileRef": "recording-7"
+          }
+        ]
+      }
+    }
+  },
+  "change": {
+    "documents.settings": {
+      "version": 3,
+      "data": {
+        "sounds": true,
+        "languages": ["pt", "en"],
+        "history": false,
+        "windows": {
+          "showFab": false,
+          "startWithWindows": null,
+          "fabPosition": null
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "base": "settings-languages-changed",
+  "description": "A list with the same language twice is refused, and nothing is stored",
+  "change": {
+    "call.input": {
+      "languages": ["pt", "en", "pt"]
+    },
+    "expect.result": {
+      "error": "InvalidSettingsError"
+    },
+    "expect.documents": {}
+  }
+}

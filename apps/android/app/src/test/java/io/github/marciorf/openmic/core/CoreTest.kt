@@ -119,7 +119,11 @@ class CoreTest {
 
     @Test
     fun `after a rejection that nothing handles, the core serves the next calls with its state`() = test {
-        val http = http { awaitCancellation() }
+        val sent = CompletableDeferred<Unit>()
+        val http = http {
+            sent.complete(Unit)
+            awaitCancellation()
+        }
         val operations = "(() => { let count = 0; return { wait: () => http.send($REQUEST), " +
             "break: () => { Promise.reject(new Error('lost')); return new Promise(() => {}); }, " +
             "next: () => ++count }; })()"
@@ -127,6 +131,8 @@ class CoreTest {
             core.call("next")
             supervisorScope {
                 val waiting = async { core.call("wait") }
+                // A call that comes after the rejection is not in progress, and would wait forever.
+                sent.await()
                 val error = runCatching { core.call("break") }.exceptionOrNull()
                 assertTrue("$error", error is CoreException && "lost" in error.message!!)
                 assertTrue(runCatching { waiting.await() }.exceptionOrNull() is CoreException)

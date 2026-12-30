@@ -1,0 +1,12 @@
+{
+  "base": "dictation-transcribed",
+  "description": "Without knowing whether the Histórico is on, it keeps nothing, and the Ditado goes on",
+  "change": {
+    "documents.settings": {
+      "version": 99,
+      "data": {
+        "other": true
+      }
+    }
+  }
+}

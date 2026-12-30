@@ -1,8 +1,13 @@
 import { GROQ_API, retryAfterSeconds } from "./groq";
+import { detectedLanguage } from "./languages";
 import type { ModelChoice } from "./models";
 import type { HttpPort, HttpResult, MultipartPart, Ports } from "./ports";
 import { askWithReserve, type StepModels } from "./reserve";
 
+/**
+ * A Ditado may take four of them and the limit of the Limpeza. `ANSWER_LIMIT` in
+ * the `session.rs` of the Windows app has to be longer than that.
+ */
 const TRANSCRIPTION_TIMEOUT_MS = 15_000;
 
 /** What the transcription works on. */
@@ -11,6 +16,8 @@ export interface Speech {
   audioRef: string;
   /** The Whisper code of the language. Null to let Groq detect it. */
   language: string | null;
+  /** The spellings that Whisper should prefer. Null without any. */
+  prompt: string | null;
 }
 
 export type Transcription = Transcript | DictationError;
@@ -19,7 +26,10 @@ export interface Transcript {
   type: "transcribed";
   /** Empty when no words were heard. */
   text: string;
-  /** The Whisper code of the language of the Ditado. Null if unknown. */
+  /**
+   * The Whisper code of the language: the one that Groq was told, or the one it
+   * detected. Null if it did not give one that Whisper has.
+   */
   language: string | null;
 }
 
@@ -77,7 +87,7 @@ function soonest(one: RateLimited, other: RateLimited): RateLimited {
 function sendSpeech(
   http: HttpPort,
   { model, parameters }: ModelChoice,
-  { audioRef, language }: Speech,
+  { audioRef, language, prompt }: Speech,
 ): Promise<HttpResult> {
   const parts: MultipartPart[] = [
     { name: "model", value: model },
@@ -85,8 +95,11 @@ function sendSpeech(
       name,
       value: String(value),
     })),
-    // Without it, Groq detects the language.
-    ...(language === null ? [] : [{ name: "language", value: language }]),
+    // Without a language, Groq detects it, and only this format has it.
+    language === null
+      ? { name: "response_format", value: "verbose_json" }
+      : { name: "language", value: language },
+    ...(prompt === null ? [] : [{ name: "prompt", value: prompt }]),
     { name: "file", fileRef: audioRef },
   ];
   return http.send({
@@ -116,19 +129,30 @@ function transcriptionOf(
           retryAfterSeconds: retryAfterSeconds(headers),
         };
       }
-      const text = status === 200 ? transcribedText(body) : null;
-      return text === null
+      const heard = status === 200 ? transcribed(body) : null;
+      return heard === null
         ? { type: "unavailable", status }
-        : { type: "transcribed", text, language };
+        : {
+            type: "transcribed",
+            text: heard.text,
+            language: language ?? heard.language,
+          };
     }
   }
 }
 
 /** Null if there is none. An error would quote the body, with what was said. */
-function transcribedText(body: string): string | null {
+function transcribed(
+  body: string,
+): { text: string; language: string | null } | null {
   try {
-    const { text } = JSON.parse(body) as { text?: unknown };
-    return typeof text === "string" ? text.trim() : null;
+    const { text, language } = JSON.parse(body) as {
+      text?: unknown;
+      language?: unknown;
+    };
+    return typeof text === "string"
+      ? { text: text.trim(), language: detectedLanguage(language) }
+      : null;
   } catch {
     return null;
   }

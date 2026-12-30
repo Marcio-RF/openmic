@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { parseModels } from "@openmic/core";
 import { expect, test } from "vitest";
 import { parseCases } from "../src/cases.ts";
-import { runCheck, type Audio } from "../src/run.ts";
+import { runCheck, transcriptionOf, type Audio } from "../src/run.ts";
 import { fakeGroq, limited, type Answer, type Call } from "./fakes.ts";
 
 const models = parseModels(
@@ -73,6 +73,15 @@ test("a text goes through the Limpeza of each model, without a transcription", a
   expect(report.requests).toBe(2);
 });
 
+test("the transcription of a text has the name of its language, as Groq gives it", () => {
+  expect(transcriptionOf({ text: "é isso", language: "pt-BR" })).toEqual({
+    type: "response",
+    status: 200,
+    headers: {},
+    body: JSON.stringify({ text: "é isso", language: "portuguese" }),
+  });
+});
+
 test("each model gets its own prompt and parameters, and the language of the case", async () => {
   const { calls } = await run(works, [{ ...textCase, language: "en" }]);
 
@@ -83,6 +92,26 @@ test("each model gets its own prompt and parameters, and the language of the cas
       { content: "<ditado>é tipo isso</ditado>" },
     ],
   });
+});
+
+test("the Termos of the case are the Dicionário of its dictations", async () => {
+  const { calls } = await run(works, [
+    { ...audioCase, terms: ["Kaelith", "OpenMic"] },
+    { ...audioCase, id: "outro-audio" },
+  ]);
+
+  expect(calls[0]?.body["prompt"]).toBe("OpenMic, Kaelith");
+  const spellings = calls.map(({ body }) =>
+    JSON.stringify(body).includes("Kaelith"),
+  );
+  // The transcription and both models, and nothing of the next case.
+  expect(spellings).toEqual([true, true, true, false, false, false]);
+});
+
+test("a Termo that the core refuses stops the run", async () => {
+  await expect(
+    run(works, [{ ...textCase, terms: ["Kaelith", "kaelith"] }]),
+  ).rejects.toThrow("Case de-texto: the core refused the Termo kaelith");
 });
 
 test("an audio is transcribed once, and its time counts for both models", async () => {

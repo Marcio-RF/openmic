@@ -139,7 +139,10 @@ struct Reader {
 
 impl Reader {
     fn new() -> Result<Self> {
-        let automation = automation()?;
+        Self::with(automation()?)
+    }
+
+    fn with(automation: IUIAutomation2) -> Result<Self> {
         // SAFETY: the interfaces stay in this thread.
         unsafe {
             // The value is left out: it would bring the text of a password field.
@@ -455,20 +458,28 @@ fn automation() -> Result<IUIAutomation2> {
             // SAFETY: no memory is involved. It puts every thread without an
             // apartment in the multithreaded one, until the process ends.
             APARTMENT.get(|| unsafe { CoIncrementMTAUsage() }.map(|_| ()))?;
-            // SAFETY: this thread is in an apartment, by the call above.
-            unsafe {
-                let automation: IUIAutomation2 =
-                    CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER)?;
-                // So that an abandoned thread ends too.
-                automation.SetConnectionTimeout(CALL_LIMIT_MS)?;
-                automation.SetTransactionTimeout(CALL_LIMIT_MS)?;
-                // The first use sets up more than it seems, and others at the
-                // same time would fail.
-                automation.GetRootElement()?;
-                Ok(Automation(automation))
-            }
+            new_automation()
         })
         .map(|automation| automation.0)
+}
+
+/// Ready for many threads at once. This thread must be in an apartment.
+fn new_automation() -> Result<Automation> {
+    // SAFETY: the interface is valid, and only this thread has it for now.
+    unsafe {
+        let automation: IUIAutomation2 =
+            CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER)?;
+        // So that an abandoned thread ends too.
+        automation.SetConnectionTimeout(CALL_LIMIT_MS)?;
+        automation.SetTransactionTimeout(CALL_LIMIT_MS)?;
+        // The first use sets up more than it seems, and others at the
+        // same time would fail.
+        automation.GetRootElement()?;
+        // UI Automation prepares the first request without a lock. A second
+        // thread that asks for one meanwhile crashes the whole app.
+        automation.CreateCacheRequest()?;
+        Ok(Automation(automation))
+    }
 }
 
 #[cfg(test)]
@@ -476,10 +487,10 @@ mod tests {
     use std::{
         cell::Cell,
         sync::{
+            Barrier,
             atomic::{AtomicUsize, Ordering},
             mpsc::{Sender, channel},
         },
-        time::Instant,
     };
 
     use windows::{
@@ -497,6 +508,7 @@ mod tests {
     };
 
     use super::*;
+    use crate::threads::tests::{is_alone, run_alone};
 
     const LIMIT: Duration = Duration::from_secs(5);
 
@@ -609,10 +621,12 @@ mod tests {
 
     #[test]
     fn a_frozen_app_does_not_hold_the_reader() {
-        let window = hidden_edit(0, "texto", true);
-        let started = Instant::now();
-        let result = read_window(window, Duration::from_millis(300));
-        assert!(started.elapsed() < Duration::from_secs(1));
+        let (_still_frozen, answer) = channel::<()>();
+        let result = within(Duration::from_millis(300), move || {
+            // Whoever waits for it gets this failure, and not the limit.
+            let _ = answer.recv_timeout(Duration::from_secs(20));
+            Err(E_FAIL.into())
+        });
         assert_eq!(result, Err(FieldError::NotResponding));
     }
 
@@ -629,6 +643,38 @@ mod tests {
                 text: Some(FieldText::whole("depois"))
             }
         );
+    }
+
+    #[test]
+    fn the_first_reads_may_come_at_the_same_time() {
+        // UI Automation would crash the whole process.
+        run_alone("focused_field::tests::begins_many_reads_at_the_same_time");
+    }
+
+    #[test]
+    #[ignore = "the test above runs it"]
+    fn begins_many_reads_at_the_same_time() {
+        if !is_alone() {
+            return;
+        }
+        // For the apartment.
+        automation().unwrap();
+        for _ in 0..200 {
+            let automation = new_automation().unwrap();
+            let start = Barrier::new(8);
+            std::thread::scope(|scope| {
+                for _ in 0..8 {
+                    let automation = automation.clone();
+                    let start = &start;
+                    scope.spawn(move || {
+                        // All of it, and not only its interface, which is not `Send`.
+                        let automation = automation;
+                        start.wait();
+                        assert!(Reader::with(automation.0).is_ok());
+                    });
+                }
+            });
+        }
     }
 
     #[test]

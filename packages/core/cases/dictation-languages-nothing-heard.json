@@ -1,0 +1,26 @@
+{
+  "base": "dictation-nothing-heard",
+  "description": "An audio without words is not transcribed again, whatever language Groq detects",
+  "add": {
+    "http.0.body.language": "welsh"
+  },
+  "change": {
+    "expect.requests.0.body.parts.2": {
+      "name": "response_format",
+      "value": "verbose_json"
+    },
+    "documents.settings": {
+      "version": 3,
+      "data": {
+        "sounds": true,
+        "languages": ["pt", "en"],
+        "history": false,
+        "windows": {
+          "showFab": false,
+          "startWithWindows": null,
+          "fabPosition": null
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "base": "settings-stored",
+  "description": "Settings of before the languages keep what the user chose, and have the language of the system",
+  "change": {
+    "documents.settings.version": 1,
+    "expect.result.value.languages": ["pt"]
+  },
+  "remove": ["documents.settings.data.languages"]
+}

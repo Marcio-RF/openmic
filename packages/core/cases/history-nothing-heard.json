@@ -1,0 +1,7 @@
+{
+  "base": "dictation-nothing-heard",
+  "description": "A Ditado without words does not stay in the Histórico",
+  "change": {
+    "documents.settings.data.history": true
+  }
+}

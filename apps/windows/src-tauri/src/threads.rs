@@ -39,11 +39,13 @@ names! {
     /// The one of `main`, which gets this name from Rust. Not for `spawn`.
     MAIN = "main";
     FIELD_READER = "field reader";
+    FILE_DIALOG = "file dialog";
     GESTURES = "gestures";
     INSERTION = "insertion";
     KEYBOARD_HOOK = "keyboard hook";
     LATER = "later";
     MICROPHONE_LOG = "microphone log";
+    OBSERVATION = "observation";
     OLD_RECORDINGS = "old recordings";
     RECORDER = "recorder";
     RECORDING_WRITER = "recording writer";

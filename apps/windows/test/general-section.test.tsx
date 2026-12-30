@@ -20,9 +20,12 @@ import { settingsExamples, windowsChanges } from "./wire.ts";
 async function app({
   documents = {},
   startsWithWindows = (wanted: boolean | null) => wanted ?? true,
+  wait = () => Promise.resolve(),
 }: {
   documents?: ConstructorParameters<typeof FakeStorage>[0];
   startsWithWindows?: (wanted: boolean | null) => boolean;
+  /** How long Windows takes with the options. */
+  wait?: () => Promise<void>;
 } = {}) {
   const clock = new FakeClock("2026-01-02T03:04:05.000Z");
   const storage = new FakeStorage(documents);
@@ -36,11 +39,10 @@ async function app({
   let send: (change: SettingsChange) => void = () => undefined;
   const options = createOptions({
     core,
-    applySettings: (settings) => {
+    applySettings: async (settings) => {
       applied.push(settings);
-      return Promise.resolve(
-        startsWithWindows(settings.windows.startWithWindows),
-      );
+      await wait();
+      return startsWithWindows(settings.windows.startWithWindows);
     },
     onSettingsChange: (onChange) => {
       send = onChange;
@@ -93,17 +95,35 @@ describe("the options", () => {
   test("a change is stored, followed and shown", async () => {
     const { applied, options, storage } = await app();
     await options.change({ sounds: false });
+    await options.change({ languages: settingsExamples.changed.languages });
     await options.change({ windows: { startWithWindows: false } });
     await options.change({ windows: windowsChanges.showFab });
     await options.change({ windows: windowsChanges.fabPosition });
     expect(applied.at(-1)).toEqual(settingsExamples.changed);
     expect(storage.written.settings).toEqual({
-      version: 1,
+      version: 3,
       data: settingsExamples.changed,
     });
     expect(switches(render(options))).toEqual({
       "Show the FAB": true,
       "Start with Windows": false,
+      "Start and end sounds": false,
+    });
+  });
+
+  test("the app follows quick changes in their order, whatever each one takes", async () => {
+    let calls = 0;
+    const waits = [20, 0];
+    const { applied, options } = await app({
+      wait: () => new Promise((done) => setTimeout(done, waits[calls++ - 1])),
+    });
+    await Promise.all([
+      options.change({ sounds: false }),
+      options.change({ windows: { showFab: true } }),
+    ]);
+    expect(applied).toHaveLength(3);
+    expect(switches(render(options))).toMatchObject({
+      "Show the FAB": true,
       "Start and end sounds": false,
     });
   });

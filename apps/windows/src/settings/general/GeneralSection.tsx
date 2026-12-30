@@ -1,6 +1,7 @@
 import type { SettingsChange } from "@openmic/core";
 import { useSyncExternalStore } from "react";
 import { useStrings } from "../../language";
+import { Switch } from "../Switch";
 import type { Options, OptionsState } from "./options";
 import { generalStrings } from "./strings";
 
@@ -32,7 +33,7 @@ export function GeneralSection({ options }: { options: Options }) {
         {state.type === "unreadable" && (
           <p className="warning">{t.unreadable}</p>
         )}
-        {state.type === "ready" && state.failed && (
+        {state.type === "ready" && hasFailed(state) && (
           <p className="warning">{t.failed}</p>
         )}
         {state.type === "ready" && isStartRefused(state) && (
@@ -44,6 +45,10 @@ export function GeneralSection({ options }: { options: Options }) {
 }
 
 type Ready = Extract<OptionsState, { type: "ready" }>;
+
+function hasFailed({ failed }: Ready): boolean {
+  return failed?.sounds !== undefined || failed?.windows !== undefined;
+}
 
 function isStartRefused({ settings, startsWithWindows }: Ready): boolean {
   const { startWithWindows } = settings.windows;
@@ -83,29 +88,5 @@ function Switches({
         }}
       />
     </>
-  );
-}
-
-function Switch(props: {
-  label: string;
-  hint?: string;
-  isOn: boolean;
-  onChange: (isOn: boolean) => void;
-}) {
-  return (
-    <label className="option">
-      <span>
-        {props.label}
-        {props.hint && <small className="muted">{props.hint}</small>}
-      </span>
-      <input
-        type="checkbox"
-        role="switch"
-        checked={props.isOn}
-        onChange={(event) => {
-          props.onChange(event.target.checked);
-        }}
-      />
-    </label>
   );
 }

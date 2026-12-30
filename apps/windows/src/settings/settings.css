@@ -52,6 +52,8 @@ html {
 }
 
 .settings input,
+.settings textarea,
+.settings select,
 .settings button {
   padding: 0.4rem 0.75rem;
   border: 1px solid var(--line);
@@ -59,9 +61,15 @@ html {
   font: inherit;
 }
 
-.settings input {
+.settings input,
+.settings textarea,
+.settings select {
   flex: 1;
   min-width: 0;
+}
+
+.settings textarea {
+  resize: vertical;
 }
 
 .settings .muted {
@@ -97,6 +105,99 @@ html {
 
 .settings .option small {
   display: block;
+}
+
+.settings .languages {
+  padding-left: 1.5rem;
+}
+
+.settings .languages li {
+  padding: 0.3rem 0;
+}
+
+.settings .languages li > span:first-child {
+  display: inline-block;
+  width: calc(100% - 13rem);
+  vertical-align: middle;
+}
+
+.settings .languages .row {
+  display: inline-flex;
+  width: 13rem;
+  justify-content: flex-end;
+  vertical-align: middle;
+}
+
+.settings .badge {
+  margin-left: 0.5rem;
+  padding: 0.05rem 0.5rem;
+  border: 1px solid currentcolor;
+  border-radius: 1rem;
+  white-space: nowrap;
+}
+
+.settings h3 {
+  margin: 1rem 0 0.5rem;
+  font-size: 1rem;
+}
+
+.settings .row + label,
+.settings small + .row {
+  margin-top: 0.75rem;
+}
+
+.settings .terms {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings .terms li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0;
+}
+
+.settings .terms li > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings .terms small {
+  display: block;
+}
+
+.settings .refused {
+  margin: 0;
+  padding-left: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.settings .history {
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.settings .history li {
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.settings .history p {
+  margin: 0 0 0.25rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.settings .history details {
+  margin: 0.25rem 0 0.5rem;
+}
+
+.settings .history .row {
+  align-items: center;
 }
 
 .settings kbd {

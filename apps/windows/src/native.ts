@@ -8,6 +8,7 @@
  * both sides read the same examples of each type, in `wire/`.
  */
 import type {
+  Correction,
   Diagnosis,
   DictationDiagnosis,
   DictationResult,
@@ -64,6 +65,32 @@ export const writeDocument = (
 ): Promise<void> => invoke("write_document", { name, document });
 
 /**
+ * Leaves a text in the clipboard for the user to paste, on this PC only. Rejects
+ * if Windows does not take it, which it can take seconds to say.
+ */
+export const copyText = (text: string): Promise<void> =>
+  invoke("copy_text", { text });
+
+/**
+ * Asks the user where to save the file of an export. Resolves with whether it was
+ * saved, which is `false` if the user cancels. Rejects if it could not be saved.
+ */
+export const saveDictionaryFile = (document: JsonValue) =>
+  invoke<boolean>("save_dictionary_file", { document });
+
+/** What came of the dialog to open a file. */
+export type OpenedFile =
+  | { kind: "cancelled" }
+  /** Any JSON, which the core has to check. */
+  | { kind: "opened"; content: JsonValue }
+  | { kind: "notJson" }
+  | { kind: "tooLarge" };
+
+/** Asks the user for the file of an import. Rejects if it could not be read. */
+export const openDictionaryFile = () =>
+  invoke<OpenedFile>("open_dictionary_file");
+
+/**
  * Makes the app follow the settings. Resolves with whether it starts with
  * Windows now.
  */
@@ -86,7 +113,12 @@ export const onSettingsChange = (onChange: (change: SettingsChange) => void) =>
 export type DictationEvent =
   | { kind: "started"; id: number }
   | { kind: "stopped"; id: number; recording: Recording }
-  | { kind: "cancelled"; id: number };
+  | { kind: "cancelled"; id: number }
+  /**
+   * The user changed the field where a Ditado put its text, and is done with it.
+   * It comes up to 30 seconds after the text, or when the next Ditado starts.
+   */
+  | { kind: "corrected"; correction: Correction };
 
 /**
  * Each `stopped` waits for a `finishDictation`, unless it is cancelled. Resolves

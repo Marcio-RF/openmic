@@ -1,0 +1,25 @@
+{
+  "base": "dictation-dictionary",
+  "description": "The raw text of the Histórico has the Formas ouvidas already replaced",
+  "change": {
+    "documents.settings.data.history": true
+  },
+  "add": {
+    "expect.result.value.historyId": 1767323045000,
+    "expect.documents.history": {
+      "version": 1,
+      "data": {
+        "items": [
+          {
+            "id": 1767323045000,
+            "at": 1767323045000,
+            "text": "A Kaelith testou o OpenMic.",
+            "rawText": "a Kaelith e a Kaelith testaram o OpenMic",
+            "language": "pt",
+            "cleaned": true
+          }
+        ]
+      }
+    }
+  }
+}

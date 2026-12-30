@@ -1,0 +1,33 @@
+{
+  "base": "dictation-dictionary",
+  "description": "A Termo that the Limpeza took out of the text was not used",
+  "change": {
+    "http.1.body.choices.0.message.content": "A Kaelith testou.",
+    "expect.result.value.text": "A Kaelith testou.",
+    "expect.documents.dictionary": {
+      "version": 1,
+      "data": {
+        "terms": [
+          {
+            "spelling": "Kaelith",
+            "heardForms": ["caelite", "kai lite"],
+            "origin": "manual",
+            "lastUsedAt": 1767323045000
+          },
+          {
+            "spelling": "OpenMic",
+            "heardForms": ["open mike"],
+            "origin": "manual",
+            "lastUsedAt": 1767236645000
+          },
+          {
+            "spelling": "Vortana",
+            "heardForms": [],
+            "origin": "manual",
+            "lastUsedAt": 1767063845000
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "base": "dictionary-list",
+  "description": "A Termo has a spelling",
+  "change": {
+    "call": {
+      "operation": "addTerm",
+      "input": {
+        "spelling": " \n",
+        "heardForms": ["caelite"]
+      }
+    },
+    "expect.result": {
+      "value": {
+        "type": "refused",
+        "refusal": {
+          "type": "no-spelling"
+        }
+      }
+    }
+  }
+}

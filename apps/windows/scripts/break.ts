@@ -4,7 +4,8 @@
 // The file, which stays out of the repo, has the checks to run in the root and
 // the breaks:
 //   {
-//     "run": "pnpm --filter @openmic/core exec vitest run test/key.test.ts",
+//     "run": "pnpm --filter @openmic/core exec vitest run --reporter=verbose test/key.test.ts",
+//     "tests": "key",
 //     "breaks": [
 //       {
 //         "name": "the key is not trimmed",
@@ -16,10 +17,17 @@
 // For Rust: "cargo test --locked --manifest-path apps/windows/src-tauri/Cargo.toml".
 // It compiles in the `target` of this worktree, so run no other cargo meanwhile.
 //
+// `tests` is optional: a regular expression for the names of tests. At the end, it
+// lists those that passed with nothing broken and that no break made fail. Vitest
+// only prints the names of all the tests with `--reporter=verbose`.
+//
+// A break may take away the end of a loop. One that takes much longer than the
+// first run is stopped, and counts as not caught.
+//
 // It works in a copy, with what is not committed too, and deletes it at the end.
 // The first run has nothing broken and must pass. A break only counts as caught
 // with the name of a test that failed: the code may just not compile.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -40,11 +48,15 @@ interface Break {
 const root = join(import.meta.dirname, "..", "..", "..");
 const [list] = process.argv.slice(2);
 if (!list) throw new Error("Which file has the breaks?");
-const { run, breaks } = JSON.parse(readFileSync(list, "utf8")) as {
+const { run, tests, breaks } = JSON.parse(readFileSync(list, "utf8")) as {
   run: string;
+  tests?: string;
   breaks: Break[];
 };
 
+const wanted = tests === undefined ? null : new RegExp(tests);
+
+const mistakes: string[] = [];
 /** The files that change, with their new text. */
 function broken({ name, edits }: Break): Map<string, string> {
   const files = new Map<string, string>();
@@ -53,7 +65,7 @@ function broken({ name, edits }: Break): Map<string, string> {
       files.get(edit.file) ?? readFileSync(join(root, edit.file), "utf8");
     const parts = text.split(edit.old);
     if (parts.length !== 2)
-      throw new Error(
+      mistakes.push(
         `${name}: ${String(parts.length - 1)} matches in ${edit.file}, and not 1.`,
       );
     files.set(edit.file, parts.join(edit.new));
@@ -62,22 +74,42 @@ function broken({ name, edits }: Break): Map<string, string> {
 }
 // All of them now, and not after minutes of tests.
 const changes = breaks.map((one) => ({ name: one.name, files: broken(one) }));
+if (mistakes.length > 0) throw new Error(mistakes.join("\n"));
 
 const copy = mkdtempSync(join(tmpdir(), "openmic-break-"));
 
-function sh(command: string) {
-  const { status, stdout, stderr } = spawnSync(command, {
+async function sh(command: string, limitMs?: number) {
+  const child = spawn(command, {
     cwd: copy,
     shell: true,
-    encoding: "utf8",
-    maxBuffer: 1024 ** 3,
+    stdio: ["ignore", "pipe", "pipe"],
     env: {
       ...process.env,
       CARGO_TARGET_DIR: join(root, "apps/windows/src-tauri/target"),
     },
   });
-  const output = stripVTControlCharacters(`${stdout}\n${stderr}`);
-  return { isGood: status === 0, output };
+  const printed = { stdout: "", stderr: "" };
+  for (const name of ["stdout", "stderr"] as const) {
+    child[name].setEncoding("utf8");
+    child[name].on("data", (text: string) => (printed[name] += text));
+  }
+  let isHung = false;
+  const timer =
+    limitMs !== undefined &&
+    setTimeout(() => {
+      isHung = true;
+      // `child.kill` only ends the shell, and leaves the tests running.
+      spawnSync("taskkill", ["/T", "/F", "/PID", String(child.pid)]);
+    }, limitMs);
+  const status = await new Promise((resolve, reject) => {
+    child.on("error", reject);
+    child.on("close", resolve);
+  });
+  if (timer) clearTimeout(timer);
+  const output = stripVTControlCharacters(
+    `${printed.stdout}\n${printed.stderr}`,
+  );
+  return { isGood: status === 0, isHung, output };
 }
 
 /** Of Vitest and of cargo. */
@@ -90,10 +122,20 @@ function failedTests(output: string): string[] {
   return [...new Set(names)];
 }
 
-function mustPass(command: string) {
-  const { isGood, output } = sh(command);
+function passedTests(output: string): string[] {
+  const names = [
+    // Without the time that it took.
+    ...output.matchAll(/^\s*[✓√]\s+(.+ > .+?)(?:\s+\d+ms)?$/gm),
+    ...output.matchAll(/^test (\S+)(?: - should panic)? \.\.\. ok$/gm),
+  ].map(([, name = ""]) => name.trim());
+  return [...new Set(names)];
+}
+
+async function mustPass(command: string): Promise<string> {
+  const { isGood, output } = await sh(command);
   if (!isGood)
     throw new Error(`With nothing broken, this failed: ${command}\n${output}`);
+  return output;
 }
 
 let missed = 0;
@@ -108,21 +150,39 @@ try {
     if (existsSync(join(root, file)))
       cpSync(join(root, file), join(copy, file));
   }
-  mustPass("pnpm install --offline --frozen-lockfile");
-  mustPass("pnpm --filter @openmic/core build");
-  mustPass(run);
+  await mustPass("pnpm install --offline --frozen-lockfile");
+  await mustPass("pnpm --filter @openmic/core build");
+  const start = performance.now();
+  const passed = passedTests(await mustPass(run));
+  // With room for the compilation of a break.
+  const limitMs = Math.max(5 * (performance.now() - start), 120_000);
+  const neverFailed = new Set(
+    wanted ? passed.filter((name) => wanted.test(name)) : [],
+  );
+  if (wanted && neverFailed.size === 0)
+    throw new Error("No test that passed has a name that matches `tests`.");
   console.log("Nothing broken: good");
 
   for (const { name, files } of changes) {
     for (const [file, text] of files) writeFileSync(join(copy, file), text);
-    const { isGood, output } = sh(run);
+    const { isGood, isHung, output } = await sh(run, limitMs);
     for (const file of files.keys()) cpSync(join(root, file), join(copy, file));
     const failed = failedTests(output);
+    if (isHung) {
+      missed++;
+      console.log(`HUNG: ${name}`);
+      continue;
+    }
     const isCaught = !isGood && failed.length > 0;
     if (!isCaught) missed++;
+    for (const test of failed) neverFailed.delete(test);
     console.log(`${isCaught ? "Caught" : "NOT CAUGHT"}: ${name}`);
     for (const test of failed) console.log(`  ${test}`);
     if (!isGood && !isCaught) console.log(output.trim().slice(-2_000));
+  }
+  if (wanted) {
+    console.log(`Never failed: ${String(neverFailed.size)}`);
+    for (const test of neverFailed) console.log(`  ${test}`);
   }
 } finally {
   // Its paths may be too long for Windows without this.

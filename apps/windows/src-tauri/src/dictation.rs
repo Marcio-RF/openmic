@@ -23,9 +23,10 @@ use crate::{
     keyboard_hook,
     log_file::{self, Line},
     microphone::DefaultMicrophone,
+    observation::Corrected,
     recorder::{self, Audios, Recorder},
     screens::{self, SETTINGS},
-    session::{Answer, Id, Session, Sound, WidgetState},
+    session::{Answer, DictatedText, Id, Session, Sound, WidgetState},
     settings::Settings,
     sounds::Sounds,
     tray,
@@ -58,6 +59,19 @@ enum ToCore {
     Cancelled {
         id: Id,
     },
+    /// The user changed the field where a Ditado put its text, and is done with it.
+    Corrected {
+        correction: Correction,
+    },
+}
+
+/// `Correction` in `packages/core/src/correction.ts`.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Correction {
+    inserted_text: String,
+    field_text_before: String,
+    field_text: String,
 }
 
 /// `Recording` in `packages/core/src/dictation.ts`.
@@ -244,6 +258,11 @@ impl Platform for Windows {
         tell_main_webview(&self.app, TO_CORE, ToCore::Stopped { id, recording });
     }
 
+    fn tell_core_corrected(&self, inserted: DictatedText, field: Corrected) {
+        let correction = correction(inserted, field);
+        tell_main_webview(&self.app, TO_CORE, ToCore::Corrected { correction });
+    }
+
     fn desktop(&self) -> WindowsDesktop {
         WindowsDesktop::new()
     }
@@ -272,6 +291,14 @@ fn recording_ref(audio: Id, duration: Duration) -> RecordingRef {
     }
 }
 
+fn correction(inserted: DictatedText, field: Corrected) -> Correction {
+    Correction {
+        inserted_text: inserted.0,
+        field_text_before: field.before,
+        field_text: field.now,
+    }
+}
+
 /// The settings window is the main webview, where the core runs.
 pub fn tell_main_webview(app: &AppHandle, event: &str, payload: impl Serialize + Clone) {
     if let Err(error) = app.emit_to(SETTINGS, event, payload) {
@@ -293,6 +320,15 @@ mod tests {
                 recording: recording_ref(7, Duration::from_millis(4200)),
             },
             ToCore::Cancelled { .. } => "cancelled": ToCore::Cancelled { id: 7 },
+            ToCore::Corrected { .. } => "corrected": ToCore::Corrected {
+                correction: correction(
+                    DictatedText("Fala com a Caelite.".into()),
+                    Corrected {
+                        before: "Oi! Fala com a Caelite.".into(),
+                        now: "Oi! Fala com a Kaelith.".into(),
+                    },
+                ),
+            },
         });
     }
 }

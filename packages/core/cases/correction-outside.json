@@ -1,0 +1,13 @@
+{
+  "base": "correction-one-word",
+  "description": "What changed around the inserted text is not learned",
+  "change": {
+    "call.input": {
+      "insertedText": "Fala com a Caelite amanhã.",
+      "fieldTextBefore": "Oi, Soraide! Fala com a Caelite amanhã. Beijos, Quirina",
+      "fieldText": "Oi, Zoraide! Fala com a Caelite amanhã. Beijos, Quirino"
+    },
+    "expect.result.value": []
+  },
+  "remove": ["expect.documents.dictionary"]
+}

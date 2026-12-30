@@ -10,8 +10,10 @@ mod core_diagnosis;
 mod desktop;
 mod diagnostics;
 mod dictation;
+mod dictionary_file;
 mod effects;
 mod escape;
+mod file_dialog;
 mod focused_field;
 mod gesture;
 mod groq_key;
@@ -24,6 +26,7 @@ mod language;
 mod level;
 mod log_file;
 mod microphone;
+mod observation;
 mod recorder;
 mod resampler;
 mod screens;
@@ -83,6 +86,9 @@ fn run(instance: SingleInstance, context: Context) {
             language::system_language,
             storage::read_document,
             storage::write_document,
+            desktop::copy_text,
+            dictionary_file::save_dictionary_file,
+            dictionary_file::open_dictionary_file,
             settings::apply_settings,
             dictation::finish_dictation,
             diagnostics::record_diagnosis,

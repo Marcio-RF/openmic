@@ -30,6 +30,7 @@ use windows::{
 use crate::{
     cause::Cause,
     insertion::{CopyError, Outcome},
+    observation::End,
     screens,
     session::{Failure, Step, Warning},
     threads::ThreadName,
@@ -60,6 +61,12 @@ pub enum Line<'a> {
     DitadoFailed(Failure),
     NoAnswer(Step),
     MaybeNotInserted(&'a Outcome),
+    /// Each field that was observed after a Ditado, to tell why nothing was learned.
+    Observed {
+        end: End,
+        /// Whether the core got a text to compare. It may still learn nothing.
+        is_corrected: bool,
+    },
     TextNotCopied(&'a CopyError),
     ClipboardNotGivenBack(&'a CopyError),
     MainWebviewNotReached(Cause),
@@ -75,6 +82,8 @@ pub enum Line<'a> {
     SoundNotPlayed,
     TrayNotUpdated(Cause),
     AutostartNotChanged(Cause),
+    /// Never its path, which has the name of the user.
+    DictionaryFileFailed(Cause),
 }
 
 impl fmt::Display for Line<'_> {
@@ -126,6 +135,13 @@ impl fmt::Display for Line<'_> {
             Self::MaybeNotInserted(outcome) => {
                 write!(f, "The text may not be in the field: {outcome:?}")
             }
+            Self::Observed { end, is_corrected } => {
+                let told = if *is_corrected { "a" } else { "no" };
+                write!(
+                    f,
+                    "Stopped looking at the field: {end:?}, with {told} correction for the core"
+                )
+            }
             Self::TextNotCopied(error) => {
                 write!(f, "Could not leave the text in the clipboard: {error:?}")
             }
@@ -158,6 +174,12 @@ impl fmt::Display for Line<'_> {
             Self::TrayNotUpdated(cause) => write!(f, "Could not update the tray menu: {cause}"),
             Self::AutostartNotChanged(cause) => {
                 write!(f, "Could not change the start with Windows: {cause}")
+            }
+            Self::DictionaryFileFailed(cause) => {
+                write!(
+                    f,
+                    "Could not open or save a file of the Dicionário: {cause}"
+                )
             }
         }
     }
@@ -336,6 +358,10 @@ mod tests {
             loudness_db: -51,
         };
         fixture.log().write(&recorded).unwrap();
+        for (end, is_corrected) in [(End::OtherField, false), (End::WindowLeft, true)] {
+            let observed = Line::Observed { end, is_corrected };
+            fixture.log().write(&observed).unwrap();
+        }
 
         let written = fixture.read("openmic.log");
         let lines: Vec<_> = written
@@ -349,6 +375,8 @@ mod tests {
                 "OpenMic is already open: showing its settings instead.",
                 "The Ditado failed: Unavailable { status: 503 }",
                 "Recorded 4200 ms, at -51 dBFS",
+                "Stopped looking at the field: OtherField, with no correction for the core",
+                "Stopped looking at the field: WindowLeft, with a correction for the core",
             ]
         );
         for (time, _) in lines {
@@ -535,6 +563,10 @@ mod tests {
             Line::Warned(Warning::CleanupUnavailable),
             Line::DitadoFailed(Failure::InsertionDied),
             Line::NoAnswer(Step::Insertion),
+            Line::Observed {
+                end: End::WindowLeft,
+                is_corrected: true,
+            },
             Line::TextNotCopied(&copy_error),
             Line::ClipboardNotGivenBack(&copy_error),
             Line::KeyNotKept,
@@ -543,6 +575,8 @@ mod tests {
             Line::SoundNotPlayed,
             Line::WidgetNotMoved(of_windows().into()),
             Line::AutostartNotChanged(of_windows().into()),
+            Line::DictionaryFileFailed(of_windows().into()),
+            Line::DictionaryFileFailed(io::Error::other(secret).into()),
             Line::WindowNotShown(Label::of(secret), of_windows().into()),
         ];
         lines.extend(outcomes.iter().map(Line::MaybeNotInserted));
@@ -560,11 +594,11 @@ mod tests {
             AlreadyOpen OpenCheckFailed NotStarted Panicked ThreadNotStarted KeyboardFailed
             RecordingFailed RecordingCut
             RecordingLost MicrophoneFailed AudioNotRead AudioLeftBehind Recorded
-            NothingHeard Warned DitadoFailed NoAnswer MaybeNotInserted
+            NothingHeard Warned DitadoFailed NoAnswer MaybeNotInserted Observed
             TextNotCopied ClipboardNotGivenBack MainWebviewNotReached
             DiagnosticsNotUpdated KeyNotKept VaultFailed WindowsSettingsNotOpened
             WindowNotShown WindowNotHidden WidgetNotUpdated WidgetNotMoved
-            SoundNotPlayed TrayNotUpdated AutostartNotChanged
+            SoundNotPlayed TrayNotUpdated AutostartNotChanged DictionaryFileFailed
         );
         for name in names {
             let has_sample = lines.iter().any(|line| name_of(line) == name);

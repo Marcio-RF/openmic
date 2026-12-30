@@ -1,0 +1,13 @@
+{
+  "base": "correction-one-word",
+  "description": "A word with less than 3 letters is not learned, even with digits",
+  "change": {
+    "call.input": {
+      "insertedText": "Sobe o cate no cá oito esse hoje.",
+      "fieldTextBefore": "Sobe o cate no cá oito esse hoje.",
+      "fieldText": "Sobe o Qx no K8s hoje."
+    },
+    "expect.result.value": []
+  },
+  "remove": ["expect.documents.dictionary"]
+}

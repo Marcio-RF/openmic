@@ -11,3 +11,14 @@ copyright notice and license. Each adapted file also carries the attribution in
 its header.
 
 None so far.
+
+Third-party data
+----------------
+
+packages/core/src/common-words.json
+  Which words are frequent in Portuguese and in English, counted in the
+  sentences of Tatoeba (https://tatoeba.org), by its contributors, as exported
+  in December 2026. The sentences are under the Creative Commons Attribution 2.0
+  France license (https://creativecommons.org/licenses/by/2.0/fr/). The file has
+  the words alone, chosen and shortened by packages/core/scripts/common-words.ts,
+  and none of the sentences.

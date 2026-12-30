@@ -1,0 +1,12 @@
+{
+  "base": "dictation-transcribed",
+  "description": "A Dicionário that cannot be read does not stop a Ditado, and is not written over",
+  "add": {
+    "documents.dictionary": {
+      "version": 99,
+      "data": {
+        "terms": []
+      }
+    }
+  }
+}

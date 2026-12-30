@@ -1,6 +1,6 @@
 {
   "base": "key-valid",
-  "description": "Until the user changes something, there are sounds and no FAB",
+  "description": "Until the user changes something, there are sounds and the Histórico, no FAB and only the language of the system",
   "change": {
     "call": {
       "operation": "settings",
@@ -8,6 +8,8 @@
     },
     "expect.result.value": {
       "sounds": true,
+      "languages": ["pt"],
+      "history": true,
       "windows": {
         "showFab": false,
         "startWithWindows": null,
@@ -16,5 +18,5 @@
     },
     "expect.requests": []
   },
-  "remove": ["clock", "systemLanguage", "http"]
+  "remove": ["clock", "http"]
 }

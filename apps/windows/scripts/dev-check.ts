@@ -10,7 +10,9 @@
 // open, or that it could not start.
 //
 // With a folder, it also saves there the text and a screenshot of each window.
-// The texts hide the last characters of the Groq key. The screenshots show them.
+// The texts hide the last characters of the Groq key and any text of the user,
+// such as what was dictated and the Termos: the elements of the class `dictated`.
+// The screenshots show all of it.
 //
 // It reads the windows through the debugging port of WebView2. Any program on
 // this PC can control them through it, so it is only open during this check.
@@ -218,7 +220,15 @@ async function readWindows() {
   // While a page loads, it is about:blank or has no label yet.
   const expression = `({
     label: window.__TAURI_INTERNALS__?.metadata?.currentWindow?.label,
-    text: document.querySelector("main")?.innerText,
+    text: [...document.querySelectorAll("main .dictated")]
+      .map((element) => element.innerText)
+      .filter((dictated) => dictated !== "")
+      // One may be a part of another.
+      .sort((one, other) => other.length - one.length)
+      .reduce(
+        (text, dictated) => text.replaceAll(dictated, "****"),
+        document.querySelector("main")?.innerText,
+      ),
   })`;
   const pages = targets.map(async ({ webSocketDebuggerUrl: url }) => {
     const value = (await evaluate(url, expression)) as {

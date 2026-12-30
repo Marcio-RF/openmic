@@ -1,0 +1,13 @@
+{
+  "base": "correction-one-word",
+  "description": "A spelling that is already a Termo is not added again",
+  "change": {
+    "call.input": {
+      "insertedText": "Fala com a Vortena amanhã.",
+      "fieldTextBefore": "Fala com a Vortena amanhã.",
+      "fieldText": "Fala com a VORTANA amanhã."
+    },
+    "expect.result.value": []
+  },
+  "remove": ["expect.documents.dictionary"]
+}

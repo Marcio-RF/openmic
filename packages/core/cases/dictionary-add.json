@@ -1,0 +1,65 @@
+{
+  "base": "dictionary-list",
+  "description": "A new Termo goes to the end, tidied up and used now",
+  "change": {
+    "call": {
+      "operation": "addTerm",
+      "input": {
+        "spelling": "  Vortana ",
+        "heardForms": ["vor \n tana", "", "Vortena", "vortena ", "Vortana"]
+      }
+    },
+    "expect.result": {
+      "value": {
+        "type": "stored",
+        "terms": [
+          {
+            "spelling": "Kaelith",
+            "heardForms": ["caelite", "kai lite"],
+            "origin": "manual",
+            "lastUsedAt": 1767150245000
+          },
+          {
+            "spelling": "OpenMic",
+            "heardForms": ["open mike"],
+            "origin": "manual",
+            "lastUsedAt": 1767236645000
+          },
+          {
+            "spelling": "Vortana",
+            "heardForms": ["vor tana", "Vortena"],
+            "origin": "manual",
+            "lastUsedAt": 1767323045000
+          }
+        ]
+      }
+    }
+  },
+  "add": {
+    "expect.documents.dictionary": {
+      "version": 1,
+      "data": {
+        "terms": [
+          {
+            "spelling": "Kaelith",
+            "heardForms": ["caelite", "kai lite"],
+            "origin": "manual",
+            "lastUsedAt": 1767150245000
+          },
+          {
+            "spelling": "OpenMic",
+            "heardForms": ["open mike"],
+            "origin": "manual",
+            "lastUsedAt": 1767236645000
+          },
+          {
+            "spelling": "Vortana",
+            "heardForms": ["vor tana", "Vortena"],
+            "origin": "manual",
+            "lastUsedAt": 1767323045000
+          }
+        ]
+      }
+    }
+  }
+}

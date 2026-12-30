@@ -197,11 +197,11 @@ test("a text of a model cannot break the Markdown nor mention anybody", () => {
   expect(text).toContain("`` oi `@fulano` ``");
 });
 
-test("says which Termos the core did not receive", () => {
+test("says which Termos the dictation had", () => {
   const text = summary([
     { case: { ...textCase, terms: ["Kaelith"] }, result: ran() },
   ]);
-  expect(text).toMatch(/Termos: `Kaelith`/);
+  expect(text).toMatch(/^Termos in the Dicionário: `Kaelith`\.$/m);
 });
 
 test("each text has the name of the model that gave it", () => {

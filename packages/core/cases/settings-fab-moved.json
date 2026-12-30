@@ -18,9 +18,11 @@
   },
   "add": {
     "expect.documents.settings": {
-      "version": 1,
+      "version": 3,
       "data": {
         "sounds": false,
+        "languages": ["en", "pt"],
+        "history": true,
         "windows": {
           "showFab": true,
           "startWithWindows": false,

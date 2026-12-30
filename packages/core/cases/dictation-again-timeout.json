@@ -1,0 +1,13 @@
+{
+  "base": "dictation-language-not-declared",
+  "description": "When the second transcription fails, the text in the other language is not used",
+  "change": {
+    "http.1": {
+      "type": "timeout"
+    },
+    "expect.result.value": {
+      "type": "no-connection"
+    }
+  },
+  "remove": ["http.2", "expect.requests.2"]
+}

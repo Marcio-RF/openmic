@@ -1,0 +1,22 @@
+{
+  "base": "dictionary-list",
+  "description": "A Termo that is always replaced by another would never be written",
+  "change": {
+    "call": {
+      "operation": "addTerm",
+      "input": {
+        "spelling": "Caelite",
+        "heardForms": []
+      }
+    },
+    "expect.result": {
+      "value": {
+        "type": "refused",
+        "refusal": {
+          "type": "spelling-is-heard-form",
+          "spelling": "Kaelith"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "base": "dictionary-list",
+  "description": "An edited Termo keeps its place and its origin, and counts as used now",
+  "change": {
+    "documents.dictionary": {
+      "version": 1,
+      "data": {
+        "terms": [
+          {
+            "spelling": "Kaelit",
+            "heardForms": [],
+            "origin": "learned",
+            "lastUsedAt": 1766891045000
+          },
+          {
+            "spelling": "OpenMic",
+            "heardForms": ["open mike"],
+            "origin": "manual",
+            "lastUsedAt": 1767236645000
+          }
+        ]
+      }
+    },
+    "call": {
+      "operation": "editTerm",
+      "input": {
+        "spelling": "Kaelit",
+        "term": {
+          "spelling": "KaeLit",
+          "heardForms": ["caelite"]
+        }
+      }
+    },
+    "expect.result": {
+      "value": {
+        "type": "stored",
+        "terms": [
+          {
+            "spelling": "KaeLit",
+            "heardForms": ["caelite"],
+            "origin": "learned",
+            "lastUsedAt": 1767323045000
+          },
+          {
+            "spelling": "OpenMic",
+            "heardForms": ["open mike"],
+            "origin": "manual",
+            "lastUsedAt": 1767236645000
+          }
+        ]
+      }
+    }
+  },
+  "add": {
+    "expect.documents.dictionary": {
+      "version": 1,
+      "data": {
+        "terms": [
+          {
+            "spelling": "KaeLit",
+            "heardForms": ["caelite"],
+            "origin": "learned",
+            "lastUsedAt": 1767323045000
+          },
+          {
+            "spelling": "OpenMic",
+            "heardForms": ["open mike"],
+            "origin": "manual",
+            "lastUsedAt": 1767236645000
+          }
+        ]
+      }
+    }
+  }
+}

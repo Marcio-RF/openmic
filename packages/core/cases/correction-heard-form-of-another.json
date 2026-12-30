@@ -1,0 +1,13 @@
+{
+  "base": "correction-one-word",
+  "description": "A spelling that is a Forma ouvida of a Termo is not learned: it would always be replaced",
+  "change": {
+    "call.input": {
+      "insertedText": "Fala com a Fortana amanhã.",
+      "fieldTextBefore": "Fala com a Fortana amanhã.",
+      "fieldText": "Fala com a Vortena amanhã."
+    },
+    "expect.result.value": []
+  },
+  "remove": ["expect.documents.dictionary"]
+}

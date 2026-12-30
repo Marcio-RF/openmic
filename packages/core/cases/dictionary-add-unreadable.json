@@ -1,0 +1,13 @@
+{
+  "base": "dictionary-of-a-newer-app",
+  "description": "A Dicionário that cannot be read is not written over",
+  "change": {
+    "call": {
+      "operation": "addTerm",
+      "input": {
+        "spelling": "Vortana",
+        "heardForms": []
+      }
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "base": "cleanup-timeout",
+  "description": "A Ditado without the Limpeza stays in the Histórico too",
+  "change": {
+    "documents.settings.data.history": true
+  },
+  "add": {
+    "expect.result.value.historyId": 1767323045000,
+    "expect.documents.history": {
+      "version": 1,
+      "data": {
+        "items": [
+          {
+            "id": 1767323045000,
+            "at": 1767323045000,
+            "text": "então é eu acho que a gente podia marcar pra terça não pra quarta",
+            "rawText": "então é eu acho que a gente podia marcar pra terça não pra quarta",
+            "language": "pt",
+            "cleaned": false
+          }
+        ]
+      }
+    }
+  }
+}
