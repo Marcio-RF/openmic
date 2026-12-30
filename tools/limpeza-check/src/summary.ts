@@ -135,10 +135,7 @@ function section(title: string, cases: RanCase[]): string[] {
       `**${code(id)}** (${category}${describeAudio(result.audio)}). ${watch}`,
       ...(terms.length === 0
         ? []
-        : [
-            "",
-            `Termos: ${terms.map(code).join(", ")}. The core does not take the Dicionário yet, so the models did not see them.`,
-          ]),
+        : ["", `Termos in the Dicionário: ${terms.map(code).join(", ")}.`]),
       "",
       `- Input${result.audio === null ? "" : `, by ${asked(result.audio)}`}: ${code(result.input)}`,
       ...CHOICES.map((choice) => `- [ ] ${describe(result[choice])}`),
