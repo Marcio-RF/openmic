@@ -32,5 +32,16 @@ fun fab(keyboard: Bounds?, field: FocusedField?, size: Int, margin: Int): Fab = 
     )
 }
 
-/** Where the FAB shows while there is a Ditado, which only a touch on it concludes. [before] is where it was. */
-fun Fab.duringDictation(before: Fab): Fab = if (this is Fab.Hidden && before is Fab.Shown) before else this
+/**
+ * Where the Widget shows while there is a Ditado, from where the FAB would.
+ * [before] is where it was. It goes up with a keyboard that grows, but not
+ * down: a keyboard that closes slides away first, and the user is about to
+ * touch the ✓ where it is.
+ */
+fun Fab.duringDictation(before: Fab): Fab = when {
+    before !is Fab.Shown -> this
+    this !is Fab.Shown -> before
+    // With another x, the screen has turned.
+    x == before.x && y > before.y -> before
+    else -> this
+}

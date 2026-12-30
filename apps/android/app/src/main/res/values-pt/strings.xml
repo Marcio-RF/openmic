@@ -41,8 +41,12 @@
     <string name="field_service_summary">Mostra o FAB sobre o teclado</string>
     <string name="field_service_description">O OpenMic usa a Acessibilidade para saber quando o teclado está aberto, mostrar o FAB acima dele, e escrever no campo em que você está e ler o texto dele. Não faz nada em campos de senha. O que ele lê fica neste aparelho.</string>
     <string name="fab_idle">Ditar</string>
-    <string name="fab_recording">Gravando. Toque para concluir</string>
-    <string name="fab_processing">Processando</string>
+    <string name="widget_recording">Gravando. Toque para concluir</string>
+    <string name="widget_ending">Gravando: para em 30 segundos</string>
+    <string name="widget_processing">Processando</string>
+    <string name="widget_done">Texto inserido</string>
+    <string name="widget_cancel">Cancelar</string>
+    <string name="widget_finish">Concluir</string>
 
     <string name="dictation_microphone">Microfone indisponível</string>
     <string name="dictation_recording_failed">A gravação falhou</string>

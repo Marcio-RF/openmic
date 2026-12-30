@@ -23,10 +23,12 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
+import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -160,6 +162,16 @@ class CoreSpeechToTextTest {
         assertFalse("$logged", SAID in logged.single())
     }
 
+    @Test
+    fun `the core says whether the user wants the sounds, which are on by default`() = test {
+        val core = core { answer(it) }
+        assertEquals(true, soundsIn(core.call("settings")))
+
+        core.call("changeSettings", buildJsonObject { put("sounds", false) })
+
+        assertEquals(false, soundsIn(core.call("settings")))
+    }
+
     private var open: Core? = null
 
     private suspend fun core(send: suspend (HttpRequest) -> HttpResult): Core {
@@ -203,7 +215,7 @@ class CoreSpeechToTextTest {
     }
 
     private companion object {
-        val audio = Audio(File("recording-7"), 4_200)
+        val audio = Audio(File("recording-7"), 4_200, loudnessDb = -30)
         const val SAID = "hum a reunião é na quinta"
         const val CLEANED = "A reunião é na quinta."
     }

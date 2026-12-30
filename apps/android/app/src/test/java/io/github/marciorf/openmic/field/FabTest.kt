@@ -72,4 +72,14 @@ class FabTest {
         assertEquals(moved, moved.duringDictation(before))
         assertEquals(Fab.Hidden(NO_FIELD), Fab.Hidden(NO_FIELD).duringDictation(Fab.Hidden(KEYBOARD_CLOSED)))
     }
+
+    /** Android tells where the keyboard is while it slides away. */
+    @Test
+    fun `during a Ditado, a keyboard that goes down does not take the Widget with it, but a turn of the screen does`() {
+        val before = Fab.Shown(x = 890, y = 1310)
+
+        assertEquals(before, Fab.Shown(x = 890, y = 2150).duringDictation(before))
+        val turned = Fab.Shown(x = 2150, y = 1500)
+        assertEquals(turned, turned.duringDictation(before))
+    }
 }

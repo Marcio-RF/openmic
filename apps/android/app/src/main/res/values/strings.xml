@@ -43,8 +43,12 @@
     <string name="field_service_summary">Shows the FAB over the keyboard</string>
     <string name="field_service_description">OpenMic uses Accessibility to know when the keyboard is open, to show the FAB above it, and to write in the field you are in and read it. It does nothing in password fields. What it reads stays on this device.</string>
     <string name="fab_idle">Dictate</string>
-    <string name="fab_recording">Recording. Tap to finish</string>
-    <string name="fab_processing">Processing</string>
+    <string name="widget_recording">Recording. Tap to finish</string>
+    <string name="widget_ending">Recording: it stops in 30 seconds</string>
+    <string name="widget_processing">Processing</string>
+    <string name="widget_done">Text inserted</string>
+    <string name="widget_cancel">Cancel</string>
+    <string name="widget_finish">Finish</string>
 
     <string name="dictation_microphone">Microphone unavailable</string>
     <string name="dictation_recording_failed">The recording failed</string>
