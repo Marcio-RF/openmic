@@ -34,6 +34,7 @@ import io.github.marciorf.openmic.dictation.CoreSpeechToText
 import io.github.marciorf.openmic.dictation.Recorder
 import io.github.marciorf.openmic.dictation.SpeechToText
 import io.github.marciorf.openmic.dictation.soundsIn
+import io.github.marciorf.openmic.field.FabHeight
 import io.github.marciorf.openmic.groqkey.GroqKeySettings
 import io.github.marciorf.openmic.groqkey.KeyState
 import io.github.marciorf.openmic.groqkey.KeyVault
@@ -91,6 +92,9 @@ class CoreService : Service() {
     var hasSounds = true
         private set
 
+    /** Only the main thread uses it. */
+    val fabHeight = FabHeight(scope, { Log.e(TAG, it) }) { call("changeSettings", it) }
+
     /** What the notification says. Only the main thread changes it. */
     @Volatile
     private var title = R.string.service_running
@@ -135,7 +139,10 @@ class CoreService : Service() {
         inBackground("refreshModels", "The models file could not be read")
         // It deletes the Ditados that are too old.
         inBackground("history", "The Histórico could not be read")
-        inBackground("settings", "The settings could not be read") { hasSounds = soundsIn(it) }
+        inBackground("settings", "The settings could not be read") {
+            hasSounds = soundsIn(it)
+            fabHeight.onSettings(it)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
