@@ -71,6 +71,25 @@ export const copyText = (text: string): Promise<void> =>
   invoke("copy_text", { text });
 
 /**
+ * Asks the user where to save the file of an export. Resolves with whether it was
+ * saved, which is `false` if the user cancels. Rejects if it could not be saved.
+ */
+export const saveDictionaryFile = (document: JsonValue) =>
+  invoke<boolean>("save_dictionary_file", { document });
+
+/** What came of the dialog to open a file. */
+export type OpenedFile =
+  | { kind: "cancelled" }
+  /** Any JSON, which the core has to check. */
+  | { kind: "opened"; content: JsonValue }
+  | { kind: "notJson" }
+  | { kind: "tooLarge" };
+
+/** Asks the user for the file of an import. Rejects if it could not be read. */
+export const openDictionaryFile = () =>
+  invoke<OpenedFile>("open_dictionary_file");
+
+/**
  * Makes the app follow the settings. Resolves with whether it starts with
  * Windows now.
  */

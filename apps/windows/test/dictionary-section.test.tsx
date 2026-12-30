@@ -10,6 +10,7 @@ import {
 } from "../../../packages/core/test/fakes.ts";
 import { type Language, LanguageContext } from "../src/language.tsx";
 import { DictionarySection } from "../src/settings/dictionary/DictionarySection.tsx";
+import type { DictionaryFiles } from "../src/settings/dictionary/files.ts";
 import { dictionaryStrings } from "../src/settings/dictionary/strings.ts";
 import {
   createTermList,
@@ -40,12 +41,20 @@ async function sectionWith(...terms: TermInput[]) {
   return { core, storage, list, stored };
 }
 
+const noFiles: DictionaryFiles = {
+  state: () => idle,
+  subscribe: () => () => undefined,
+  exportFile: () => Promise.resolve(),
+  importFile: () => Promise.resolve(),
+};
+const idle = { outcome: null, busy: false };
+
 const settled = () => new Promise((resolve) => setTimeout(resolve));
 
 function render(list: TermList, language: Language = "en"): string {
   return renderToStaticMarkup(
     <LanguageContext value={language}>
-      <DictionarySection termList={list} />
+      <DictionarySection termList={list} dictionaryFiles={noFiles} />
     </LanguageContext>,
   );
 }

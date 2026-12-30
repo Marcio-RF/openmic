@@ -1,0 +1,9 @@
+{
+  "cancelled": { "kind": "cancelled" },
+  "opened": {
+    "kind": "opened",
+    "content": { "format": "openmic-dictionary", "version": 1, "terms": [] }
+  },
+  "notJson": { "kind": "notJson" },
+  "tooLarge": { "kind": "tooLarge" }
+}

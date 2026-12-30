@@ -35,6 +35,10 @@ export interface TermList {
   /** Puts the Termo in the form, in the place of what was there. */
   edit: (spelling: string) => void;
   cancelEdit: () => void;
+  /**
+   * For a change that was not made here. The form stays as it is. Never rejects.
+   */
+  reload: () => Promise<void>;
   /** Adds or changes the Termo of the form. Never rejects. */
   save: () => Promise<void>;
   /** Never rejects. */
@@ -70,14 +74,17 @@ export function createTermList(core: TermListPort): TermList {
     change({ ...next, busy: false });
   }
 
-  core.dictionary().then(
-    (terms) => {
-      change({ terms });
-    },
-    () => {
-      change({ terms: "unreadable" });
-    },
-  );
+  const reload = () =>
+    core.dictionary().then(
+      (terms) => {
+        change({ terms });
+      },
+      () => {
+        change({ terms: "unreadable" });
+      },
+    );
+
+  void reload();
 
   return {
     state: () => state,
@@ -104,6 +111,7 @@ export function createTermList(core: TermListPort): TermList {
     cancelEdit() {
       change(EMPTY_FORM);
     },
+    reload,
     save: () =>
       alone(async () => {
         const { draft, editing } = state;
