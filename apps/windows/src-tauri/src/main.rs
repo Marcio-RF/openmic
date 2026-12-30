@@ -24,6 +24,7 @@ mod language;
 mod level;
 mod log_file;
 mod microphone;
+mod observation;
 mod recorder;
 mod resampler;
 mod screens;

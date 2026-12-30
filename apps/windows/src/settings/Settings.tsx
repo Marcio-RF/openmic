@@ -1,8 +1,9 @@
 import type { ComponentType } from "react";
 import { core } from "../core";
 import { useStrings } from "../language";
+import { appTermList } from "./dictionary/app-term-list";
 import { DictionarySection } from "./dictionary/DictionarySection";
-import { createTermList, type TermList } from "./dictionary/term-list";
+import type { TermList } from "./dictionary/term-list";
 import { appOptions } from "./general/app-options";
 import { GeneralSection } from "./general/GeneralSection";
 import type { Options } from "./general/options";
@@ -39,7 +40,6 @@ const sections: {
 ];
 
 let production: GroqKey | undefined;
-let productionTerms: TermList | undefined;
 
 /**
  * One for as long as the app lives, with the Windows adapters. It is made with
@@ -52,15 +52,10 @@ function productionGroqKey(): GroqKey {
   }));
 }
 
-/** One for as long as the app lives, as the one above. */
-function productionTermList(): TermList {
-  return (productionTerms ??= createTermList(core));
-}
-
 export function Settings({
   groqKey = productionGroqKey(),
   options = appOptions,
-  termList = productionTermList(),
+  termList = appTermList(),
   history = appHistory,
 }: Partial<SectionProps>) {
   const t = useStrings(settingsStrings);

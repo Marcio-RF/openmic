@@ -8,6 +8,7 @@
  * both sides read the same examples of each type, in `wire/`.
  */
 import type {
+  Correction,
   Diagnosis,
   DictationDiagnosis,
   DictationResult,
@@ -93,7 +94,12 @@ export const onSettingsChange = (onChange: (change: SettingsChange) => void) =>
 export type DictationEvent =
   | { kind: "started"; id: number }
   | { kind: "stopped"; id: number; recording: Recording }
-  | { kind: "cancelled"; id: number };
+  | { kind: "cancelled"; id: number }
+  /**
+   * The user changed the field where a Ditado put its text, and is done with it.
+   * It comes up to 30 seconds after the text, or when the next Ditado starts.
+   */
+  | { kind: "corrected"; correction: Correction };
 
 /**
  * Each `stopped` waits for a `finishDictation`, unless it is cancelled. Resolves

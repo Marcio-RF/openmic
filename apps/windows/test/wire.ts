@@ -98,10 +98,11 @@ type Because<Kind extends Outcome["kind"]> = Extract<
   { kind: Kind; because: unknown }
 >["because"];
 
-export const dictationEvents = variants<
-  DictationEvent["kind"],
-  DictationEvent
->()(dictationEvent);
+export const dictationEvents = variants<DictationEvent["kind"]>()(
+  dictationEvent,
+) as unknown as {
+  [Kind in DictationEvent["kind"]]: Extract<DictationEvent, { kind: Kind }>;
+};
 
 export const widgetStates = variants<WidgetState["kind"], WidgetState>()(
   widgetState,

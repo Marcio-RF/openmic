@@ -64,6 +64,14 @@ left in the clipboard for you to paste, and then it is in the history, but never
 in the sync with other devices. In a password field there is no dictation.
 Diagnostics shows what came of the last insertion, without the text.
 
+When the text went in, the app follows that field for up to 30 seconds. If you
+correct a word that you dictated, the new spelling becomes a term of the
+dictionary, and the settings show it in "Recently learned". It stops when you
+leave the field or dictate again, and it never reads a password field, nor learns
+from an app that does not let its text be read. `src-tauri/src/observation.rs`
+says when the text is ready, and `packages/core/src/correction.ts` what is learned
+from it. The text goes nowhere else, not even to the log.
+
 The Widget, above the taskbar, shows the dictation: ✓ finishes it, and ✕ or Esc
 cancels it. A recording lasts up to 5 minutes, with a countdown in the last 30
 seconds, and one that is too short or silent is discarded. If a dictation fails,
