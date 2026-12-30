@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.content.res.Configuration
 import android.graphics.Rect
 import android.os.Build
 import android.os.IBinder
@@ -117,6 +118,12 @@ class FieldService : AccessibilityService() {
     }
 
     override fun onInterrupt() = Unit
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        window?.showAgain()
+        fieldMayHaveChanged()
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) return follow()

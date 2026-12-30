@@ -27,14 +27,21 @@ class WidgetWindow(private val service: AccessibilityService, onTouch: () -> Uni
         if (widget == shown) return
         when (widget) {
             is Widget.Hidden -> if (shown != null) windows.removeView(view)
-            is Widget.Shown -> {
-                val screen = screen()
-                val content = view.show(widget.state, screen.right - screen.left - 2 * margin)
-                val params = params(content, widget.at.placeOf(content, fabSize, screen))
-                if (shown == null) windows.addView(view, params) else windows.updateViewLayout(view, params)
-            }
+            is Widget.Shown -> put(widget)
         }
         shown = widget as? Widget.Shown
+    }
+
+    /** The screen turned, or the language or the size of the text changed. */
+    fun showAgain() {
+        shown?.let(::put)
+    }
+
+    private fun put(widget: Widget.Shown) {
+        val screen = screen()
+        val content = view.show(widget.state, screen.right - screen.left - 2 * margin)
+        val params = params(content, widget.at.placeOf(content, fabSize, screen))
+        if (shown == null) windows.addView(view, params) else windows.updateViewLayout(view, params)
     }
 
     fun showWave(levels: List<Float>) = view.showWave(levels)

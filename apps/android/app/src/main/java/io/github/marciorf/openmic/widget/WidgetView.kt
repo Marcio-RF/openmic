@@ -28,8 +28,8 @@ class WidgetView(context: Context, onTouch: () -> Unit, onFinish: () -> Unit, on
     private val gap = pixels(R.dimen.widget_balloon_gap)
 
     private val circle = CircleView(context).apply { setOnClickListener { onTouch() } }
-    private val cancel = button(R.drawable.ic_cancel, R.string.widget_cancel, R.color.widget_surface, onCancel)
-    private val finish = button(R.drawable.ic_check, R.string.widget_finish, R.color.widget_wave, onFinish).apply {
+    private val cancel = button(R.drawable.ic_cancel, R.color.widget_surface, onCancel)
+    private val finish = button(R.drawable.ic_check, R.color.widget_wave, onFinish).apply {
         setColorFilter(context.getColor(R.color.widget_on_wave))
     }
     private val balloon = TextView(context).apply {
@@ -62,6 +62,8 @@ class WidgetView(context: Context, onTouch: () -> Unit, onFinish: () -> Unit, on
         val description = context.getString(state.description)
         // Setting it again would say it again each second of the countdown.
         if (circle.contentDescription != description) circle.contentDescription = description
+        cancel.contentDescription = context.getString(R.string.widget_cancel)
+        finish.contentDescription = context.getString(R.string.widget_finish)
         cancel.visible(recording || (state is WidgetState.Processing && state.canCancel))
         finish.visible(recording)
         balloon.visible(state is WidgetState.Told)
@@ -99,7 +101,7 @@ class WidgetView(context: Context, onTouch: () -> Unit, onFinish: () -> Unit, on
         visibility = if (shown) VISIBLE else GONE
     }
 
-    private fun button(@DrawableRes icon: Int, @StringRes name: Int, @ColorRes color: Int, onClick: () -> Unit) = ImageView(context).apply {
+    private fun button(@DrawableRes icon: Int, @ColorRes color: Int, onClick: () -> Unit) = ImageView(context).apply {
         val round = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(context.getColor(color))
@@ -110,7 +112,6 @@ class WidgetView(context: Context, onTouch: () -> Unit, onFinish: () -> Unit, on
         val padding = pixels(R.dimen.widget_button_padding)
         setPadding(padding, padding, padding, padding)
         setImageResource(icon)
-        contentDescription = context.getString(name)
         setOnClickListener { onClick() }
     }
 

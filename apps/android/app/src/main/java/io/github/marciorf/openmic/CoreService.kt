@@ -41,6 +41,7 @@ import io.github.marciorf.openmic.groqkey.KeystoreCipher
 import io.github.marciorf.openmic.settings.SettingsActivity
 import io.github.marciorf.openmic.widget.WidgetState
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -79,9 +80,12 @@ class CoreService : Service() {
     lateinit var speechToText: SpeechToText
         private set
 
-    /** The recorder changes it from its own thread. */
-    @Volatile
-    private var microphoneOpen = false
+    /**
+     * How many recordings have the microphone. The one of a Ditado that was
+     * cancelled may close it after the next one opens it. The recorder changes
+     * this from its own threads.
+     */
+    private val openMicrophones = AtomicInteger()
 
     /** Whether the user wants the sounds of a Ditado, which are on by default. Only the main thread uses it. */
     var hasSounds = true
@@ -195,7 +199,7 @@ class CoreService : Service() {
      * FAB, which the user has just touched, is a window of the app.
      */
     private fun openMicrophone(): Capture {
-        microphoneOpen = true
+        openMicrophones.incrementAndGet()
         try {
             // It may not be in the foreground yet, as after the phone restarts.
             start(this)
@@ -214,7 +218,7 @@ class CoreService : Service() {
     }
 
     private fun microphoneClosed() {
-        microphoneOpen = false
+        openMicrophones.decrementAndGet()
         try {
             showInForeground()
         } catch (error: IllegalStateException) {
@@ -227,7 +231,7 @@ class CoreService : Service() {
     private fun showInForeground() {
         var type = 0
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) type = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-        if (microphoneOpen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        if (openMicrophones.get() > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
         }
         ServiceCompat.startForeground(this, NOTIFICATION, notification(), type)

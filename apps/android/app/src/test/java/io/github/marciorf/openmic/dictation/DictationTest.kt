@@ -414,6 +414,8 @@ class DictationTest {
         answer = { answered.await() }
         dictation.onTouch()
 
+        // It slides away before it is closed.
+        dictation.onFab(Fab.Shown(PLACE.x, y = 2150))
         dictation.onFab(CLOSED)
         assertEquals(Widget.Shown(PLACE, Recording), dictation.widget.value)
         dictation.onFinish()
