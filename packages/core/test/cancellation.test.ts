@@ -16,7 +16,40 @@ const withoutModel = {
   body: { error: { code: "model_not_found" } },
 } as const;
 
+const busy = { type: "response", status: 503, headers: {}, body: {} } as const;
+
 const NOW = "2026-01-02T03:04:05.000Z";
+
+const modelsReadAt = (readAt: number | null) => ({
+  "models-file": {
+    version: 1,
+    data: { file: null, readAt, embedded: EMBEDDED_FINGERPRINT },
+  },
+});
+
+/** The recording never leaves this device after the user gave up on it. */
+test.each(["models-file", "model-status", "dictionary", "settings"])(
+  "a Ditado cancelled while the core reads %s sends no audio",
+  async (name) => {
+    const clock = new FakeClock(NOW);
+    const http = new FakeHttp([], clock);
+    const storage = new FakeStorage(modelsReadAt(Date.parse(NOW)));
+    const cancellation = { cancelled: false };
+    const read = storage.read.bind(storage);
+    storage.read = (document) => {
+      cancellation.cancelled ||= document === name;
+      return read(document);
+    };
+    const system = new FakeSystem("pt-BR");
+    const core = createCore({ http, storage, clock, system });
+    const recording = { audioRef: "recording-7", durationMs: 4200 };
+    await expect(
+      core.processDictation(recording, cancellation),
+    ).rejects.toBeInstanceOf(DictationCancelled);
+    expect(cancellation.cancelled).toBe(true);
+    expect(http.requests).toEqual([]);
+  },
+);
 
 /**
  * A Ditado that the user cancels while Groq answers the given request. The
@@ -26,15 +59,15 @@ async function cancelledAt(
   request: number,
   readAt: number | null = Date.parse(NOW),
   languages = ["pt"],
+  answers: ConstructorParameters<typeof FakeHttp>[0] = [
+    heard,
+    withoutModel,
+    withoutModel,
+  ],
 ) {
   const clock = new FakeClock(NOW);
-  const http = new FakeHttp([heard, withoutModel, withoutModel], clock);
-  const storage = new FakeStorage({
-    "models-file": {
-      version: 1,
-      data: { file: null, readAt, embedded: EMBEDDED_FINGERPRINT },
-    },
-  });
+  const http = new FakeHttp(answers, clock);
+  const storage = new FakeStorage(modelsReadAt(readAt));
   const cancellation = { cancelled: false };
   const core = createCore({
     http: {
@@ -60,6 +93,14 @@ async function cancelledAt(
 test("a Ditado cancelled during the transcription has no Limpeza", async () => {
   const { http } = await cancelledAt(1);
   expect(http.requests).toHaveLength(1);
+});
+
+test("a Ditado cancelled during a request that fails does not ask the reserve", async () => {
+  const now = Date.parse(NOW);
+  const { http } = await cancelledAt(1, now, ["pt"], [busy, heard]);
+  expect(http.requests).toHaveLength(1);
+  const during = await cancelledAt(2, now, ["pt"], [heard, busy, heard]);
+  expect(during.http.requests).toHaveLength(2);
 });
 
 test("a Ditado cancelled during the detection of the language is not transcribed again", async () => {

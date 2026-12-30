@@ -53,18 +53,19 @@ test.each([
   {
     end: "is cancelled",
     reserve: heard,
-    cancelled: true,
+    // Before the answer of the reserve.
+    cancelledAt: 2,
     error: expect.any(DictationCancelled) as unknown,
   },
   {
     end: "could not be sent",
     reserve: { type: "not-sent", error: "vault" } as const,
-    cancelled: false,
+    cancelledAt: Infinity,
     error: "vault",
   },
 ])(
   "a Ditado that $end stores what it learned, and only then ends and reads the models file",
-  async ({ reserve, cancelled, error }) => {
+  async ({ reserve, cancelledAt, error }) => {
     let finishWrite = (): void => undefined;
     const write = vi.fn(
       () => new Promise<void>((resolve) => (finishWrite = resolve)),
@@ -75,7 +76,12 @@ test.each([
     });
     const methods = () => http.requests.map(({ method }) => method);
     const ended = vi.fn();
-    void core.processDictation(recording, { cancelled }).catch(ended);
+    const cancellation = {
+      get cancelled() {
+        return http.requests.length >= cancelledAt;
+      },
+    };
+    void core.processDictation(recording, cancellation).catch(ended);
 
     await vi.waitFor(() => {
       expect(write).toHaveBeenCalledWith("model-status", expect.anything());

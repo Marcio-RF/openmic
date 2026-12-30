@@ -267,14 +267,31 @@ describe("the diagnosis of a Ditado", () => {
 
   test("the Limpeza does not run in a Ditado cancelled during the transcription", async () => {
     const { core, dictations } = diagnosed([heard, { type: "network-error" }]);
+    // It is asked before and after the request.
+    let asked = 0;
+    const cancellation = {
+      get cancelled() {
+        return ++asked > 1;
+      },
+    };
     await expect(
-      core.processDictation(recording, { cancelled: true }),
+      core.processDictation(recording, cancellation),
     ).rejects.toBeInstanceOf(DictationCancelled);
     expect(dictations()).toEqual([
       {
         transcription: answeredByDefault(transcription.default.model),
         cleanup: { type: "not-run" },
       },
+    ]);
+  });
+
+  test("nothing runs in a Ditado cancelled before the first request", async () => {
+    const { core, dictations } = diagnosed([{ type: "network-error" }]);
+    await expect(
+      core.processDictation(recording, { cancelled: true }),
+    ).rejects.toBeInstanceOf(DictationCancelled);
+    expect(dictations()).toEqual([
+      { transcription: { type: "not-run" }, cleanup: { type: "not-run" } },
     ]);
   });
 
