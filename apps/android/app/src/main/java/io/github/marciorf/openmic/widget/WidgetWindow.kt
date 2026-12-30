@@ -9,18 +9,25 @@ import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import io.github.marciorf.openmic.R
 import io.github.marciorf.openmic.field.Bounds
+import io.github.marciorf.openmic.field.RestingFab
 
 /**
  * The window of the Widget, in any state. An accessibility overlay needs no
  * permission to draw over other apps, and it never takes the focus from the
  * field nor closes the keyboard.
  */
-class WidgetWindow(private val service: AccessibilityService, onTouch: () -> Unit, onFinish: () -> Unit, onCancel: () -> Unit) {
-    val fabSize = service.resources.getDimensionPixelSize(R.dimen.fab_size)
-    val margin = service.resources.getDimensionPixelSize(R.dimen.fab_margin)
+class WidgetWindow(
+    private val service: AccessibilityService,
+    fab: RestingFab,
+    onTouch: () -> Unit,
+    onFinish: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    private val fabSize = service.resources.getDimensionPixelSize(R.dimen.fab_size)
+    private val margin = service.resources.getDimensionPixelSize(R.dimen.fab_margin)
 
     private val windows = service.getSystemService(WindowManager::class.java)
-    private val view = WidgetView(service, onTouch, onFinish, onCancel)
+    private val view = WidgetView(service, fab, onTouch, onFinish, onCancel)
     private var shown: Widget.Shown? = null
 
     fun show(widget: Widget) {
@@ -47,7 +54,7 @@ class WidgetWindow(private val service: AccessibilityService, onTouch: () -> Uni
     fun showWave(levels: List<Float>) = view.showWave(levels)
 
     /** Without the status bar, which would cover the Widget. */
-    private fun screen(): Bounds {
+    fun screen(): Bounds {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             val metrics = service.resources.displayMetrics
             return Bounds(0, 0, metrics.widthPixels, metrics.heightPixels)

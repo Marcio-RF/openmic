@@ -12,6 +12,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
+import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -25,7 +26,7 @@ import io.github.marciorf.openmic.dictation.Dictation
 import io.github.marciorf.openmic.field.Bounds
 import io.github.marciorf.openmic.field.Fab
 import io.github.marciorf.openmic.field.NodeField
-import io.github.marciorf.openmic.field.fab
+import io.github.marciorf.openmic.field.RestingFab
 import io.github.marciorf.openmic.field.focusedFieldInside
 import io.github.marciorf.openmic.field.insert
 import io.github.marciorf.openmic.field.isFocusedField
@@ -56,12 +57,17 @@ class FieldService : AccessibilityService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var window: WidgetWindow? = null
 
-    /** Where the FAB shows at rest, or why it does not. During a Ditado, the Widget can be elsewhere. */
-    private var resting: Fab = SERVICE_OFF
+    /** The FAB at rest. During a Ditado, the Widget can be elsewhere. */
+    private var resting: RestingFab? = null
+
+    /** The last one in the log. */
+    private var logged: Fab = SERVICE_OFF
+    private var app: CharSequence? = null
     private var recheck: Job? = null
 
     /** Null until [CoreService] is there. It ends with this service, and a Ditado in progress is then cancelled. */
     private var dictation: Dictation? = null
+    private var core: CoreService? = null
 
     /** Keeps the core loaded also without a screen, and after the phone restarts. */
     private val connection = object : ServiceConnection {
@@ -79,8 +85,18 @@ class FieldService : AccessibilityService() {
     private var followed: Pair<AccessibilityNodeInfo, NodeField>? = null
 
     override fun onServiceConnected() {
+        val resting = RestingFab(
+            size = resources.getDimensionPixelSize(R.dimen.fab_size),
+            margin = resources.getDimensionPixelSize(R.dimen.fab_margin),
+            slop = ViewConfiguration.get(this).scaledTouchSlop,
+            density = resources.displayMetrics.density,
+            onPlace = ::onFab,
+            keep = { core?.fabHeight?.keep(it) },
+        )
+        this.resting = resting
         window = WidgetWindow(
             this,
+            resting,
             onTouch = {
                 // The field can have changed since the FAB showed up.
                 refreshFab()
@@ -104,10 +120,12 @@ class FieldService : AccessibilityService() {
     override fun onUnbind(intent: Intent?): Boolean {
         scope.cancel()
         dictation = null
+        core = null
         unbindService(connection)
         window?.show(Widget.Hidden(Fab.Reason.SERVICE_OFF))
         window = null
-        resting = SERVICE_OFF
+        resting = null
+        logged = SERVICE_OFF
         fabState.value = SERVICE_OFF
         followed = null
         lastFocused = null
@@ -153,9 +171,16 @@ class FieldService : AccessibilityService() {
         val window = window ?: return
         val keyboard = keyboard()
         val node = if (keyboard == null) null else fieldInFocus()
-        val now = fab(keyboard, node?.toFocusedField(editorInputType(node)), window.fabSize, window.margin)
-        if (now != resting) Log.i(TAG, "FAB: $now, app=${node?.packageName}")
-        resting = now
+        app = node?.packageName
+        resting?.update(keyboard, node?.toFocusedField(editorInputType(node)), window.screen().top)
+    }
+
+    private fun onFab(now: Fab) {
+        // Of a drag, only where it ends.
+        if (now != logged && resting?.isDragged != true) {
+            Log.i(TAG, "FAB: $now, app=$app")
+            logged = now
+        }
         dictation?.onFab(now)
     }
 
@@ -193,7 +218,9 @@ class FieldService : AccessibilityService() {
         val platform = AndroidDictation(this, core.keyVault::read, ::insertInFocus, core::hasSounds, sounds)
         val dictation = Dictation(scope, platform, core.recorder, core.speechToText, TimeSource.Monotonic) { Log.i(TAG, it) }
         this.dictation = dictation
+        this.core = core
         refreshFab()
+        scope.launch { core.fabHeight.current.collect { resting?.onHeight(it) } }
         scope.launch {
             try {
                 dictation.widget.collect { widget ->

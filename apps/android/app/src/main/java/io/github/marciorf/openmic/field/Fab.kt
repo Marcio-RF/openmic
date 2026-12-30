@@ -19,8 +19,13 @@ sealed interface Fab {
     }
 }
 
-/** [keyboard] is null while it is closed, and [field] while no field that can be read has the focus. */
-fun fab(keyboard: Bounds?, field: FocusedField?, size: Int, margin: Int): Fab = when {
+/**
+ * [keyboard] is null while it is closed, and [field] while no field that can be
+ * read has the focus. [height] is from the top of the keyboard to the FAB. One
+ * under the [margin], or over the [top] of the visible area, shows at that
+ * limit; with no room for both, the top wins.
+ */
+fun fab(keyboard: Bounds?, field: FocusedField?, size: Int, margin: Int, height: Int, top: Int): Fab = when {
     keyboard == null || keyboard.top >= keyboard.bottom -> Fab.Hidden(Fab.Reason.KEYBOARD_CLOSED)
     // A field that the app marked as sensitive also ends here: Android does not
     // show it to a service that is not an accessibility tool.
@@ -28,7 +33,7 @@ fun fab(keyboard: Bounds?, field: FocusedField?, size: Int, margin: Int): Fab = 
     field.secret -> Fab.Hidden(Fab.Reason.SECRET_FIELD)
     else -> Fab.Shown(
         x = maxOf(keyboard.right - margin - size, 0),
-        y = maxOf(keyboard.top - margin - size, 0),
+        y = maxOf(keyboard.top - maxOf(height, margin) - size, top),
     )
 }
 

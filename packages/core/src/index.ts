@@ -55,6 +55,7 @@ export { checkPorts, type PortCheck } from "./port-check";
 export type * from "./ports";
 export type {
   FabPosition,
+  AndroidSettings,
   Settings,
   SettingsChange,
   WindowsSettings,
