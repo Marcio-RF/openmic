@@ -34,6 +34,10 @@ const ENDINGS: readonly (readonly [
   ] as const
 ).map(([endings, base]) => [new Set(endings.split(" ")), base]);
 
+const LONGEST_ENDING = Math.max(
+  ...ENDINGS.flatMap(([endings]) => [...endings].map(({ length }) => length)),
+);
+
 /** A Portuguese verb with its pronoun, such as "mandou-me" or "fazê-lo". */
 export const WITH_PRONOUN = /-(?:me|te|se|lhes?|[nv]os|[ln]?[oa]s?)$/;
 
@@ -41,7 +45,8 @@ export const WITH_PRONOUN = /-(?:me|te|se|lhes?|[nv]os|[ln]?[oa]s?)$/;
 export function basesOf(word: string): string[] {
   const bases: string[] = [];
   // A shorter stem would say nothing.
-  for (let length = 3; length < word.length; length++) {
+  const shortest = Math.max(3, word.length - LONGEST_ENDING);
+  for (let length = shortest; length < word.length; length++) {
     const stem = word.slice(0, length);
     const ending = word.slice(length);
     for (const [endings, base] of ENDINGS) {

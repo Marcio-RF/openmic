@@ -18,6 +18,8 @@ export type FileOutcome =
   | Exclude<DictionaryImport, { type: "imported" }>
   /** Windows did not give the file. */
   | { type: "not-opened" }
+  /** It is far larger than any Dicionário. */
+  | { type: "too-large" }
   /** The Dicionário could not be read or stored. */
   | { type: "not-imported" };
 

@@ -97,8 +97,9 @@ export function takenBy(terms: readonly Term[]): Taken {
 export function heardFormRefusal(
   heardForm: string,
   others: Taken,
+  isCommon = isCommonWord,
 ): Extract<TermRefusal, { heardForm: string }> | null {
-  if (isCommonWord(heardForm)) return { type: "common-word", heardForm };
+  if (isCommon(heardForm)) return { type: "common-word", heardForm };
   const key = wordKey(heardForm);
   const spelling = others.spellings.get(key) ?? others.heardForms.get(key);
   return spelling === undefined
@@ -117,10 +118,11 @@ export function tidy(text: string): string {
 /** Tidy, without the empty, the repeated and the one that is right already. */
 export function tidyHeardForms({ spelling, heardForms }: TermInput): string[] {
   const forms = new Map<string, string>();
+  const tidySpelling = tidy(spelling);
   for (const form of heardForms.map(tidy)) {
     const key = wordKey(form);
     // In another case, it is worth replacing.
-    if (form === "" || form === tidy(spelling) || forms.has(key)) continue;
+    if (form === "" || form === tidySpelling || forms.has(key)) continue;
     forms.set(key, form);
   }
   return [...forms.values()];
