@@ -152,8 +152,8 @@ fn each_window_can_call_only_its_own_commands() {
 }
 
 /// The effects of a Ditado wait for the main thread, a copy waits for other apps,
-/// a dialog waits for the user, and in development that thread prints the message of a panic, which could have
-/// the Groq key or what the user said.
+/// a dialog waits for the user, and in development that thread prints the message
+/// of a panic, which could have the Groq key or what the user said.
 #[test]
 fn the_commands_that_wait_or_take_a_secret_are_not_on_the_main_thread() {
     let sources = [

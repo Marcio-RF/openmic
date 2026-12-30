@@ -15,3 +15,4 @@ A regra do domínio (idiomas, `prompt` do Whisper, Formas ouvidas, Limpeza, troc
 - Os casos de teste do núcleo ficam em JSON no pacote. O Vitest e o JUnit (contra o bundle) rodam os mesmos casos.
 - Se o `quickjs-kt` for abandonado, troca-se o binding sem mexer no núcleo.
 - O `quickjs-kt` roda uma avaliação por vez, até o fim dos pedidos dela. Por isso o app mantém uma só avaliação, que não termina e recebe as chamadas (`Core.kt`).
+- No Termo aprendido, a plataforma decide quando o texto do campo está pronto (parou de mudar e não está no meio de uma palavra), e o núcleo decide o que se aprende dele.
