@@ -22,18 +22,12 @@ export function DictionarySection({
     termList.state,
   );
 
-  if (terms === "loading") return null;
-  if (terms === "unreadable") {
-    return (
-      <p className="warning" role="status">
-        {t.unreadable}
-      </p>
-    );
-  }
-
   // The stored order is that of arrival, and an edit does not change it.
-  const learned = terms.filter(({ origin }) => origin === "learned").reverse();
-  const sorted = terms.toSorted((one, other) =>
+  const stored = typeof terms === "string" ? null : terms;
+  const learned = stored
+    ?.filter(({ origin }) => origin === "learned")
+    .reverse();
+  const sorted = stored?.toSorted((one, other) =>
     one.spelling.localeCompare(other.spelling, language),
   );
   const actions = {
@@ -53,72 +47,81 @@ export function DictionarySection({
 
   return (
     <>
-      <p className="muted">{t.intro}</p>
-      <form onSubmit={submit}>
-        <h3>{editing === null ? t.newTerm : t.editTerm(editing)}</h3>
-        <label htmlFor="term-spelling">{t.spelling}</label>
-        <div className="row">
-          <input
-            ref={spellingField}
-            id="term-spelling"
-            type="text"
-            autoComplete="off"
-            spellCheck={false}
-            value={draft.spelling}
-            onChange={(event) => {
-              termList.write({ spelling: event.target.value });
-            }}
-          />
-        </div>
-        <label htmlFor="term-heard-forms">{t.heardForms}</label>
-        <div className="row">
-          <textarea
-            id="term-heard-forms"
-            aria-describedby="term-heard-forms-hint"
-            rows={3}
-            autoComplete="off"
-            spellCheck={false}
-            value={draft.heardForms}
-            onChange={(event) => {
-              termList.write({ heardForms: event.target.value });
-            }}
-          />
-        </div>
-        <small id="term-heard-forms-hint" className="muted">
-          {t.heardFormsHint}
-        </small>
-        <div className="row">
-          <button type="submit" disabled={busy}>
-            {editing === null ? t.add : t.save}
-          </button>
-          {editing !== null && (
-            <button type="button" onClick={termList.cancelEdit}>
-              {t.cancel}
-            </button>
-          )}
-        </div>
-      </form>
+      {stored && (
+        <>
+          <p className="muted">{t.intro}</p>
+          <form onSubmit={submit}>
+            <h3>{editing === null ? t.newTerm : t.editTerm(editing)}</h3>
+            <label htmlFor="term-spelling">{t.spelling}</label>
+            <div className="row">
+              <input
+                ref={spellingField}
+                id="term-spelling"
+                type="text"
+                autoComplete="off"
+                spellCheck={false}
+                value={draft.spelling}
+                onChange={(event) => {
+                  termList.write({ spelling: event.target.value });
+                }}
+              />
+            </div>
+            <label htmlFor="term-heard-forms">{t.heardForms}</label>
+            <div className="row">
+              <textarea
+                id="term-heard-forms"
+                aria-describedby="term-heard-forms-hint"
+                rows={3}
+                autoComplete="off"
+                spellCheck={false}
+                value={draft.heardForms}
+                onChange={(event) => {
+                  termList.write({ heardForms: event.target.value });
+                }}
+              />
+            </div>
+            <small id="term-heard-forms-hint" className="muted">
+              {t.heardFormsHint}
+            </small>
+            <div className="row">
+              <button type="submit" disabled={busy}>
+                {editing === null ? t.add : t.save}
+              </button>
+              {editing !== null && (
+                <button type="button" onClick={termList.cancelEdit}>
+                  {t.cancel}
+                </button>
+              )}
+            </div>
+          </form>
+        </>
+      )}
       <div role="status">
+        {terms === "unreadable" && <p className="warning">{t.unreadable}</p>}
         {problem && (
           <p className="warning">
             {problem === "failed" ? t.failed : t.refusal(problem)}
           </p>
         )}
       </div>
-      <h3>{t.learnedTerms}</h3>
-      <p className="muted">{t.learnedHint}</p>
-      <Terms terms={learned} {...actions} />
-      <h3>{t.allTerms}</h3>
-      {sorted.length === 0 ? (
-        <p className="muted">{t.empty}</p>
-      ) : (
-        <Terms terms={sorted} {...actions} />
+      {learned && sorted && (
+        <>
+          <h3>{t.learnedTerms}</h3>
+          <p className="muted">{t.learnedHint}</p>
+          <Terms terms={learned} {...actions} />
+          <h3>{t.allTerms}</h3>
+          {sorted.length === 0 ? (
+            <p className="muted">{t.empty}</p>
+          ) : (
+            <Terms terms={sorted} {...actions} />
+          )}
+          <FilesPart
+            files={dictionaryFiles}
+            isEmpty={sorted.length === 0}
+            isEditing={editing !== null}
+          />
+        </>
       )}
-      <FilesPart
-        files={dictionaryFiles}
-        isEmpty={terms.length === 0}
-        isEditing={editing !== null}
-      />
     </>
   );
 }

@@ -362,3 +362,21 @@ test.each(["pt-BR", "en"] as const)(
     expect(new Set(messages).size).toBe(Object.keys(refusals).length);
   },
 );
+
+test("the region of the messages is there before any of them", async () => {
+  const region = '<div role="status">';
+  const { core } = await sectionWith(openMic);
+  const list = createTermList(core);
+  expect(render(list)).toBe(`${region}</div>`);
+  await settled();
+  expect(render(list)).toContain(`${region}</div>`);
+
+  const unreadable = createTermList({
+    ...core,
+    dictionary: () => Promise.reject(new Error("unreadable")),
+  });
+  await settled();
+  const html = render(unreadable);
+  expect(html.startsWith(`${region}<p class="warning">`)).toBe(true);
+  expect(text(html)).toContain("could not be read");
+});
