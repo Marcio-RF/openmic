@@ -119,11 +119,13 @@ class DictationTest {
         val key = CompletableDeferred<Boolean>()
         val answered = CompletableDeferred<DictationResult>()
         val inserted = CompletableDeferred<Boolean>()
-        platform.hasKey = { key.await() }
+        var timesRead = 0
+        platform.hasKey = { timesRead++; key.await() }
         platform.insert = { inserted.await() }
         answer = { answered.await() }
 
         repeat(2) { dictation.onTouch() }
+        assertEquals(1, timesRead)
         key.complete(true)
         assertEquals(Recording, dictation.state)
 
