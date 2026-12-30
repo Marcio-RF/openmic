@@ -19,6 +19,7 @@
     "kind": "corrected",
     "correction": {
       "insertedText": "Fala com a Caelite.",
+      "fieldTextBefore": "Oi! Fala com a Caelite.",
       "fieldText": "Oi! Fala com a Kaelith."
     }
   }

@@ -160,6 +160,7 @@ test("the core gets a correction, and the Dicionário on the screen follows it",
   expect(corrections).toEqual([
     {
       insertedText: "Fala com a Caelite.",
+      fieldTextBefore: "Oi! Fala com a Caelite.",
       fieldText: "Oi! Fala com a Kaelith.",
     },
   ]);

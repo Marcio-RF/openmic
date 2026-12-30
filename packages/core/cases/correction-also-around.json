@@ -1,0 +1,11 @@
+{
+  "base": "correction-one-word",
+  "description": "A corrected word is learned even if the same one is already around the inserted text",
+  "change": {
+    "call.input": {
+      "insertedText": "Fala com a Caelite amanhã.",
+      "fieldTextBefore": "Kaelith ligou. Fala com a Caelite amanhã. Oi, Kaelith",
+      "fieldText": "Kaelith ligou. Fala com a Kaelith amanhã. Oi, Kaelith"
+    }
+  }
+}

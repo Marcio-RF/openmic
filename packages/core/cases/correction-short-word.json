@@ -4,6 +4,7 @@
   "change": {
     "call.input": {
       "insertedText": "Sobe o cate no cá oito esse hoje.",
+      "fieldTextBefore": "Sobe o cate no cá oito esse hoje.",
       "fieldText": "Sobe o Qx no K8s hoje."
     },
     "expect.result.value": []

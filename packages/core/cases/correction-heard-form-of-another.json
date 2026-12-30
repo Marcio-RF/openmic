@@ -4,6 +4,7 @@
   "change": {
     "call.input": {
       "insertedText": "Fala com a Fortana amanhã.",
+      "fieldTextBefore": "Fala com a Fortana amanhã.",
       "fieldText": "Fala com a Vortena amanhã."
     },
     "expect.result.value": []

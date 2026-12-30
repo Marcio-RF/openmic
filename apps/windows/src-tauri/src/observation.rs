@@ -21,7 +21,16 @@ const READ_INTERVAL: Duration = Duration::from_millis(400);
 /// far as can be known. Chosen, and not measured.
 const SETTLED_AFTER: Duration = Duration::from_millis(800);
 
-/// The text of the field once the user is done with it, if it changed. It ends
+/// The text of the field before and after the user corrected it.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Corrected {
+    /// Right after the text of the Ditado went in, with that text. The core needs
+    /// it to tell what was already around.
+    pub before: String,
+    pub now: String,
+}
+
+/// The texts of the field once the user is done with it, if it changed. It ends
 /// when the focus leaves the field, when `goes_on` says no, or after `LIMIT`.
 ///
 /// `None` too if the field could not be read or became one of a password. No read
@@ -32,7 +41,7 @@ pub fn observe(
     window: Window,
     field: &[i32],
     goes_on: impl Fn() -> bool,
-) -> Option<String> {
+) -> Option<Corrected> {
     let end = desktop.now() + LIMIT;
     let mut texts = None;
     while goes_on() && desktop.now() < end {
@@ -127,9 +136,12 @@ impl Texts {
 
     /// The last text may have a word that is half typed, and so may the settled
     /// one, if the user stopped to think. What came next tells.
-    fn corrected(self) -> Option<String> {
+    fn corrected(self) -> Option<Corrected> {
         let is_done = self.settled != self.first && !goes_on_with_a_word(&self.settled, &self.last);
-        is_done.then_some(self.settled)
+        is_done.then_some(Corrected {
+            before: self.first,
+            now: self.settled,
+        })
     }
 }
 
@@ -176,8 +188,9 @@ mod tests {
         FakeDesktop::with(editable(BEFORE))
     }
 
+    /// The text after the correction.
     fn observed(desktop: &mut FakeDesktop) -> Option<String> {
-        observe(desktop, WINDOW, &[1], || true)
+        observe(desktop, WINDOW, &[1], || true).map(|corrected| corrected.now)
     }
 
     fn leave(desktop: &mut FakeDesktop) {
@@ -197,6 +210,15 @@ mod tests {
             let now = desktop.now();
             assert!(now < Duration::from_secs(7), "{now:?}");
         }
+    }
+
+    #[test]
+    fn the_text_before_is_that_of_right_after_the_ditado() {
+        let mut desktop = field()
+            .then_text(2_000, "Oi, Zoraide")
+            .then_text(5_000, AFTER);
+        let corrected = observe(&mut desktop, WINDOW, &[1], || true).unwrap();
+        assert!(corrected.before == BEFORE && corrected.now == AFTER);
     }
 
     #[test]
@@ -221,12 +243,12 @@ mod tests {
             asked.get() < 60
         };
         let text = observe(&mut desktop, WINDOW, &[1], goes_on);
-        assert_eq!(text.as_deref(), Some(AFTER));
+        assert!(text.is_some_and(|text| text.now == AFTER));
         assert!(desktop.now() < Duration::from_secs(4));
 
         // Before the first read, too.
         let mut desktop = field();
-        assert_eq!(observe(&mut desktop, WINDOW, &[1], || false), None);
+        assert!(observe(&mut desktop, WINDOW, &[1], || false).is_none());
         assert_eq!(desktop.field_reads, 0);
     }
 
@@ -314,12 +336,11 @@ mod tests {
             }),
         };
         let before = part("tes Oi, Caelite, tudo be");
+        let whole = "Oi, Caelite, tudo";
         let mut desktop = FakeDesktop::with(before).then(2_000, move |desktop| {
             desktop.content = part("es Oi, Kaelith, tudo bom ho");
         });
-        assert_eq!(
-            observed(&mut desktop).as_deref(),
-            Some("Oi, Kaelith, tudo bom")
-        );
+        let corrected = observe(&mut desktop, WINDOW, &[1], || true).unwrap();
+        assert!(corrected.before == whole && corrected.now == "Oi, Kaelith, tudo bom");
     }
 }

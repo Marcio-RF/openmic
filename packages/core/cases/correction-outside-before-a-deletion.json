@@ -1,0 +1,13 @@
+{
+  "base": "correction-one-word",
+  "description": "A word before the inserted text is not learned when the dictated word next to it is deleted",
+  "change": {
+    "call.input": {
+      "insertedText": "Certo vamos embora agora",
+      "fieldTextBefore": "Kaelith Certo vamos embora agora",
+      "fieldText": "Kaelith vamos embora agora"
+    },
+    "expect.result.value": []
+  },
+  "remove": ["expect.documents.dictionary"]
+}

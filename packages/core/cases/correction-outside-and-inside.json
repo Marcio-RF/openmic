@@ -1,0 +1,13 @@
+{
+  "base": "correction-one-word",
+  "description": "A word around the inserted text is not learned when it is also in that text, and a word like it is deleted",
+  "change": {
+    "call.input": {
+      "insertedText": "Caelite falou com Kaelith ontem",
+      "fieldTextBefore": "Kaelith Caelite falou com Kaelith ontem",
+      "fieldText": "Kaelith falou com Kaelith ontem"
+    },
+    "expect.result.value": []
+  },
+  "remove": ["expect.documents.dictionary"]
+}

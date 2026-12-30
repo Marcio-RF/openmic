@@ -212,6 +212,7 @@ describe("the Termos aprendidos", () => {
   const learn = (core: Core, from: string, to: string) =>
     core.observeCorrection({
       insertedText: `Fala com ${from} hoje`,
+      fieldTextBefore: `Fala com ${from} hoje`,
       fieldText: `Fala com ${to} hoje`,
     });
 
@@ -300,6 +301,7 @@ test("what is of the user in the list is hidden in the output of dev-check", asy
   const { core, list } = await sectionWith(kaelith);
   await core.observeCorrection({
     insertedText: "Fala com Soraide hoje",
+    fieldTextBefore: "Fala com Soraide hoje",
     fieldText: "Fala com Zoraide hoje",
   });
   await list.reload();

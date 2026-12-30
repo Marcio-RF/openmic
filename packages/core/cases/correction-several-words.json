@@ -4,6 +4,7 @@
   "change": {
     "call.input": {
       "insertedText": "A Caelite e a Soraide viram a Caelite.",
+      "fieldTextBefore": "A Caelite e a Soraide viram a Caelite.",
       "fieldText": "A Kaelith e a Zoraide viram a Kaelith."
     },
     "expect.result.value": [
