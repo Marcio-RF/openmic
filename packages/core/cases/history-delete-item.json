@@ -1,0 +1,29 @@
+{
+  "base": "history-list",
+  "description": "Only the Ditado that the user deletes goes",
+  "change": {
+    "call": {
+      "operation": "deleteHistoryItem",
+      "input": 1767323043000
+    },
+    "expect.result.value": null
+  },
+  "remove": ["clock"],
+  "add": {
+    "expect.documents.history": {
+      "version": 1,
+      "data": {
+        "items": [
+          {
+            "id": 1767323044000,
+            "at": 1767323044000,
+            "text": "Texto 2.",
+            "rawText": "texto 2",
+            "language": "pt",
+            "cleaned": true
+          }
+        ]
+      }
+    }
+  }
+}

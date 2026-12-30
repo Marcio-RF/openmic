@@ -1,0 +1,44 @@
+{
+  "base": "history-no-text",
+  "description": "A new Ditado deletes those of more than 7 days ago, even if it has no text",
+  "add": {
+    "documents.history": {
+      "version": 1,
+      "data": {
+        "items": [
+          {
+            "id": 1766718244999,
+            "at": 1766718244999,
+            "text": "Texto 1.",
+            "rawText": "texto 1",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1766718245000,
+            "at": 1766718245000,
+            "text": "Texto 2.",
+            "rawText": "texto 2",
+            "language": "pt",
+            "cleaned": true
+          }
+        ]
+      }
+    },
+    "expect.documents.history": {
+      "version": 1,
+      "data": {
+        "items": [
+          {
+            "id": 1766718245000,
+            "at": 1766718245000,
+            "text": "Texto 2.",
+            "rawText": "texto 2",
+            "language": "pt",
+            "cleaned": true
+          }
+        ]
+      }
+    }
+  }
+}

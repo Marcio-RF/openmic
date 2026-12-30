@@ -1,0 +1,15 @@
+{
+  "base": "dictation-transcribed",
+  "description": "A Histórico that cannot be read is not written over, and the Ditado goes on",
+  "change": {
+    "documents.settings.data.history": true
+  },
+  "add": {
+    "documents.history": {
+      "version": 99,
+      "data": {
+        "other": true
+      }
+    }
+  }
+}

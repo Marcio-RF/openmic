@@ -7,6 +7,7 @@ import {
   type Recording,
 } from "./dictation";
 import type { OnDiagnosis } from "./diagnosis";
+import { historyStore, type HistoryItem } from "./history";
 import { validateKey, type KeyState } from "./key";
 import { modelStatusStore } from "./model-status";
 import type { ModelsFile } from "./models";
@@ -23,6 +24,7 @@ export type {
   DictationWarning,
   Recording,
 } from "./dictation";
+export type { HistoryItem } from "./history";
 export type { JsonValue } from "./json";
 export type { KeyState } from "./key";
 export { parseModels } from "./models";
@@ -63,8 +65,23 @@ export interface Core {
   /**
    * Stores the change and gives all the settings. If it rejects, they are as
    * they were.
+   *
+   * To turn the Histórico off also deletes all that it has, first. If it rejects
+   * then, it is still on, but may already be empty: `history` tells.
    */
   changeSettings(change: SettingsChange): Promise<Settings>;
+  /**
+   * The Histórico, with the newest Ditado first. It has what the Ditados that
+   * already gave their result left there.
+   *
+   * Also for each start of the app, because it deletes the Ditados that are too
+   * old, as each new Ditado does. Rejects when it cannot be read.
+   */
+  history(): Promise<HistoryItem[]>;
+  /** Does nothing if the item is no longer there. */
+  deleteHistoryItem(id: number): Promise<void>;
+  /** Also deletes a Histórico that cannot be read. */
+  clearHistory(): Promise<void>;
 }
 
 /**
@@ -80,20 +97,28 @@ export function createCore(
   const models = modelsFile
     ? fixedModels(modelsFile)
     : repositoryModels(ports, teller);
+  const settings = settingsStore(ports.storage);
+  const history = historyStore(ports, settings);
   const dictationDependencies = {
     ports,
     models,
     modelStatus: modelStatusStore(ports),
     cleanupNotice: cleanupNotice(ports),
+    history,
     teller,
   };
-  const settings = settingsStore(ports.storage);
   return {
     validateKey: () => validateKey(ports),
     processDictation: (recording, cancellation = { cancelled: false }) =>
       processDictation(dictationDependencies, recording, cancellation),
     refreshModels: () => models.refresh(),
     settings: () => settings.read(),
-    changeSettings: (change) => settings.change(change),
+    changeSettings: (change) =>
+      change.history === false
+        ? history.turnOff(() => settings.change(change))
+        : settings.change(change),
+    history: () => history.list(),
+    deleteHistoryItem: (id) => history.deleteItem(id),
+    clearHistory: () => history.clear(),
   };
 }

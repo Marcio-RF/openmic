@@ -1,6 +1,6 @@
 {
   "base": "settings-never-changed",
-  "description": "The settings are as the user left them",
+  "description": "The settings of before the Histórico are as the user left them, and it is on",
   "change": {
     "expect.result.value.sounds": false,
     "expect.result.value.windows.showFab": true,

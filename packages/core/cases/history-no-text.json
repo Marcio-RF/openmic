@@ -1,0 +1,7 @@
+{
+  "base": "dictation-no-connection",
+  "description": "A Ditado that failed before it had a text does not stay in the Histórico",
+  "change": {
+    "documents.settings.data.history": true
+  }
+}

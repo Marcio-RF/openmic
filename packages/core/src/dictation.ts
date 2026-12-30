@@ -1,6 +1,7 @@
 import { cleanUp } from "./cleanup";
 import type { CleanupNotice } from "./cleanup-notice";
 import type { CurrentModels } from "./current-models";
+import type { HistoryStore } from "./history";
 import { whisperLanguage } from "./languages";
 import type { ModelStatus, ModelStatusStore } from "./model-status";
 import type { ModelsFile } from "./models";
@@ -41,6 +42,11 @@ export interface DictatedText {
   cleaned: boolean;
   /** What to tell the user. */
   warnings: DictationWarning[];
+  /**
+   * The item of the Histórico with this text. Without it, there is none. If the
+   * user cancels the Ditado after this result, the platform deletes the item.
+   */
+  historyId?: number;
 }
 
 export type DictationWarning =
@@ -58,6 +64,7 @@ export interface DictationDependencies {
   models: CurrentModels;
   modelStatus: ModelStatusStore;
   cleanupNotice: CleanupNotice;
+  history: HistoryStore;
   teller: Teller;
 }
 
@@ -75,6 +82,7 @@ export async function processDictation(
   cancellation: Cancellation,
 ): Promise<DictationResult> {
   const trace = dependencies.teller.dictation();
+  dependencies.history.deleteExpired();
   const models = await dependencies.models.get();
   const status = await dependencies.modelStatus.read(models);
   try {
@@ -94,7 +102,7 @@ export async function processDictation(
 }
 
 async function dictate(
-  { ports, cleanupNotice }: DictationDependencies,
+  { ports, cleanupNotice, history }: DictationDependencies,
   { models, status, trace }: DictationModels,
   { audioRef, durationMs }: Recording,
   cancellation: Cancellation,
@@ -141,13 +149,15 @@ async function dictate(
     : await warningsWithoutCleanup(cleanupNotice, status);
 
   // Every Ditado with words ends here, with or without the Limpeza.
+  const texts = { text: cleanedText ?? rawText, rawText, language, cleaned };
+  const isKept = await history.takesTexts();
+  // From here to the result nothing waits, so no cancellation is missed.
+  stopIfCancelled(cancellation);
   return {
     type: "text",
-    text: cleanedText ?? rawText,
-    rawText,
-    language,
-    cleaned,
+    ...texts,
     warnings,
+    ...(isKept && { historyId: history.add(texts) }),
   };
 }
 

@@ -1,0 +1,817 @@
+{
+  "base": "history-dictation",
+  "description": "The Histórico keeps the last 50 Ditados",
+  "change": {
+    "expect.documents.history.data.items": [
+      {
+        "id": 1767320105000,
+        "at": 1767320105000,
+        "text": "Texto 2.",
+        "rawText": "texto 2",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767320165000,
+        "at": 1767320165000,
+        "text": "Texto 3.",
+        "rawText": "texto 3",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767320225000,
+        "at": 1767320225000,
+        "text": "Texto 4.",
+        "rawText": "texto 4",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767320285000,
+        "at": 1767320285000,
+        "text": "Texto 5.",
+        "rawText": "texto 5",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767320345000,
+        "at": 1767320345000,
+        "text": "Texto 6.",
+        "rawText": "texto 6",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767320405000,
+        "at": 1767320405000,
+        "text": "Texto 7.",
+        "rawText": "texto 7",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767320465000,
+        "at": 1767320465000,
+        "text": "Texto 8.",
+        "rawText": "texto 8",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767320525000,
+        "at": 1767320525000,
+        "text": "Texto 9.",
+        "rawText": "texto 9",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767320585000,
+        "at": 1767320585000,
+        "text": "Texto 10.",
+        "rawText": "texto 10",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767320645000,
+        "at": 1767320645000,
+        "text": "Texto 11.",
+        "rawText": "texto 11",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767320705000,
+        "at": 1767320705000,
+        "text": "Texto 12.",
+        "rawText": "texto 12",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767320765000,
+        "at": 1767320765000,
+        "text": "Texto 13.",
+        "rawText": "texto 13",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767320825000,
+        "at": 1767320825000,
+        "text": "Texto 14.",
+        "rawText": "texto 14",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767320885000,
+        "at": 1767320885000,
+        "text": "Texto 15.",
+        "rawText": "texto 15",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767320945000,
+        "at": 1767320945000,
+        "text": "Texto 16.",
+        "rawText": "texto 16",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767321005000,
+        "at": 1767321005000,
+        "text": "Texto 17.",
+        "rawText": "texto 17",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767321065000,
+        "at": 1767321065000,
+        "text": "Texto 18.",
+        "rawText": "texto 18",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767321125000,
+        "at": 1767321125000,
+        "text": "Texto 19.",
+        "rawText": "texto 19",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767321185000,
+        "at": 1767321185000,
+        "text": "Texto 20.",
+        "rawText": "texto 20",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767321245000,
+        "at": 1767321245000,
+        "text": "Texto 21.",
+        "rawText": "texto 21",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767321305000,
+        "at": 1767321305000,
+        "text": "Texto 22.",
+        "rawText": "texto 22",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767321365000,
+        "at": 1767321365000,
+        "text": "Texto 23.",
+        "rawText": "texto 23",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767321425000,
+        "at": 1767321425000,
+        "text": "Texto 24.",
+        "rawText": "texto 24",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767321485000,
+        "at": 1767321485000,
+        "text": "Texto 25.",
+        "rawText": "texto 25",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767321545000,
+        "at": 1767321545000,
+        "text": "Texto 26.",
+        "rawText": "texto 26",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767321605000,
+        "at": 1767321605000,
+        "text": "Texto 27.",
+        "rawText": "texto 27",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767321665000,
+        "at": 1767321665000,
+        "text": "Texto 28.",
+        "rawText": "texto 28",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767321725000,
+        "at": 1767321725000,
+        "text": "Texto 29.",
+        "rawText": "texto 29",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767321785000,
+        "at": 1767321785000,
+        "text": "Texto 30.",
+        "rawText": "texto 30",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767321845000,
+        "at": 1767321845000,
+        "text": "Texto 31.",
+        "rawText": "texto 31",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767321905000,
+        "at": 1767321905000,
+        "text": "Texto 32.",
+        "rawText": "texto 32",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767321965000,
+        "at": 1767321965000,
+        "text": "Texto 33.",
+        "rawText": "texto 33",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767322025000,
+        "at": 1767322025000,
+        "text": "Texto 34.",
+        "rawText": "texto 34",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767322085000,
+        "at": 1767322085000,
+        "text": "Texto 35.",
+        "rawText": "texto 35",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767322145000,
+        "at": 1767322145000,
+        "text": "Texto 36.",
+        "rawText": "texto 36",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767322205000,
+        "at": 1767322205000,
+        "text": "Texto 37.",
+        "rawText": "texto 37",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767322265000,
+        "at": 1767322265000,
+        "text": "Texto 38.",
+        "rawText": "texto 38",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767322325000,
+        "at": 1767322325000,
+        "text": "Texto 39.",
+        "rawText": "texto 39",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767322385000,
+        "at": 1767322385000,
+        "text": "Texto 40.",
+        "rawText": "texto 40",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767322445000,
+        "at": 1767322445000,
+        "text": "Texto 41.",
+        "rawText": "texto 41",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767322505000,
+        "at": 1767322505000,
+        "text": "Texto 42.",
+        "rawText": "texto 42",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767322565000,
+        "at": 1767322565000,
+        "text": "Texto 43.",
+        "rawText": "texto 43",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767322625000,
+        "at": 1767322625000,
+        "text": "Texto 44.",
+        "rawText": "texto 44",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767322685000,
+        "at": 1767322685000,
+        "text": "Texto 45.",
+        "rawText": "texto 45",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767322745000,
+        "at": 1767322745000,
+        "text": "Texto 46.",
+        "rawText": "texto 46",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767322805000,
+        "at": 1767322805000,
+        "text": "Texto 47.",
+        "rawText": "texto 47",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767322865000,
+        "at": 1767322865000,
+        "text": "Texto 48.",
+        "rawText": "texto 48",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767322925000,
+        "at": 1767322925000,
+        "text": "Texto 49.",
+        "rawText": "texto 49",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767322985000,
+        "at": 1767322985000,
+        "text": "Texto 50.",
+        "rawText": "texto 50",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767323045000,
+        "at": 1767323045000,
+        "text": "Então, eu acho que a gente podia marcar pra quarta.",
+        "rawText": "então é eu acho que a gente podia marcar pra terça não pra quarta",
+        "language": "pt",
+        "cleaned": true
+      }
+    ]
+  },
+  "add": {
+    "documents.history": {
+      "version": 1,
+      "data": {
+        "items": [
+          {
+            "id": 1767320045000,
+            "at": 1767320045000,
+            "text": "Texto 1.",
+            "rawText": "texto 1",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767320105000,
+            "at": 1767320105000,
+            "text": "Texto 2.",
+            "rawText": "texto 2",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767320165000,
+            "at": 1767320165000,
+            "text": "Texto 3.",
+            "rawText": "texto 3",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767320225000,
+            "at": 1767320225000,
+            "text": "Texto 4.",
+            "rawText": "texto 4",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767320285000,
+            "at": 1767320285000,
+            "text": "Texto 5.",
+            "rawText": "texto 5",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767320345000,
+            "at": 1767320345000,
+            "text": "Texto 6.",
+            "rawText": "texto 6",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767320405000,
+            "at": 1767320405000,
+            "text": "Texto 7.",
+            "rawText": "texto 7",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767320465000,
+            "at": 1767320465000,
+            "text": "Texto 8.",
+            "rawText": "texto 8",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767320525000,
+            "at": 1767320525000,
+            "text": "Texto 9.",
+            "rawText": "texto 9",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767320585000,
+            "at": 1767320585000,
+            "text": "Texto 10.",
+            "rawText": "texto 10",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767320645000,
+            "at": 1767320645000,
+            "text": "Texto 11.",
+            "rawText": "texto 11",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767320705000,
+            "at": 1767320705000,
+            "text": "Texto 12.",
+            "rawText": "texto 12",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767320765000,
+            "at": 1767320765000,
+            "text": "Texto 13.",
+            "rawText": "texto 13",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767320825000,
+            "at": 1767320825000,
+            "text": "Texto 14.",
+            "rawText": "texto 14",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767320885000,
+            "at": 1767320885000,
+            "text": "Texto 15.",
+            "rawText": "texto 15",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767320945000,
+            "at": 1767320945000,
+            "text": "Texto 16.",
+            "rawText": "texto 16",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767321005000,
+            "at": 1767321005000,
+            "text": "Texto 17.",
+            "rawText": "texto 17",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767321065000,
+            "at": 1767321065000,
+            "text": "Texto 18.",
+            "rawText": "texto 18",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767321125000,
+            "at": 1767321125000,
+            "text": "Texto 19.",
+            "rawText": "texto 19",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767321185000,
+            "at": 1767321185000,
+            "text": "Texto 20.",
+            "rawText": "texto 20",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767321245000,
+            "at": 1767321245000,
+            "text": "Texto 21.",
+            "rawText": "texto 21",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767321305000,
+            "at": 1767321305000,
+            "text": "Texto 22.",
+            "rawText": "texto 22",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767321365000,
+            "at": 1767321365000,
+            "text": "Texto 23.",
+            "rawText": "texto 23",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767321425000,
+            "at": 1767321425000,
+            "text": "Texto 24.",
+            "rawText": "texto 24",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767321485000,
+            "at": 1767321485000,
+            "text": "Texto 25.",
+            "rawText": "texto 25",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767321545000,
+            "at": 1767321545000,
+            "text": "Texto 26.",
+            "rawText": "texto 26",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767321605000,
+            "at": 1767321605000,
+            "text": "Texto 27.",
+            "rawText": "texto 27",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767321665000,
+            "at": 1767321665000,
+            "text": "Texto 28.",
+            "rawText": "texto 28",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767321725000,
+            "at": 1767321725000,
+            "text": "Texto 29.",
+            "rawText": "texto 29",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767321785000,
+            "at": 1767321785000,
+            "text": "Texto 30.",
+            "rawText": "texto 30",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767321845000,
+            "at": 1767321845000,
+            "text": "Texto 31.",
+            "rawText": "texto 31",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767321905000,
+            "at": 1767321905000,
+            "text": "Texto 32.",
+            "rawText": "texto 32",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767321965000,
+            "at": 1767321965000,
+            "text": "Texto 33.",
+            "rawText": "texto 33",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767322025000,
+            "at": 1767322025000,
+            "text": "Texto 34.",
+            "rawText": "texto 34",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767322085000,
+            "at": 1767322085000,
+            "text": "Texto 35.",
+            "rawText": "texto 35",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767322145000,
+            "at": 1767322145000,
+            "text": "Texto 36.",
+            "rawText": "texto 36",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767322205000,
+            "at": 1767322205000,
+            "text": "Texto 37.",
+            "rawText": "texto 37",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767322265000,
+            "at": 1767322265000,
+            "text": "Texto 38.",
+            "rawText": "texto 38",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767322325000,
+            "at": 1767322325000,
+            "text": "Texto 39.",
+            "rawText": "texto 39",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767322385000,
+            "at": 1767322385000,
+            "text": "Texto 40.",
+            "rawText": "texto 40",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767322445000,
+            "at": 1767322445000,
+            "text": "Texto 41.",
+            "rawText": "texto 41",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767322505000,
+            "at": 1767322505000,
+            "text": "Texto 42.",
+            "rawText": "texto 42",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767322565000,
+            "at": 1767322565000,
+            "text": "Texto 43.",
+            "rawText": "texto 43",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767322625000,
+            "at": 1767322625000,
+            "text": "Texto 44.",
+            "rawText": "texto 44",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767322685000,
+            "at": 1767322685000,
+            "text": "Texto 45.",
+            "rawText": "texto 45",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767322745000,
+            "at": 1767322745000,
+            "text": "Texto 46.",
+            "rawText": "texto 46",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767322805000,
+            "at": 1767322805000,
+            "text": "Texto 47.",
+            "rawText": "texto 47",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767322865000,
+            "at": 1767322865000,
+            "text": "Texto 48.",
+            "rawText": "texto 48",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767322925000,
+            "at": 1767322925000,
+            "text": "Texto 49.",
+            "rawText": "texto 49",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767322985000,
+            "at": 1767322985000,
+            "text": "Texto 50.",
+            "rawText": "texto 50",
+            "language": "pt",
+            "cleaned": true
+          }
+        ]
+      }
+    }
+  }
+}

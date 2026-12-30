@@ -1,6 +1,6 @@
 {
   "base": "key-valid",
-  "description": "Until the user changes something, there are sounds and no FAB",
+  "description": "Until the user changes something, there are sounds and the Histórico, and no FAB",
   "change": {
     "call": {
       "operation": "settings",
@@ -8,6 +8,7 @@
     },
     "expect.result.value": {
       "sounds": true,
+      "history": true,
       "windows": {
         "showFab": false,
         "startWithWindows": null,

@@ -1,0 +1,15 @@
+{
+  "base": "history-list",
+  "description": "A Histórico that cannot be read is not taken for an empty one",
+  "change": {
+    "documents.history": {
+      "version": 99,
+      "data": {
+        "other": true
+      }
+    },
+    "expect.result": {
+      "error": "UnsupportedDocumentVersionError"
+    }
+  }
+}

@@ -1,6 +1,18 @@
 {
   "description": "The audio goes to the default model in the main language, and the Limpeza cleans its text",
   "documents": {
+    "settings": {
+      "version": 2,
+      "data": {
+        "sounds": true,
+        "history": false,
+        "windows": {
+          "showFab": false,
+          "startWithWindows": null,
+          "fabPosition": null
+        }
+      }
+    },
     "models-file": {
       "version": 1,
       "data": {

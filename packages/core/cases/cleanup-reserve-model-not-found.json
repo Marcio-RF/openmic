@@ -1,6 +1,18 @@
 {
   "description": "A default model that Groq no longer has is marked as offline, and the reserve does the Limpeza of the same Ditado",
   "documents": {
+    "settings": {
+      "version": 2,
+      "data": {
+        "sounds": true,
+        "history": false,
+        "windows": {
+          "showFab": false,
+          "startWithWindows": null,
+          "fabPosition": null
+        }
+      }
+    },
     "models-file": {
       "version": 1,
       "data": {

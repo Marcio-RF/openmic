@@ -126,7 +126,8 @@ test("the adapters are tested with the documents that the core stores", async ()
   });
   // Some are read more than once before the first write.
   expect(new Set(read.mock.calls.map(([name]) => name))).toEqual(
-    new Set(Object.keys(storage.written)),
+    // Nobody changed the settings.
+    new Set([...Object.keys(storage.written), "settings"]),
   );
   for (const { value } of read.mock.settledResults) {
     expect(value).toEqual(storage.neverWritten);

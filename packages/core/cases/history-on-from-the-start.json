@@ -1,0 +1,5 @@
+{
+  "base": "history-dictation",
+  "description": "The Histórico is on until the user turns it off",
+  "remove": ["documents.settings"]
+}

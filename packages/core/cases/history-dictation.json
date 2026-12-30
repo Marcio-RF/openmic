@@ -1,0 +1,25 @@
+{
+  "base": "dictation-transcribed",
+  "description": "A Ditado with a text stays in the Histórico, with the text of before the Limpeza",
+  "change": {
+    "documents.settings.data.history": true
+  },
+  "add": {
+    "expect.result.value.historyId": 1767323045000,
+    "expect.documents.history": {
+      "version": 1,
+      "data": {
+        "items": [
+          {
+            "id": 1767323045000,
+            "at": 1767323045000,
+            "text": "Então, eu acho que a gente podia marcar pra quarta.",
+            "rawText": "então é eu acho que a gente podia marcar pra terça não pra quarta",
+            "language": "pt",
+            "cleaned": true
+          }
+        ]
+      }
+    }
+  }
+}

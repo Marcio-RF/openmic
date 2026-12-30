@@ -21,6 +21,7 @@ test("two changes at the same time are both kept", async () => {
   ]);
   expect(await core.settings()).toEqual({
     sounds: false,
+    history: true,
     windows: {
       showFab: true,
       startWithWindows: null,

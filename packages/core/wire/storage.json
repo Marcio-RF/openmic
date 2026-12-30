@@ -1,6 +1,21 @@
 {
   "neverWritten": null,
   "written": {
+    "history": {
+      "version": 1,
+      "data": {
+        "items": [
+          {
+            "id": 1767323045000,
+            "at": 1767323045000,
+            "text": "Olá",
+            "rawText": "Olá",
+            "language": "pt",
+            "cleaned": false
+          }
+        ]
+      }
+    },
     "cleanup-notice": {
       "version": 1,
       "data": {

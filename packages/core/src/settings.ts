@@ -8,6 +8,8 @@ import type { StoragePort } from "./ports";
 export type Settings = {
   /** Short sounds when a recording begins and ends. */
   sounds: boolean;
+  /** Whether the Histórico keeps the Ditados. */
+  history: boolean;
   windows: WindowsSettings;
 };
 
@@ -30,6 +32,8 @@ export type FabPosition = { x: number; y: number };
 /** Only what changes. */
 export type SettingsChange = {
   sounds?: boolean;
+  /** Off also deletes all that the Histórico has. */
+  history?: boolean;
   windows?: Partial<WindowsSettings>;
 };
 
@@ -37,13 +41,19 @@ const SETTINGS: DocumentDefinition<Settings> = {
   name: "settings",
   initial: {
     sounds: true,
+    history: true,
     windows: { showFab: false, startWithWindows: null, fabPosition: null },
   },
   isValid: (data) =>
     isJsonObject(data) &&
     typeof data.sounds === "boolean" &&
+    typeof data.history === "boolean" &&
     areWindowsSettings(data.windows),
-  migrations: [],
+  migrations: [
+    // The Histórico, which is on until the user turns it off.
+    (data) =>
+      isJsonObject(data) ? { ...(data as object), history: true } : data,
+  ],
 };
 
 function areWindowsSettings(windows: JsonValue | undefined): boolean {
