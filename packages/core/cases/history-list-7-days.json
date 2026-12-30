@@ -1,0 +1,51 @@
+{
+  "base": "history-list",
+  "description": "The Ditados of more than 7 days ago are deleted when the Histórico is read, as when the app opens",
+  "change": {
+    "documents.history.data.items": [
+      {
+        "id": 1766718244999,
+        "at": 1766718244999,
+        "text": "Texto 1.",
+        "rawText": "texto 1",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1766718245000,
+        "at": 1766718245000,
+        "text": "Texto 2.",
+        "rawText": "texto 2",
+        "language": "pt",
+        "cleaned": true
+      }
+    ],
+    "expect.result.value": [
+      {
+        "id": 1766718245000,
+        "at": 1766718245000,
+        "text": "Texto 2.",
+        "rawText": "texto 2",
+        "language": "pt",
+        "cleaned": true
+      }
+    ]
+  },
+  "add": {
+    "expect.documents.history": {
+      "version": 1,
+      "data": {
+        "items": [
+          {
+            "id": 1766718245000,
+            "at": 1766718245000,
+            "text": "Texto 2.",
+            "rawText": "texto 2",
+            "language": "pt",
+            "cleaned": true
+          }
+        ]
+      }
+    }
+  }
+}

@@ -19,6 +19,8 @@ export type Settings = {
    * the language of the system.
    */
   languages: string[];
+  /** Whether the Histórico keeps the Ditados. */
+  history: boolean;
   windows: WindowsSettings;
 };
 
@@ -43,6 +45,8 @@ export type SettingsChange = {
   sounds?: boolean;
   /** The whole list. */
   languages?: string[];
+  /** Off also deletes all that the Histórico has. */
+  history?: boolean;
   windows?: Partial<WindowsSettings>;
 };
 
@@ -61,17 +65,22 @@ const SETTINGS: DocumentDefinition<StoredSettings> = {
   initial: {
     sounds: true,
     languages: null,
+    history: true,
     windows: { showFab: false, startWithWindows: null, fabPosition: null },
   },
   isValid: (data) =>
     isJsonObject(data) &&
     typeof data.sounds === "boolean" &&
+    typeof data.history === "boolean" &&
     (data.languages === null || areUserLanguages(data.languages)) &&
     areWindowsSettings(data.windows),
   migrations: [
     // There were no Idiomas do usuário.
     (data) =>
       isJsonObject(data) ? { ...(data as object), languages: null } : data,
+    // There was no Histórico, which is on until the user turns it off.
+    (data) =>
+      isJsonObject(data) ? { ...(data as object), history: true } : data,
   ],
 };
 

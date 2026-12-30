@@ -1,0 +1,59 @@
+{
+  "base": "history-list",
+  "description": "A Ditado of when the clock was ahead goes with one that was dictated after it",
+  "change": {
+    "documents.history.data.items": [
+      {
+        "id": 1769915045000,
+        "at": 1769915045000,
+        "text": "Texto 1.",
+        "rawText": "texto 1",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1766718244999,
+        "at": 1766718244999,
+        "text": "Texto 2.",
+        "rawText": "texto 2",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1769915045000,
+        "at": 1769915045000,
+        "text": "Texto 3.",
+        "rawText": "texto 3",
+        "language": "pt",
+        "cleaned": true
+      }
+    ],
+    "expect.result.value": [
+      {
+        "id": 1769915045000,
+        "at": 1769915045000,
+        "text": "Texto 3.",
+        "rawText": "texto 3",
+        "language": "pt",
+        "cleaned": true
+      }
+    ]
+  },
+  "add": {
+    "expect.documents.history": {
+      "version": 1,
+      "data": {
+        "items": [
+          {
+            "id": 1769915045000,
+            "at": 1769915045000,
+            "text": "Texto 3.",
+            "rawText": "texto 3",
+            "language": "pt",
+            "cleaned": true
+          }
+        ]
+      }
+    }
+  }
+}

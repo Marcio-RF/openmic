@@ -8,6 +8,9 @@ import { GroqKeySection } from "./groq-key/GroqKeySection";
 import { createGroqKey, type GroqKey } from "./groq-key/key";
 import { vault } from "./groq-key/vault";
 import { LanguagesSection } from "./languages/LanguagesSection";
+import { appHistory } from "./history/app-history";
+import type { History } from "./history/history";
+import { HistorySection } from "./history/HistorySection";
 import "./settings.css";
 import { settingsStrings } from "./strings";
 
@@ -16,11 +19,16 @@ type SectionId = keyof (typeof settingsStrings)["en"]["sections"];
 /** In the order of the page. */
 const sections: {
   id: SectionId;
-  Section: ComponentType<{ groqKey: GroqKey; options: Options }>;
+  Section: ComponentType<{
+    groqKey: GroqKey;
+    options: Options;
+    history: History;
+  }>;
 }[] = [
   { id: "general", Section: GeneralSection },
   { id: "groq-key", Section: GroqKeySection },
   { id: "languages", Section: LanguagesSection },
+  { id: "history", Section: HistorySection },
 ];
 
 let production: GroqKey | undefined;
@@ -39,9 +47,11 @@ function productionGroqKey(): GroqKey {
 export function Settings({
   groqKey = productionGroqKey(),
   options = appOptions,
+  history = appHistory,
 }: {
   groqKey?: GroqKey;
   options?: Options;
+  history?: History;
 }) {
   const t = useStrings(settingsStrings);
   return (
@@ -58,7 +68,7 @@ export function Settings({
         {sections.map(({ id, Section }) => (
           <section key={id} id={id} aria-labelledby={`${id}-title`}>
             <h2 id={`${id}-title`}>{t.sections[id]}</h2>
-            <Section groqKey={groqKey} options={options} />
+            <Section groqKey={groqKey} options={options} history={history} />
           </section>
         ))}
       </main>

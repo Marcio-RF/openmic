@@ -1,7 +1,7 @@
 {
   "base": "dictation-transcribed",
   "description": "A Ditado goes on in the language of the system when the settings cannot be read",
-  "add": {
+  "change": {
     "documents.settings": {
       "version": 99,
       "data": {

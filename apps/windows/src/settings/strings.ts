@@ -8,6 +8,7 @@ export const settingsStrings = defineStrings({
       general: "Geral",
       "groq-key": "Chave Groq",
       languages: "Idiomas",
+      history: "Histórico",
     },
   },
   en: {
@@ -17,6 +18,7 @@ export const settingsStrings = defineStrings({
       general: "General",
       "groq-key": "Groq key",
       languages: "Languages",
+      history: "History",
     },
   },
 });

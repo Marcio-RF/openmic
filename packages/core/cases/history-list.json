@@ -1,0 +1,55 @@
+{
+  "base": "key-valid",
+  "description": "The Histórico comes with the newest Ditado first",
+  "change": {
+    "call": {
+      "operation": "history",
+      "input": null
+    },
+    "expect.result.value": [
+      {
+        "id": 1767323044000,
+        "at": 1767323044000,
+        "text": "Texto 2.",
+        "rawText": "texto 2",
+        "language": "pt",
+        "cleaned": true
+      },
+      {
+        "id": 1767323043000,
+        "at": 1767323043000,
+        "text": "Texto 1.",
+        "rawText": "texto 1",
+        "language": "pt",
+        "cleaned": true
+      }
+    ],
+    "expect.requests": []
+  },
+  "remove": ["systemLanguage", "http"],
+  "add": {
+    "documents.history": {
+      "version": 1,
+      "data": {
+        "items": [
+          {
+            "id": 1767323043000,
+            "at": 1767323043000,
+            "text": "Texto 1.",
+            "rawText": "texto 1",
+            "language": "pt",
+            "cleaned": true
+          },
+          {
+            "id": 1767323044000,
+            "at": 1767323044000,
+            "text": "Texto 2.",
+            "rawText": "texto 2",
+            "language": "pt",
+            "cleaned": true
+          }
+        ]
+      }
+    }
+  }
+}

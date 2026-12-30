@@ -1,0 +1,12 @@
+{
+  "base": "history-list",
+  "description": "To delete a Ditado that is no longer there changes nothing",
+  "change": {
+    "call": {
+      "operation": "deleteHistoryItem",
+      "input": 7
+    },
+    "expect.result.value": null
+  },
+  "remove": ["clock"]
+}
