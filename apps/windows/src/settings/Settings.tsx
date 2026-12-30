@@ -9,6 +9,7 @@ import type { Options } from "./general/options";
 import { GroqKeySection } from "./groq-key/GroqKeySection";
 import { createGroqKey, type GroqKey } from "./groq-key/key";
 import { vault } from "./groq-key/vault";
+import { LanguagesSection } from "./languages/LanguagesSection";
 import "./settings.css";
 import { settingsStrings } from "./strings";
 
@@ -28,6 +29,7 @@ const sections: {
 }[] = [
   { id: "general", Section: GeneralSection },
   { id: "groq-key", Section: GroqKeySection },
+  { id: "languages", Section: LanguagesSection },
   { id: "dictionary", Section: DictionarySection },
 ];
 

@@ -1,12 +1,13 @@
 import { cleanUp } from "./cleanup";
 import type { CleanupNotice } from "./cleanup-notice";
 import type { CurrentModels } from "./current-models";
+import { transcribeForUser } from "./dictation-language";
 import type { Dictionary } from "./dictionary";
-import { whisperLanguage } from "./languages";
 import type { ModelStatus, ModelStatusStore } from "./model-status";
 import type { ModelsFile } from "./models";
 import type { Ports } from "./ports";
 import { promptOf } from "./prompt";
+import type { SettingsStore } from "./settings";
 import { DAY_MS, HOUR_MS } from "./time";
 import type { DictationTrace, Teller } from "./trace";
 import { transcribe, type DictationError } from "./transcription";
@@ -37,8 +38,8 @@ export interface DictatedText {
   text: string;
   /** The text before the Limpeza, with the Formas ouvidas replaced. */
   rawText: string;
-  /** The Whisper code of the language, such as `pt`. Null if unknown. */
-  language: string | null;
+  /** The Whisper code of the language, such as `pt`: one of the user's. */
+  language: string;
   /** Whether `text` went through the Limpeza. */
   cleaned: boolean;
   /** What to tell the user. */
@@ -58,6 +59,7 @@ export type DictationWarning =
 export interface DictationDependencies {
   ports: Ports;
   models: CurrentModels;
+  settings: SettingsStore;
   modelStatus: ModelStatusStore;
   cleanupNotice: CleanupNotice;
   dictionary: Dictionary;
@@ -97,28 +99,30 @@ export async function processDictation(
 }
 
 async function dictate(
-  { ports, cleanupNotice, dictionary }: DictationDependencies,
+  { ports, settings, cleanupNotice, dictionary }: DictationDependencies,
   { models, status, trace }: DictationModels,
   { audioRef, durationMs }: Recording,
   cancellation: Cancellation,
 ): Promise<DictationResult> {
   const terms = await dictionary.forDictation();
-  const transcription = await transcribe(
-    ports,
-    {
-      step: "transcription",
-      choices: models.transcription,
-      status,
-      trace: trace.transcription,
-    },
-    {
-      audioRef,
-      // Until the user declares others, the Idioma principal is that of the system.
-      language: whisperLanguage(await ports.system.language()),
-      prompt: promptOf(terms.spellings),
+  const prompt = promptOf(terms.spellings);
+  const transcription = await transcribeForUser(
+    await settings.languages(),
+    async (language) => {
+      const transcription = await transcribe(
+        ports,
+        {
+          step: "transcription",
+          choices: models.transcription,
+          status,
+          trace: trace.transcription,
+        },
+        { audioRef, language, prompt },
+      );
+      stopIfCancelled(cancellation);
+      return transcription;
     },
   );
-  stopIfCancelled(cancellation);
   if (transcription.type !== "transcribed") return transcription;
 
   const { language } = transcription;

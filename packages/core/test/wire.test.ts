@@ -124,6 +124,7 @@ test("the adapters are tested with the documents that the core stores", async ()
     spelling: "Kaelith Conceição",
     heardForms: ["caelite conceição"],
   });
+  await core.changeSettings({ languages: ["pt", "en"] });
   await vi.waitFor(() => {
     expect(stored.written).toEqual(
       parseWithModels(JSON.stringify(storage.written)),
@@ -140,7 +141,7 @@ test("the adapters are tested with the documents that the core stores", async ()
 
 test.each([
   ["known", "pt"],
-  ["unknown", null],
+  ["unknown", "en"],
 ] as const)(
   "the core understands a system language that is %s",
   async (entry, language) => {

@@ -80,7 +80,12 @@ describe("the settings page", () => {
     const sections = [...html.matchAll(/<section id="([^"]+)"/g)].map(
       ([, id]) => id,
     );
-    expect(shortcuts).toEqual(["general", "groq-key", "dictionary"]);
+    expect(shortcuts).toEqual([
+      "general",
+      "groq-key",
+      "languages",
+      "dictionary",
+    ]);
     expect(sections).toEqual(shortcuts);
   });
 

@@ -1,0 +1,10 @@
+{
+  "base": "settings-change-keeps-the-others",
+  "description": "A change to settings of before the languages loses nothing",
+  "change": {
+    "documents.settings.version": 1,
+    "expect.result.value.languages": ["pt"],
+    "expect.documents.settings.data.languages": null
+  },
+  "remove": ["documents.settings.data.languages"]
+}

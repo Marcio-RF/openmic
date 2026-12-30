@@ -7,6 +7,7 @@ export const settingsStrings = defineStrings({
     sections: {
       general: "Geral",
       "groq-key": "Chave Groq",
+      languages: "Idiomas",
       dictionary: "Dicionário",
     },
   },
@@ -16,6 +17,7 @@ export const settingsStrings = defineStrings({
     sections: {
       general: "General",
       "groq-key": "Groq key",
+      languages: "Languages",
       dictionary: "Dictionary",
     },
   },

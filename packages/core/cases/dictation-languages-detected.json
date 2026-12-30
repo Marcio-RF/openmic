@@ -1,0 +1,25 @@
+{
+  "base": "dictation-transcribed",
+  "description": "With more than one language, Groq detects it, and the Limpeza gets the one it detected",
+  "add": {
+    "documents.settings": {
+      "version": 2,
+      "data": {
+        "sounds": true,
+        "languages": ["en", "pt"],
+        "windows": {
+          "showFab": false,
+          "startWithWindows": null,
+          "fabPosition": null
+        }
+      }
+    },
+    "http.0.body.language": "Portuguese"
+  },
+  "change": {
+    "expect.requests.0.body.parts.2": {
+      "name": "response_format",
+      "value": "verbose_json"
+    }
+  }
+}

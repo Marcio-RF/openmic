@@ -1,6 +1,11 @@
 import { requiredDocument, type DocumentDefinition } from "./documents";
 import { isJsonObject, type JsonValue } from "./json";
-import type { StoragePort } from "./ports";
+import {
+  areUserLanguages,
+  languagesOfSystem,
+  type UserLanguages,
+} from "./languages";
+import type { Ports } from "./ports";
 
 // Types and not interfaces, which would not be a `JsonValue`.
 
@@ -8,6 +13,12 @@ import type { StoragePort } from "./ports";
 export type Settings = {
   /** Short sounds when a recording begins and ends. */
   sounds: boolean;
+  /**
+   * The Idiomas do usuário: Whisper codes in the order of preference, never
+   * empty. The first is the Idioma principal. Until the user declares them, only
+   * the language of the system.
+   */
+  languages: string[];
   windows: WindowsSettings;
 };
 
@@ -30,20 +41,38 @@ export type FabPosition = { x: number; y: number };
 /** Only what changes. */
 export type SettingsChange = {
   sounds?: boolean;
+  /** The whole list. */
+  languages?: string[];
   windows?: Partial<WindowsSettings>;
 };
 
-const SETTINGS: DocumentDefinition<Settings> = {
+type StoredSettings = Omit<Settings, "languages"> & {
+  /** Null until the user declares them: the system may change its language. */
+  languages: UserLanguages | null;
+};
+
+/** The change has a value that the settings cannot have. */
+export class InvalidSettingsError extends Error {
+  override readonly name = "InvalidSettingsError";
+}
+
+const SETTINGS: DocumentDefinition<StoredSettings> = {
   name: "settings",
   initial: {
     sounds: true,
+    languages: null,
     windows: { showFab: false, startWithWindows: null, fabPosition: null },
   },
   isValid: (data) =>
     isJsonObject(data) &&
     typeof data.sounds === "boolean" &&
+    (data.languages === null || areUserLanguages(data.languages)) &&
     areWindowsSettings(data.windows),
-  migrations: [],
+  migrations: [
+    // There were no Idiomas do usuário.
+    (data) =>
+      isJsonObject(data) ? { ...(data as object), languages: null } : data,
+  ],
 };
 
 function areWindowsSettings(windows: JsonValue | undefined): boolean {
@@ -68,24 +97,47 @@ export interface SettingsStore {
   read(): Promise<Settings>;
   /** Gives all the settings, already stored. */
   change(change: SettingsChange): Promise<Settings>;
+  /**
+   * The Idiomas do usuário for a Ditado, which goes on without the settings: if
+   * they cannot be read, the language of the system. Never rejects.
+   */
+  languages(): Promise<UserLanguages>;
 }
 
 /**
  * Settings that cannot be read are never taken for the initial ones: the next
  * change would write over them.
  */
-export function settingsStore(storage: StoragePort): SettingsStore {
+export function settingsStore({
+  storage,
+  system,
+}: Pick<Ports, "storage" | "system">): SettingsStore {
   const document = requiredDocument(storage, SETTINGS);
+  const languagesOf = async (stored: StoredSettings | null) =>
+    stored?.languages ??
+    // A change that was stored does not fail because of the system.
+    languagesOfSystem(await system.language().catch(() => ""));
+  const complete = async (stored: StoredSettings): Promise<Settings> => ({
+    ...stored,
+    languages: await languagesOf(stored),
+  });
   return {
-    read: () => document.read(),
-    change: (change) =>
-      document.change((stored) => {
-        const settings = {
+    read: async () => complete(await document.read()),
+    change: async ({ languages, ...change }) => {
+      if (languages !== undefined && !areUserLanguages(languages)) {
+        throw new InvalidSettingsError("The languages are not a valid list");
+      }
+      const settings = await document.change((stored) => {
+        const data: StoredSettings = {
           ...stored,
           ...change,
+          languages: languages ?? stored.languages,
           windows: { ...stored.windows, ...change.windows },
         };
-        return { data: settings, result: settings };
-      }),
+        return { data, result: data };
+      });
+      return complete(settings);
+    },
+    languages: async () => languagesOf(await document.read().catch(() => null)),
   };
 }

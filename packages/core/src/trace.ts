@@ -23,6 +23,8 @@ export class StepTrace {
 
   /** It counts as a failure until `succeeded`. Null if it was not sent. */
   tried({ model, role }: AskedModel, result: HttpResult | null): void {
+    // A Ditado may be transcribed again, and only the last answer serves.
+    this.#answeredBy = null;
     this.#failures.push({ model, role, failure: failureOf(result) });
   }
 

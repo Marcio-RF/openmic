@@ -6,8 +6,8 @@ import { askWithReserve, type StepModels } from "./reserve";
 /** What the Limpeza works on. */
 export interface RawText {
   text: string;
-  /** The Whisper code of the language of the Ditado. Null if unknown. */
-  language: string | null;
+  /** The Whisper code of the language of the Ditado. */
+  language: string;
   /** How long the user spoke. */
   durationMs: number;
   /** The right spellings of the Termos of the user, for the words that match. */
@@ -77,11 +77,10 @@ function cleanupRequest(
 
 /** What the system prompt says of this Ditado, after the prompt of the model. */
 function contextOf({ language, spellings }: RawText): string {
-  const lines = [
-    ...(language === null ? [] : [`Idioma do ditado: ${language}.`]),
-    ...(spellings.length === 0 ? [] : [preferred(spellings)]),
-  ];
-  return lines.length === 0 ? "" : `\n\n${lines.join("\n")}`;
+  const context = `\n\nIdioma do ditado: ${language}.`;
+  return spellings.length === 0
+    ? context
+    : `${context}\n${preferred(spellings)}`;
 }
 
 /** They are text of the user, so they go as a list of quoted texts. */

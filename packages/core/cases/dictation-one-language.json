@@ -1,0 +1,23 @@
+{
+  "base": "dictation-transcribed",
+  "description": "With one language, the request has it, whatever the system has",
+  "add": {
+    "documents.settings": {
+      "version": 2,
+      "data": {
+        "sounds": true,
+        "languages": ["en"],
+        "windows": {
+          "showFab": false,
+          "startWithWindows": null,
+          "fabPosition": null
+        }
+      }
+    }
+  },
+  "change": {
+    "expect.result.value.language": "en",
+    "expect.requests.0.body.parts.2.value": "en",
+    "expect.requests.1.body.value.messages.0.content": "{{cleanup.default.prompt}}\n\nIdioma do ditado: en."
+  }
+}
