@@ -7,6 +7,12 @@ import {
   type Recording,
 } from "./dictation";
 import type { OnDiagnosis } from "./diagnosis";
+import {
+  dictionaryStore,
+  type Term,
+  type TermChange,
+  type TermInput,
+} from "./dictionary";
 import { validateKey, type KeyState } from "./key";
 import { modelStatusStore } from "./model-status";
 import type { ModelsFile } from "./models";
@@ -23,6 +29,7 @@ export type {
   DictationWarning,
   Recording,
 } from "./dictation";
+export type { Term, TermChange, TermInput, TermRefusal } from "./dictionary";
 export type { JsonValue } from "./json";
 export type { KeyState } from "./key";
 export { parseModels } from "./models";
@@ -65,6 +72,18 @@ export interface Core {
    * they were.
    */
   changeSettings(change: SettingsChange): Promise<Settings>;
+  /**
+   * The Termos of the user, in the order they came in. Like the changes below,
+   * it rejects when the stored Dicionário cannot be read, and leaves it as it is.
+   * A Ditado goes on without the Termos then.
+   */
+  dictionary(): Promise<Term[]>;
+  /** Stores a Termo that the user wrote, which counts from the next Ditado on. */
+  addTerm(term: TermInput): Promise<TermChange>;
+  /** Changes the Termo that has the spelling. */
+  editTerm(change: { spelling: string; term: TermInput }): Promise<TermChange>;
+  /** Gives the Termos that are left. */
+  removeTerm(spelling: string): Promise<Term[]>;
 }
 
 /**
@@ -80,11 +99,13 @@ export function createCore(
   const models = modelsFile
     ? fixedModels(modelsFile)
     : repositoryModels(ports, teller);
+  const dictionary = dictionaryStore(ports);
   const dictationDependencies = {
     ports,
     models,
     modelStatus: modelStatusStore(ports),
     cleanupNotice: cleanupNotice(ports),
+    dictionary,
     teller,
   };
   const settings = settingsStore(ports.storage);
@@ -95,5 +116,9 @@ export function createCore(
     refreshModels: () => models.refresh(),
     settings: () => settings.read(),
     changeSettings: (change) => settings.change(change),
+    dictionary: () => dictionary.list(),
+    addTerm: (term) => dictionary.add(term, "manual"),
+    editTerm: (change) => dictionary.edit(change),
+    removeTerm: (spelling) => dictionary.remove(spelling),
   };
 }

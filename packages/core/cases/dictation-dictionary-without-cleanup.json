@@ -1,0 +1,12 @@
+{
+  "base": "dictation-dictionary",
+  "description": "The raw text that goes in when the Limpeza fails has the right spellings",
+  "change": {
+    "http.1": {
+      "type": "timeout"
+    },
+    "expect.result.value.text": "a Kaelith e a Kaelith testaram o OpenMic",
+    "expect.result.value.cleaned": false,
+    "expect.result.value.warnings": ["inserted-without-cleanup"]
+  }
+}

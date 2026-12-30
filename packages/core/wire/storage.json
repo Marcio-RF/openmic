@@ -7,6 +7,19 @@
         "shownAt": 1767323045000
       }
     },
+    "dictionary": {
+      "version": 1,
+      "data": {
+        "terms": [
+          {
+            "spelling": "Kaelith Conceição",
+            "heardForms": ["caelite conceição"],
+            "origin": "manual",
+            "lastUsedAt": 1767323045000
+          }
+        ]
+      }
+    },
     "model-status": {
       "version": 2,
       "data": {

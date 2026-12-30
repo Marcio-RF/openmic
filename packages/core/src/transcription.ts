@@ -11,6 +11,8 @@ export interface Speech {
   audioRef: string;
   /** The Whisper code of the language. Null to let Groq detect it. */
   language: string | null;
+  /** The spellings that Whisper should prefer. Null without any. */
+  prompt: string | null;
 }
 
 export type Transcription = Transcript | DictationError;
@@ -77,7 +79,7 @@ function soonest(one: RateLimited, other: RateLimited): RateLimited {
 function sendSpeech(
   http: HttpPort,
   { model, parameters }: ModelChoice,
-  { audioRef, language }: Speech,
+  { audioRef, language, prompt }: Speech,
 ): Promise<HttpResult> {
   const parts: MultipartPart[] = [
     { name: "model", value: model },
@@ -87,6 +89,7 @@ function sendSpeech(
     })),
     // Without it, Groq detects the language.
     ...(language === null ? [] : [{ name: "language", value: language }]),
+    ...(prompt === null ? [] : [{ name: "prompt", value: prompt }]),
     { name: "file", fileRef: audioRef },
   ];
   return http.send({

@@ -1,0 +1,22 @@
+{
+  "base": "dictionary-list",
+  "description": "A spelling is in the Dicionário once, in whatever case",
+  "change": {
+    "call": {
+      "operation": "addTerm",
+      "input": {
+        "spelling": "kaelith",
+        "heardForms": []
+      }
+    },
+    "expect.result": {
+      "value": {
+        "type": "refused",
+        "refusal": {
+          "type": "repeated-spelling",
+          "spelling": "Kaelith"
+        }
+      }
+    }
+  }
+}

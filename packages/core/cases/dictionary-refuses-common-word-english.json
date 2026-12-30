@@ -1,0 +1,22 @@
+{
+  "base": "dictionary-list",
+  "description": "A common word of English is not a Forma ouvida",
+  "change": {
+    "call": {
+      "operation": "addTerm",
+      "input": {
+        "spelling": "Claude",
+        "heardForms": ["cloud"]
+      }
+    },
+    "expect.result": {
+      "value": {
+        "type": "refused",
+        "refusal": {
+          "type": "common-word",
+          "heardForm": "cloud"
+        }
+      }
+    }
+  }
+}

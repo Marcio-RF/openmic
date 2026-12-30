@@ -113,12 +113,17 @@ test("the adapters are tested with the documents that the core stores", async ()
   ];
   const stored = new FakeStorage({});
   const read = vi.spyOn(stored, "read");
-  await createCore({
+  const core = createCore({
     http: new FakeHttp(answers, clock),
     storage: stored,
     clock,
     system: new FakeSystem("pt-BR"),
-  }).processDictation(recording);
+  });
+  await core.processDictation(recording);
+  await core.addTerm({
+    spelling: "Kaelith Conceição",
+    heardForms: ["caelite conceição"],
+  });
   await vi.waitFor(() => {
     expect(stored.written).toEqual(
       parseWithModels(JSON.stringify(storage.written)),

@@ -1,0 +1,24 @@
+{
+  "base": "dictionary-list",
+  "description": "A Termo that was removed meanwhile is not edited",
+  "change": {
+    "call": {
+      "operation": "editTerm",
+      "input": {
+        "spelling": "Vortana",
+        "term": {
+          "spelling": "Vortana",
+          "heardForms": []
+        }
+      }
+    },
+    "expect.result": {
+      "value": {
+        "type": "refused",
+        "refusal": {
+          "type": "not-found"
+        }
+      }
+    }
+  }
+}

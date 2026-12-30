@@ -1,0 +1,35 @@
+{
+  "base": "dictionary-list",
+  "description": "A removed Termo leaves the others as they were",
+  "change": {
+    "call": {
+      "operation": "removeTerm",
+      "input": "Kaelith"
+    },
+    "expect.result": {
+      "value": [
+        {
+          "spelling": "OpenMic",
+          "heardForms": ["open mike"],
+          "origin": "manual",
+          "lastUsedAt": 1767236645000
+        }
+      ]
+    }
+  },
+  "add": {
+    "expect.documents.dictionary": {
+      "version": 1,
+      "data": {
+        "terms": [
+          {
+            "spelling": "OpenMic",
+            "heardForms": ["open mike"],
+            "origin": "manual",
+            "lastUsedAt": 1767236645000
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "base": "dictionary-list",
+  "description": "A Dicionário from a newer version of the app is refused",
+  "change": {
+    "documents.dictionary.version": 99,
+    "expect.result": {
+      "error": "UnsupportedDocumentVersionError"
+    }
+  }
+}

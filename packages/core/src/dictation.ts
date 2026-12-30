@@ -1,10 +1,12 @@
 import { cleanUp } from "./cleanup";
 import type { CleanupNotice } from "./cleanup-notice";
 import type { CurrentModels } from "./current-models";
+import type { Dictionary } from "./dictionary";
 import { whisperLanguage } from "./languages";
 import type { ModelStatus, ModelStatusStore } from "./model-status";
 import type { ModelsFile } from "./models";
 import type { Ports } from "./ports";
+import { promptOf } from "./prompt";
 import { DAY_MS, HOUR_MS } from "./time";
 import type { DictationTrace, Teller } from "./trace";
 import { transcribe, type DictationError } from "./transcription";
@@ -33,7 +35,7 @@ export interface DictatedText {
   type: "text";
   /** The text to insert. Empty when no words were heard. */
   text: string;
-  /** The text before the Limpeza. */
+  /** The text before the Limpeza, with the Formas ouvidas replaced. */
   rawText: string;
   /** The Whisper code of the language, such as `pt`. Null if unknown. */
   language: string | null;
@@ -58,6 +60,7 @@ export interface DictationDependencies {
   models: CurrentModels;
   modelStatus: ModelStatusStore;
   cleanupNotice: CleanupNotice;
+  dictionary: Dictionary;
   teller: Teller;
 }
 
@@ -94,11 +97,12 @@ export async function processDictation(
 }
 
 async function dictate(
-  { ports, cleanupNotice }: DictationDependencies,
+  { ports, cleanupNotice, dictionary }: DictationDependencies,
   { models, status, trace }: DictationModels,
   { audioRef, durationMs }: Recording,
   cancellation: Cancellation,
 ): Promise<DictationResult> {
+  const terms = await dictionary.forDictation();
   const transcription = await transcribe(
     ports,
     {
@@ -111,12 +115,14 @@ async function dictate(
       audioRef,
       // Until the user declares others, the Idioma principal is that of the system.
       language: whisperLanguage(await ports.system.language()),
+      prompt: promptOf(terms.spellings),
     },
   );
   stopIfCancelled(cancellation);
   if (transcription.type !== "transcribed") return transcription;
 
-  const { text: rawText, language } = transcription;
+  const { language } = transcription;
+  const rawText = terms.correct(transcription.text);
   if (rawText === "") {
     // Nothing was heard, so there is nothing to clean up or to insert.
     return {
@@ -132,18 +138,21 @@ async function dictate(
   const cleanedText = await cleanUp(
     ports,
     { step: "cleanup", choices: models.cleanup, status, trace: trace.cleanup },
-    { text: rawText, language, durationMs },
+    { text: rawText, language, durationMs, spellings: terms.spellings },
   );
   stopIfCancelled(cancellation);
   const cleaned = cleanedText !== null;
   const warnings = cleaned
     ? []
     : await warningsWithoutCleanup(cleanupNotice, status);
+  stopIfCancelled(cancellation);
 
   // Every Ditado with words ends here, with or without the Limpeza.
+  const text = cleanedText ?? rawText;
+  dictionary.noteUse(text);
   return {
     type: "text",
-    text: cleanedText ?? rawText,
+    text,
     rawText,
     language,
     cleaned,

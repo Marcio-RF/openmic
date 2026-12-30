@@ -1,0 +1,15 @@
+{
+  "description": "A Dicionário starts empty",
+  "documents": {},
+  "call": {
+    "operation": "dictionary",
+    "input": null
+  },
+  "expect": {
+    "result": {
+      "value": []
+    },
+    "requests": [],
+    "documents": {}
+  }
+}
