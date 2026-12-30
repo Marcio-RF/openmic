@@ -39,6 +39,7 @@ class FailuresTest {
             """AppLog.info("The insertion stopped")""" to true,
             """AppLog.info("It failed: ${'$'}error")""" to false,
             """AppLog.info(\n    "It failed: ${'$'}{error.message}",\n)""" to false,
+            """log("It failed: ${'$'}{cause.message}")""" to false,
             """log("Said ${'$'}text")""" to false,
             """log("Said ${'$'}{result.text}")""" to false,
             """log(text)""" to false,
