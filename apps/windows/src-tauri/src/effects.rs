@@ -565,7 +565,6 @@ mod tests {
         Asked(Id),
         Inserted(Outcome),
         Copied(String),
-        /// The inserted text, and that of the field.
         /// The text of the Ditado, and that of the field before and after.
         Corrected(String, String, String),
     }
@@ -1314,6 +1313,9 @@ mod tests {
         let fixture = followed_by(FakeDesktop::default(), Some(Trouble::Stuck));
         // It has its own thread, which is still stuck.
         fixture.assert_works();
+        // The next Ditado is observed too. That has to end, or it could be the one
+        // that gets the desktop below.
+        until(|| fixture.platform.running.load(Ordering::SeqCst) == 1);
         // What it would see from now on.
         let desktop = FakeDesktop::default().then_text(5_000, "Antes. Segredo");
         *fixture.platform.desktops.lock().unwrap() = [desktop].into();
