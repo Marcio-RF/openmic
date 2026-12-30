@@ -52,6 +52,7 @@ html {
 }
 
 .settings input,
+.settings textarea,
 .settings button {
   padding: 0.4rem 0.75rem;
   border: 1px solid var(--line);
@@ -59,9 +60,14 @@ html {
   font: inherit;
 }
 
-.settings input {
+.settings input,
+.settings textarea {
   flex: 1;
   min-width: 0;
+}
+
+.settings textarea {
+  resize: vertical;
 }
 
 .settings .muted {
@@ -96,6 +102,39 @@ html {
 }
 
 .settings .option small {
+  display: block;
+}
+
+.settings h3 {
+  margin: 1rem 0 0.5rem;
+  font-size: 1rem;
+}
+
+.settings .row + label,
+.settings small + .row {
+  margin-top: 0.75rem;
+}
+
+.settings .terms {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings .terms li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0;
+}
+
+.settings .terms li > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings .terms small {
   display: block;
 }
 

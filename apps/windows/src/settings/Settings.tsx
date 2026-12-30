@@ -1,6 +1,8 @@
 import type { ComponentType } from "react";
 import { core } from "../core";
 import { useStrings } from "../language";
+import { DictionarySection } from "./dictionary/DictionarySection";
+import { createTermList, type TermList } from "./dictionary/term-list";
 import { appOptions } from "./general/app-options";
 import { GeneralSection } from "./general/GeneralSection";
 import type { Options } from "./general/options";
@@ -12,16 +14,25 @@ import { settingsStrings } from "./strings";
 
 type SectionId = keyof (typeof settingsStrings)["en"]["sections"];
 
+/** Each section takes what it needs. */
+interface SectionProps {
+  groqKey: GroqKey;
+  options: Options;
+  termList: TermList;
+}
+
 /** In the order of the page. */
 const sections: {
   id: SectionId;
-  Section: ComponentType<{ groqKey: GroqKey; options: Options }>;
+  Section: ComponentType<SectionProps>;
 }[] = [
   { id: "general", Section: GeneralSection },
   { id: "groq-key", Section: GroqKeySection },
+  { id: "dictionary", Section: DictionarySection },
 ];
 
 let production: GroqKey | undefined;
+let productionTerms: TermList | undefined;
 
 /**
  * One for as long as the app lives, with the Windows adapters. It is made with
@@ -34,13 +45,16 @@ function productionGroqKey(): GroqKey {
   }));
 }
 
+/** One for as long as the app lives, as the one above. */
+function productionTermList(): TermList {
+  return (productionTerms ??= createTermList(core));
+}
+
 export function Settings({
   groqKey = productionGroqKey(),
   options = appOptions,
-}: {
-  groqKey?: GroqKey;
-  options?: Options;
-}) {
+  termList = productionTermList(),
+}: Partial<SectionProps>) {
   const t = useStrings(settingsStrings);
   return (
     <>
@@ -56,7 +70,7 @@ export function Settings({
         {sections.map(({ id, Section }) => (
           <section key={id} id={id} aria-labelledby={`${id}-title`}>
             <h2 id={`${id}-title`}>{t.sections[id]}</h2>
-            <Section groqKey={groqKey} options={options} />
+            <Section groqKey={groqKey} options={options} termList={termList} />
           </section>
         ))}
       </main>
