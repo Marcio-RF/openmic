@@ -118,8 +118,9 @@ class CoreService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        val texts = inAppLanguage()
         getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, getString(R.string.service_channel), NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(CHANNEL, texts.getString(R.string.service_channel), NotificationManager.IMPORTANCE_LOW),
         )
         keyVault = KeyVault(File(noBackupFilesDir, "groq-key"), KeystoreCipher()) { AppLog.error(it) }
         groqKey = GroqKeySettings(scope, keyVault, ::validateKey)
@@ -309,7 +310,7 @@ class CoreService : Service() {
             .setShowWhen(true)
             .setUsesChronometer(true)
             .apply {
-                if (resources.getBoolean(R.bool.diagnostics)) addLastCheck()
+                if (resources.getBoolean(R.bool.diagnostics)) addLastCheck(texts)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
                 }
@@ -317,7 +318,7 @@ class CoreService : Service() {
             .build()
     }
 
-    private fun Notification.Builder.addLastCheck() {
+    private fun Notification.Builder.addLastCheck(texts: Context) {
         val service = this@CoreService
         val check = PendingIntent.getService(
             service,
@@ -325,13 +326,13 @@ class CoreService : Service() {
             Intent(service, CoreService::class.java).setAction(CHECK),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        val summary = summary(state.value.lastCheck)
+        val summary = texts.summary(state.value.lastCheck)
         setContentText(summary)
         setStyle(Notification.BigTextStyle().bigText(summary))
         addAction(
             Notification.Action.Builder(
                 Icon.createWithResource(service, R.drawable.ic_mic),
-                getString(R.string.diagnostics_check),
+                texts.getString(R.string.diagnostics_check),
                 check,
             ).build(),
         )

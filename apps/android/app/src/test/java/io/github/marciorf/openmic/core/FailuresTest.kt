@@ -30,6 +30,20 @@ class FailuresTest {
         assertTrue("IS_SENSITIVE" in writers.single().second)
     }
 
+    /** The resources of a service can have the language from before: see `inAppLanguage`. */
+    @Test
+    fun `each text of a service is in the language of the app`() {
+        val inServices = sources.filter { (name, code) ->
+            name in listOf("CoreService.kt", "FieldService.kt") || "package io.github.marciorf.openmic.widget" in code
+        }
+        val texts = inServices.flatMap { (name, code) ->
+            Regex(""".*\b(?:getString|summary)\(.*""").findAll(code).map { "$name: ${it.value.trim()}" }
+        }
+
+        assertTrue("$texts", texts.size > 10)
+        assertEquals(emptyList<String>(), texts.filter { Regex("""(?<!\btexts\.)\b(?:getString|summary)\(""").containsMatchIn(it) })
+    }
+
     /** Those of `AppLog`, and of the functions `log` that the modules get. */
     @Test
     fun `each value that the app logs is in the list of those that say nothing of the user`() {

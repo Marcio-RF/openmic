@@ -12,6 +12,9 @@ import org.junit.Test
 class CipherKeyTest {
     private var timesMade = 0
 
+    /** `KeystoreCipher` has the list of the real ones, which are of Android. */
+    private class LostKeyException : GeneralSecurityException()
+
     @Test
     fun `the key that is there is used, and one is made if there is none`() {
         assertEquals("used old", encrypt(saved = { "old" }))
@@ -22,7 +25,7 @@ class CipherKeyTest {
 
     @Test
     fun `a failure that may pass is a failure, and leaves the key as it is`() {
-        for (error in listOf(KeyStoreException(), InvalidKeyException(), GeneralSecurityException(), ProviderException())) {
+        for (error in listOf(KeyStoreException(), InvalidKeyException(), UnrecoverableKeyException(), ProviderException())) {
             assertEquals(error, runCatching { encrypt(saved = { throw error }) }.exceptionOrNull())
             assertEquals(error, runCatching { encrypt(saved = { "old" }) { throw error } }.exceptionOrNull())
         }
@@ -31,14 +34,14 @@ class CipherKeyTest {
 
     @Test
     fun `a key that the Keystore lost gives its place to a new one, or no save would ever work again`() {
-        assertEquals("used new", encrypt(saved = { throw UnrecoverableKeyException() }))
-        assertEquals("used new", encrypt(saved = { "old" }) { if (it == "old") throw UnrecoverableKeyException() else "used $it" })
+        assertEquals("used new", encrypt(saved = { throw LostKeyException() }))
+        assertEquals("used new", encrypt(saved = { "old" }) { if (it == "old") throw LostKeyException() else "used $it" })
         assertEquals(2, timesMade)
     }
 
     @Test
     fun `a new key that does not work either is a failure`() {
-        val error = UnrecoverableKeyException()
+        val error = LostKeyException()
         assertEquals(error, runCatching { encrypt(saved = { null }) { throw error } }.exceptionOrNull())
     }
 
@@ -48,6 +51,7 @@ class CipherKeyTest {
             timesMade++
             "new"
         },
+        isLost = { it is LostKeyException },
         use,
     )
 }

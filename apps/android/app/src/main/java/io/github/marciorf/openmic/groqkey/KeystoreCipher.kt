@@ -14,18 +14,23 @@ import javax.crypto.spec.GCMParameterSpec
 /**
  * Gives [use] the [saved] key, or a new one if there is none. What was encrypted
  * with the one before can never be read again, so it only gives its place when
- * the Keystore says that it is lost: then it would refuse every save from now on.
+ * the error says that it [isLost]: then it would refuse every save from now on.
  */
-internal fun <K : Any, R> withKey(saved: () -> K?, make: () -> K, use: (K) -> R): R = try {
+internal fun <K : Any, R> withKey(
+    saved: () -> K?,
+    make: () -> K,
+    isLost: (GeneralSecurityException) -> Boolean,
+    use: (K) -> R,
+): R = try {
     use(saved() ?: make())
 } catch (error: GeneralSecurityException) {
-    if (error !is UnrecoverableKeyException && error !is KeyPermanentlyInvalidatedException) throw error
+    if (!isLost(error)) throw error
     use(make())
 }
 
 /** AES-GCM with a key of the Android Keystore. The result starts with the IV, which the Keystore makes. */
 class KeystoreCipher : KeyCipher {
-    override fun encrypt(plain: ByteArray): ByteArray = withKey(::savedKey, ::newKey) { encrypt(plain, it) }
+    override fun encrypt(plain: ByteArray): ByteArray = withKey(::savedKey, ::newKey, ::isLost) { encrypt(plain, it) }
 
     override fun decrypt(encrypted: ByteArray): ByteArray {
         val key = savedKey() ?: throw GeneralSecurityException("The Keystore has no key")
@@ -33,6 +38,8 @@ class KeystoreCipher : KeyCipher {
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, encrypted, 0, IV_BYTES))
         return cipher.doFinal(encrypted, IV_BYTES, encrypted.size - IV_BYTES)
     }
+
+    private fun isLost(error: GeneralSecurityException) = error is UnrecoverableKeyException || error is KeyPermanentlyInvalidatedException
 
     private fun encrypt(plain: ByteArray, key: SecretKey): ByteArray {
         val cipher = Cipher.getInstance(TRANSFORMATION)
