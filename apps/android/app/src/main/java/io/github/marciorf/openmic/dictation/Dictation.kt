@@ -21,6 +21,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CompletableJob
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -385,7 +386,12 @@ class Dictation(
         dropKept(except = speech)
         val now = Kept(speech, problem)
         kept = now
-        if (limit != null) now.countdown = scope.launch { countDownLimit(now, clock.markNow() + limit) }
+        if (limit != null) {
+            // At once, so that the minutes are there for the log and the balloon.
+            now.countdown = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                countDownLimit(now, clock.markNow() + limit)
+            }
+        }
         log("The Ditado ended, and its audio is kept: problem=${now.problem}")
         return emptyList()
     }

@@ -481,6 +481,7 @@ class DictationTest {
     fun `the time until Groq takes requests again is in minutes, rounded up, and goes down`() = test { dictation ->
         dictation.failWith(DictationResult.RateLimited(130.0))
         assertEquals(Failed(Problem.RateLimited(minutes = 3)), dictation.state)
+        assertTrue("$logged", logged.last().endsWith("problem=RateLimited(minutes=3)"))
 
         for ((wait, minutes) in listOf(9_999L to 3, 2L to 2, 59_998L to 2, 2L to 1, 59_998L to 1, 2L to null)) {
             advanceTimeBy(wait)
