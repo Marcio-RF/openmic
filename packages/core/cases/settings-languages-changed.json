@@ -1,0 +1,13 @@
+{
+  "base": "settings-change-keeps-the-others",
+  "description": "The languages are stored in the order that the user gave",
+  "change": {
+    "call.input": {
+      "languages": ["yue", "pt", "en"]
+    },
+    "expect.result.value.sounds": false,
+    "expect.result.value.languages": ["yue", "pt", "en"],
+    "expect.documents.settings.data.sounds": false,
+    "expect.documents.settings.data.languages": ["yue", "pt", "en"]
+  }
+}

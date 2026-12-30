@@ -25,6 +25,7 @@ export type {
 } from "./dictation";
 export type { JsonValue } from "./json";
 export type { KeyState } from "./key";
+export { VERIFIED_LANGUAGES, WHISPER_LANGUAGES } from "./languages";
 export { parseModels } from "./models";
 export type { ModelsFile } from "./models";
 export { checkPorts, type PortCheck } from "./port-check";
@@ -62,7 +63,8 @@ export interface Core {
   settings(): Promise<Settings>;
   /**
    * Stores the change and gives all the settings. If it rejects, they are as
-   * they were.
+   * they were. A list of languages that is empty, repeats one or has one that is
+   * not of `WHISPER_LANGUAGES` is an `InvalidSettingsError`.
    */
   changeSettings(change: SettingsChange): Promise<Settings>;
 }
@@ -80,14 +82,15 @@ export function createCore(
   const models = modelsFile
     ? fixedModels(modelsFile)
     : repositoryModels(ports, teller);
+  const settings = settingsStore(ports);
   const dictationDependencies = {
     ports,
     models,
+    settings,
     modelStatus: modelStatusStore(ports),
     cleanupNotice: cleanupNotice(ports),
     teller,
   };
-  const settings = settingsStore(ports.storage);
   return {
     validateKey: () => validateKey(ports),
     processDictation: (recording, cancellation = { cancelled: false }) =>

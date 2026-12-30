@@ -205,6 +205,11 @@ without a field that they need, or with a new parameter: such a change needs a
 prompt, puts the text between `<ditado>` and `</ditado>`, and limits the tokens
 of the answer by the length of the text (`packages/core/src/cleanup.ts`).
 
+With one language in the settings, the core tells it to Groq. With more, it asks
+Groq to detect the language, and transcribes the audio again in the first one of
+the list when the detected language is not there
+(`packages/core/src/dictation-language.ts`).
+
 When Groq cannot serve a default model, the core asks the reserve in the same
 dictation (`packages/core/src/reserve.ts`). The document `model-status` keeps
 which models are offline and until when the cleanup one is at its limit. A model

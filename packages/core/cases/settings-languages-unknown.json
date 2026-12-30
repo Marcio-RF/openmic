@@ -1,0 +1,13 @@
+{
+  "base": "settings-languages-changed",
+  "description": "A language that is not a code of Whisper is refused, and nothing is stored",
+  "change": {
+    "call.input": {
+      "languages": ["pt-BR"]
+    },
+    "expect.result": {
+      "error": "InvalidSettingsError"
+    },
+    "expect.documents": {}
+  }
+}
