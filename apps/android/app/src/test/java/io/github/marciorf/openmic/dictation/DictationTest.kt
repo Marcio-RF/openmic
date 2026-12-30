@@ -165,6 +165,42 @@ class DictationTest {
         assertEquals(1, timesAsked)
     }
 
+    /** Nobody could conclude nor cancel what has no Widget. */
+    @Test
+    fun `when the keyboard closes, or the field becomes secret, while the key is read, nothing is recorded`() = test { dictation ->
+        for (hidden in listOf(CLOSED, Fab.Hidden(SECRET_FIELD))) {
+            val key = CompletableDeferred<Boolean>()
+            platform.hasKey = { key.await() }
+            dictation.onTouch()
+            dictation.onFab(hidden)
+
+            key.complete(true)
+
+            assertEquals("$hidden", 0, recorder.timesAsked)
+            assertEquals(Widget.Hidden(hidden.reason), dictation.widget.value)
+            dictation.onFab(PLACE)
+            assertEquals("$hidden", WidgetState.Fab, dictation.state)
+        }
+        platform.hasKey = { true }
+        dictation.dictate()
+        assertEquals(listOf("insert $SAID"), platform.events)
+    }
+
+    @Test
+    fun `the progress is that of the Ditado, also when no Widget shows it`() = test { dictation ->
+        assertEquals(WidgetState.Fab, dictation.progress.value)
+        dictation.failWith(DictationResult.NoConnection)
+        assertEquals(Failed(Problem.NoConnection), dictation.progress.value)
+        val key = CompletableDeferred<Boolean>()
+        platform.hasKey = { key.await() }
+        dictation.onTouch()
+        dictation.onFab(CLOSED)
+        key.complete(true)
+
+        assertEquals(Widget.Hidden(KEYBOARD_CLOSED), dictation.widget.value)
+        assertEquals(Failed(Problem.NoConnection), dictation.progress.value)
+    }
+
     // Cancelling.
 
     @Test
@@ -650,6 +686,40 @@ class DictationTest {
         assertEquals(emptyList<String>(), recorder.files)
     }
 
+    /** Making it again would add a second item to the Histórico, and could fail. */
+    @Test
+    fun `another try of a text that is already made only delivers it, as many times as it takes`() = test { dictation ->
+        platform.field?.insert = { false }
+        platform.copy = { throw SecurityException() }
+        answer = { DictationResult.Text(SAID, listOf(DictationResult.Warning.INSERTED_WITHOUT_CLEANUP)) }
+        dictation.dictate()
+        answer = { DictationResult.NoConnection }
+
+        dictation.onAct()
+        assertEquals(Failed(Problem.TextLost), dictation.state)
+        platform.field?.insert = { true }
+        dictation.onAct()
+
+        assertEquals(1, timesAsked)
+        assertEquals(List(3) { "insert $SAID" }, platform.events)
+        assertEquals(Told(Notice.INSERTED_WITHOUT_CLEANUP), dictation.state)
+        assertEquals(emptyList<String>(), recorder.files)
+    }
+
+    @Test
+    fun `the settings get to know of a key that Groq refused, and of no other failure`() = test { dictation ->
+        for ((result, times) in listOf(
+            DictationResult.NoConnection to 0,
+            DictationResult.Unavailable(503) to 0,
+            // The vault says it, and not Groq.
+            DictationResult.KeyMissing to 0,
+            DictationResult.KeyRefused to 1,
+        )) {
+            dictation.failWith(result)
+            assertEquals("$result", times, platform.timesKeyRefused)
+        }
+    }
+
     @Test
     fun `a Ditado never starts in a password field, and a notice says so`() = test { dictation ->
         platform.field = FakeField(isSecret = true)
@@ -1043,6 +1113,13 @@ class DictationTest {
         override var hasSounds = true
 
         override suspend fun hasKey() = hasKey.invoke()
+
+        var timesKeyRefused = 0
+            private set
+
+        override fun onKeyRefused() {
+            timesKeyRefused++
+        }
 
         override fun openKeySettings() {
             events += "open key settings"

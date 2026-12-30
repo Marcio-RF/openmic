@@ -1,22 +1,31 @@
 package io.github.marciorf.openmic.groqkey
 
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import java.security.GeneralSecurityException
 import java.security.KeyStore
+import java.security.UnrecoverableKeyException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+/**
+ * Gives [use] the [saved] key, or a new one if there is none. What was encrypted
+ * with the one before can never be read again, so it only gives its place when
+ * the Keystore says that it is lost: then it would refuse every save from now on.
+ */
+internal fun <K : Any, R> withKey(saved: () -> K?, make: () -> K, use: (K) -> R): R = try {
+    use(saved() ?: make())
+} catch (error: GeneralSecurityException) {
+    if (error !is UnrecoverableKeyException && error !is KeyPermanentlyInvalidatedException) throw error
+    use(make())
+}
+
 /** AES-GCM with a key of the Android Keystore. The result starts with the IV, which the Keystore makes. */
 class KeystoreCipher : KeyCipher {
-    override fun encrypt(plain: ByteArray): ByteArray = try {
-        encrypt(plain, savedKey() ?: newKey())
-    } catch (_: GeneralSecurityException) {
-        // A key that the Keystore lost would refuse every save from now on.
-        encrypt(plain, newKey())
-    }
+    override fun encrypt(plain: ByteArray): ByteArray = withKey(::savedKey, ::newKey) { encrypt(plain, it) }
 
     override fun decrypt(encrypted: ByteArray): ByteArray {
         val key = savedKey() ?: throw GeneralSecurityException("The Keystore has no key")

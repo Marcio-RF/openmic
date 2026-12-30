@@ -28,6 +28,9 @@ sealed interface WidgetState {
     data class Failed(val problem: Problem) : WidgetState
 }
 
+/** Whether the microphone is on. */
+val WidgetState.isRecording get() = this == WidgetState.Recording || this is WidgetState.Ending
+
 /** How many of the last levels of the audio the wave shows. */
 const val WAVE_LEVELS = 3
 
@@ -126,9 +129,10 @@ data class Content(
 )
 
 /**
- * The content with a balloon of this size, which is over the circle. Nothing
- * may cover the keyboard, so where there is no room up to the top of the
- * [screen] it is at the left of the circle.
+ * The content with a balloon of this size, which is over the circle. Where
+ * there is no room up to the top of the [screen], it is at the left of the
+ * circle. Taller than the room there too, it [goesDown], perhaps over the
+ * keyboard: a balloon that is cut could not be read nor closed.
  */
 fun Fab.Shown.withBalloon(width: Int, height: Int, gap: Int, fabSize: Int, screen: Bounds): Content {
     val above = height + gap
@@ -138,6 +142,27 @@ fun Fab.Shown.withBalloon(width: Int, height: Int, gap: Int, fabSize: Int, scree
     val top = maxOf(y + fabSize - both, screen.top)
     return Content(width + gap + fabSize, both, circleY = y + fabSize / 2 - top, isBeside = true)
 }
+
+/** Whether a part of it is lower than the FAB. */
+fun Content.goesDown(fabSize: Int): Boolean = height > circleY + fabSize / 2
+
+/** What a balloon needs. */
+data class Size(val width: Int, val height: Int)
+
+/**
+ * The content with a balloon that [measure] makes no wider than [widest], or
+ * than [room] if it would go down otherwise: wider, it is lower. The last size
+ * that was measured is the one of the content.
+ */
+fun Fab.Shown.withBalloon(widest: Int, room: Int, gap: Int, fabSize: Int, screen: Bounds, measure: (Int) -> Size): Content {
+    fun fit(width: Int) = measure(width).let { withBalloon(it.width, it.height, gap, fabSize, screen) }
+    val content = fit(widest)
+    return if (content.goesDown(fabSize)) fit(room) else content
+}
+
+/** The place for when the screen turns and no keyboard gives another one: as far from the right side as it was. */
+fun Fab.Shown.turned(from: Bounds, to: Bounds, fabSize: Int): Fab.Shown =
+    if (from == to) this else Fab.Shown(x + to.right - from.right, minOf(y, to.bottom - fabSize))
 
 /** The top left corner of a window. */
 data class Corner(val x: Int, val y: Int)

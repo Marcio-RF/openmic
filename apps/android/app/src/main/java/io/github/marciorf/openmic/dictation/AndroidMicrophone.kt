@@ -35,6 +35,8 @@ class AndroidMicrophone : Microphone {
                 return count
             }
 
+            override fun stop() = record.stop()
+
             override fun close() = record.release()
         }
     }

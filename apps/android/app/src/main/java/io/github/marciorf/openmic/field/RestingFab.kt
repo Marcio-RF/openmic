@@ -36,6 +36,14 @@ class RestingFab(
     var place: Fab = Fab.Hidden(Fab.Reason.SERVICE_OFF)
         private set
 
+    /** Whether there is no Ditado, nor what it left. Only then does a finger drag the FAB. */
+    var isAtRest = true
+        set(value) {
+            field = value
+            // A Ditado can start without this finger: TalkBack has its own touch.
+            if (!value) onCancel()
+        }
+
     val isDragged get() = finger?.isDrag == true
 
     /** What Android shows now. [top] is where the visible area of the screen begins. */
@@ -53,11 +61,14 @@ class RestingFab(
         show()
     }
 
-    fun onDown(x: Float, y: Float) {
-        val shown = place as? Fab.Shown ?: return
-        val keyboard = keyboard ?: return
+    /** Whether the FAB takes this finger, until it goes up. */
+    fun onDown(x: Float, y: Float): Boolean {
+        if (!isAtRest) return false
+        val shown = place as? Fab.Shown ?: return false
+        val keyboard = keyboard ?: return false
         // Not the chosen height: at a limit, the FAB would wait for the finger to get there.
         finger = Finger(x, y, height = keyboard.top - shown.y - size)
+        return true
     }
 
     fun onMove(x: Float, y: Float) {

@@ -1,5 +1,6 @@
 package io.github.marciorf.openmic.groqkey
 
+import io.github.marciorf.openmic.core.kinds
 import io.github.marciorf.openmic.core.replaceWith
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -19,7 +20,7 @@ class VaultException(message: String) : Exception(message)
 
 /**
  * The Chave Groq of the user, encrypted, in a [file] of its own. Only the HTTP
- * adapter reads the key itself, besides who shows its last 4 characters.
+ * adapter and [GroqKeySettings], for the last 4 characters, [read] the key.
  */
 class KeyVault(private val file: File, private val cipher: KeyCipher, private val log: (String) -> Unit) {
     private val access = Mutex()
@@ -29,7 +30,13 @@ class KeyVault(private val file: File, private val cipher: KeyCipher, private va
         if (file.exists()) GroqKey.parse(cipher.decrypt(file.readBytes()).decodeToString()) else null
     }
 
-    /** When it fails, the key from before stays. */
+    /** For who does not need the key itself. */
+    suspend fun hasKey(): Boolean = read() != null
+
+    /**
+     * When it fails, the key from before stays. Only if the system had lost what
+     * decrypts it is it of no use, and it already was before the save.
+     */
     suspend fun save(key: GroqKey) = access("saved") {
         file.replaceWith(cipher.encrypt(key.toBytes()))
     }
@@ -40,8 +47,7 @@ class KeyVault(private val file: File, private val cipher: KeyCipher, private va
                 action()
             } catch (error: Exception) {
                 // Only the types: a message could quote the key.
-                val types = generateSequence<Throwable>(error) { it.cause }.take(5).joinToString { it.javaClass.simpleName }
-                val message = "The Groq key could not be $done: $types"
+                val message = "The Groq key could not be $done: ${error.kinds()}"
                 log(message)
                 throw VaultException(message)
             }

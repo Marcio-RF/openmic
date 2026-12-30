@@ -1,0 +1,9 @@
+{
+  "base": "settings-android-fab-height",
+  "description": "A height of the FAB under the top of the keyboard is refused, and nothing is stored: the settings could not be read any more",
+  "change": {
+    "call.input": { "android": { "fabHeight": -1 } },
+    "expect.result": { "error": "InvalidSettingsError" },
+    "expect.documents": {}
+  }
+}

@@ -5,14 +5,17 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -94,6 +97,23 @@ class RecorderTest {
         assertEquals(false, microphone.isOpen)
     }
 
+    /** Android can leave the read waiting for ever, and nothing else interrupts it. */
+    @Test
+    fun `a cancelled recording also ends when the microphone gives nothing more`() = test {
+        val microphone = StuckMicrophone()
+        val recording = async(start = CoroutineStart.UNDISPATCHED) { Recorder(folder, microphone).record(CompletableDeferred<Unit>()) }
+        microphone.reading.await()
+
+        recording.cancel()
+
+        val hasEnded = withTimeoutOrNull(2_000) { recording.join() } != null
+        // So that the test itself ends.
+        microphone.stopped.countDown()
+        assertTrue("it still records", hasEnded)
+        assertTrue("the microphone is still open", microphone.isClosed)
+        assertEquals(emptyList<String>(), files)
+    }
+
     @Test
     fun `a microphone that does not open is told apart, and leaves no file`() = test {
         val recorder = Recorder(folder) { throw SecurityException("no permission") }
@@ -149,6 +169,29 @@ class RecorderTest {
         assertEquals(List(10) { 0f }, levels.take(10))
         assertEquals(List(20) { 88 }, levels.drop(10).take(20).map { (it * 100).roundToInt() })
         assertEquals(-20, audio.loudnessDb)
+    }
+
+    /** Its read only returns after [Capture.stop]. */
+    private class StuckMicrophone : Microphone {
+        val reading = CompletableDeferred<Unit>()
+        val stopped = CountDownLatch(1)
+
+        @Volatile
+        var isClosed = false
+
+        override fun open() = object : Capture {
+            override fun read(samples: ShortArray): Int {
+                reading.complete(Unit)
+                stopped.await()
+                return 0
+            }
+
+            override fun stop() = stopped.countDown()
+
+            override fun close() {
+                isClosed = true
+            }
+        }
     }
 
     private suspend fun Recorder.record(stop: Job, onStarted: () -> Unit = {}) = record(stop, hasSound = false, onStarted) {}

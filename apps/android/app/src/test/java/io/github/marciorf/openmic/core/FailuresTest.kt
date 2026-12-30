@@ -21,32 +21,40 @@ class FailuresTest {
         assertEquals(listOf("AppLog.kt"), writers.map { it.first })
     }
 
+    /** `TextClipboard` marks each text as sensitive. */
+    @Test
+    fun `only one file writes to the clipboard`() {
+        val writers = sources.filter { (_, code) -> Regex("""setPrimaryClip|setText\(.*[cC]lip""").containsMatchIn(code) }
+
+        assertEquals(listOf("TextClipboard.kt"), writers.map { it.first })
+        assertTrue("IS_SENSITIVE" in writers.single().second)
+    }
+
     /** Those of `AppLog`, and of the functions `log` that the modules get. */
     @Test
-    fun `no line that the app logs has a message of an exception, a text, or a key`() {
-        val calls = sources.flatMap { (name, code) -> CALL.findAll(code).map { "$name: ${it.value}" } }
+    fun `each value that the app logs is in the list of those that say nothing of the user`() {
+        val calls = sources.flatMap { (name, code) -> CALL.findAll(code).map { name to it.value } }
 
         assertTrue("$calls", calls.size > 25)
-        assertEquals(emptyList<String>(), calls.filter { FORBIDDEN.containsMatchIn(it) })
+        val values = calls.flatMap { (name, call) -> valuesOf(call).map { "$name: $it" } }.toSet()
+        assertEquals("new here: is it a number, a state, or a type whose toString hides the text?", emptySet<String>(), values - HARMLESS)
+        assertEquals("no longer logged", emptySet<String>(), HARMLESS - values)
     }
 
     /** What the guard has to see, whatever the name of the function and in how many lines. */
     @Test
-    fun `the guard of the log sees what must not be there`() {
-        for ((code, isAllowed) in listOf(
-            """log("It failed: ${'$'}{error.kinds()}")""" to true,
-            """AppLog.warning("It failed", error)""" to true,
-            """AppLog.info("The insertion stopped")""" to true,
-            """AppLog.info("It failed: ${'$'}error")""" to false,
-            """AppLog.info(\n    "It failed: ${'$'}{error.message}",\n)""" to false,
-            """log("It failed: ${'$'}{cause.message}")""" to false,
-            """log("Said ${'$'}text")""" to false,
-            """log("Said ${'$'}{result.text}")""" to false,
-            """log(text)""" to false,
-            """AppLog.info("The key is ${'$'}key")""" to false,
+    fun `the guard of the log sees each value of a call`() {
+        for ((code, values) in listOf(
+            """log("Nothing (at all)")""" to emptyList(),
+            """log("It failed: ${'$'}{error.kinds()}")""" to emptyList(),
+            """AppLog.warning("It failed", error)""" to emptyList(),
+            """AppLog.info("It failed: ${'$'}error")""" to listOf("\$error"),
+            """AppLog.info(\n    "It failed: ${'$'}{error.message}",\n)""" to listOf("\$error.message"),
+            """log("Said ${'$'}transcript, ${'$'}{result.text}")""" to listOf("\$transcript", "\$result.text"),
+            """log(text)""" to listOf("text"),
+            """log("Said " + words.joinToString(" "))""" to listOf("words.joinToString()"),
         )) {
-            val call = CALL.find(code.replace("\\n", "\n"))?.value.orEmpty()
-            assertEquals(code, isAllowed, call.isNotEmpty() && !FORBIDDEN.containsMatchIn(call))
+            assertEquals(code, values, valuesOf(checkNotNull(CALL.find(code.replace("\\n", "\n"))).value))
         }
     }
 
@@ -58,6 +66,45 @@ class FailuresTest {
 
         /** With what is inside of its parentheses, up to three deep. */
         val CALL = Regex("""\b(AppLog\.\w+|log)\((?:[^()]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))*\)""")
-        val FORBIDDEN = Regex("""\.message\b|\$\{?error\}?(?!\.kinds)|\b(text|key|said|term)\b(?=[})])|\$(text|key|said|term)\b""")
+        private val STRING = Regex(""""(?:[^"\\]|\\.)*"""")
+        private val INSIDE_STRING = Regex("""\$\{([^}]*)\}|\$(\w+)""")
+
+        /** Only the types of an exception, which `AppLog` also gives of the one that it gets. */
+        private val KINDS = Regex("""\$\w+\.kinds\(\)""")
+
+        /** All that is not a fixed text. What is inside of a string begins with a dollar sign. */
+        fun valuesOf(call: String): List<String> {
+            val inside = STRING.findAll(call).flatMap { INSIDE_STRING.findAll(it.value) }
+                .map { "$" + it.groupValues[1].ifEmpty { it.groupValues[2] } }
+                .filterNot(KINDS::matches)
+            val arguments = call.substringAfter('(').substringBeforeLast(')').replace(STRING, "").split(',', '+')
+                .map(String::trim)
+                .filterNot { it.isEmpty() || (it == "error" && call.startsWith("AppLog.")) }
+            return inside.toList() + arguments
+        }
+
+        /** Before a value enters here: it is a number, a state, or a type whose `toString` hides what the user said. */
+        val HARMLESS = setOf(
+            // The loggers that the modules get, whose own calls are also here.
+            "CoreService.kt: it",
+            "FieldService.kt: it",
+            // Made of the types of the exception.
+            "KeyVault.kt: message",
+            // One of the fixed texts of the calls.
+            "CoreService.kt: failed",
+            "Dictation.kt: \$step",
+            // The state of the ports, with no document of the user.
+            "CoreService.kt: \$state.value",
+            "FieldService.kt: \$now",
+            // The package of the app that has the field.
+            "FieldService.kt: \$app",
+            "FieldService.kt: \$attempt",
+            "Dictation.kt: \$audio.durationMs",
+            "Dictation.kt: \$audio.loudnessDb",
+            "Dictation.kt: \$result",
+            "Dictation.kt: \$problem",
+            "Dictation.kt: \$now.problem",
+            "Dictation.kt: \$touched.elapsedNow().inWholeMilliseconds",
+        )
     }
 }

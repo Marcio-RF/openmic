@@ -120,6 +120,37 @@ class GroqKeySettingsTest {
     }
 
     @Test
+    fun `a key that Groq refuses in a Ditado is no longer shown as valid`() = test {
+        val settings = settings { KeyState.Valid }
+        settings.ready()
+        settings.onRefused()
+        assertEquals("there is no key", GroqKeyState(Saved.None), settings.state.value)
+        settings.save(FAKE_KEY).join()
+
+        settings.onRefused()
+
+        assertEquals(GroqKeyState(Saved.Key("WXYZ", KeyState.Refused)), settings.state.value)
+        assertEquals(1, checks)
+        settings.check().join()
+        assertEquals("a new check has the last word", GroqKeyState(Saved.Key("WXYZ", KeyState.Valid)), settings.state.value)
+    }
+
+    @Test
+    fun `a refusal does not take the place of a check that is still running`() = test {
+        val answer = CompletableDeferred<KeyState>()
+        val settings = settings { answer.await() }
+        settings.ready()
+        val saving = settings.save(FAKE_KEY)
+        val checking = settings.state.first { (it.saved as? Saved.Key)?.check == Check.Checking }
+
+        settings.onRefused()
+
+        assertEquals(checking, settings.state.value)
+        answer.complete(KeyState.Valid)
+        saving.join()
+    }
+
+    @Test
     fun `while one check runs, another one and a save do nothing`() = test {
         val answer = CompletableDeferred<KeyState>()
         val settings = settings { answer.await() }

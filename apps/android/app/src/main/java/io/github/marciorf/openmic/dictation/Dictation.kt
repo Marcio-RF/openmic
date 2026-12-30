@@ -8,6 +8,7 @@ import io.github.marciorf.openmic.widget.Problem
 import io.github.marciorf.openmic.widget.WAVE_LEVELS
 import io.github.marciorf.openmic.widget.Widget
 import io.github.marciorf.openmic.widget.WidgetState
+import io.github.marciorf.openmic.widget.isRecording
 import java.io.IOException
 import kotlin.math.ceil
 import kotlin.time.Duration
@@ -81,6 +82,9 @@ interface OriginField {
 interface DictationPlatform {
     suspend fun hasKey(): Boolean
 
+    /** Groq does not take the saved key. */
+    fun onKeyRefused()
+
     fun openKeySettings()
 
     fun mayRecord(): Boolean
@@ -120,6 +124,11 @@ class Dictation(
     private val shown = MutableStateFlow<Widget>(Widget.Hidden(Fab.Reason.SERVICE_OFF))
     val widget: StateFlow<Widget> = shown.asStateFlow()
 
+    private val reported = MutableStateFlow<WidgetState>(WidgetState.Fab)
+
+    /** What the Ditado does, also when no [widget] shows it. */
+    val progress: StateFlow<WidgetState> = reported.asStateFlow()
+
     /** The last levels of the audio, from 0 (silence) to 1 (loud), from the newest on. */
     private val levels = MutableStateFlow(SILENCE)
     val wave: StateFlow<List<Float>> = levels.asStateFlow()
@@ -132,7 +141,7 @@ class Dictation(
     private var state: WidgetState = WidgetState.Fab
 
     /** The current Ditado, until the Widget no longer tells how it ended. */
-    private var ditado: Job? = null
+    private var current: Job? = null
 
     /** Completes when the recording in progress has to end. */
     private var stop: CompletableJob = Job()
@@ -141,7 +150,7 @@ class Dictation(
     private var kept: Kept? = null
 
     /** An error with nothing to try again. The one of [kept] waits behind it. */
-    private var without: Problem? = null
+    private var problemWithoutAudio: Problem? = null
 
     /** The user went from an error to the settings, and the error comes back with the FAB. */
     private var away: Away? = null
@@ -151,12 +160,15 @@ class Dictation(
     /** What was recorded, and where its text goes. */
     private class Speech(val audio: Audio, val origin: OriginField?)
 
-    private class Kept(val speech: Speech, var problem: Problem) {
+    private class Kept(
+        val speech: Speech,
+        var problem: Problem,
+        /** What was made of the speech, if only the way to the user failed. */
+        val text: DictationResult.Text?,
+    ) {
         /** Until Groq takes requests again. */
         var countdown: Job? = null
     }
-
-    private val isRecording get() = state == WidgetState.Recording || state is WidgetState.Ending
 
     /** The keyboard opened, closed or changed its height, or another field got the focus. */
     fun onFab(resting: Fab) {
@@ -165,7 +177,7 @@ class Dictation(
         if (away == Away.GONE && resting is Fab.Shown) {
             away = null
             // Unless a Ditado is about to record.
-            if (state == WidgetState.Fab && ditado?.isActive != true) return rest()
+            if (state == WidgetState.Fab && current?.isActive != true) return rest()
         }
         show(state)
     }
@@ -177,21 +189,21 @@ class Dictation(
             // There is no queue.
             is WidgetState.Processing -> Unit
             // The Widget only waits for the key to be read.
-            WidgetState.Fab -> if (ditado?.isActive != true) start()
+            WidgetState.Fab -> if (current?.isActive != true) start()
             WidgetState.Done, is WidgetState.Told, is WidgetState.Failed -> start()
         }
     }
 
     /** The ✓. */
     fun onFinish() {
-        if (isRecording) stop.complete()
+        if (state.isRecording) stop.complete()
     }
 
     /** The ✕. It leaves no audio, no text and no item in the Histórico. Of another try, the audio is still kept. */
     fun onCancel() {
-        if (!isRecording && state != WidgetState.Processing(canCancel = true)) return
+        if (!state.isRecording && state != WidgetState.Processing(canCancel = true)) return
         // What it leaves behind may take a moment, and the user does not wait for it.
-        ditado?.cancel()
+        current?.cancel()
         log("The Ditado was cancelled")
         rest()
     }
@@ -200,14 +212,14 @@ class Dictation(
     fun onAct() {
         val problem = (state as? WidgetState.Failed)?.problem ?: return
         when (problem.action) {
-            Problem.Action.RETRY -> kept?.let { run { makeText(it.speech) } }
+            Problem.Action.RETRY -> kept?.let { launchDitado { process(it.speech, it.text) } }
             Problem.Action.OPEN_KEY_SETTINGS -> {
                 kept?.problem = Problem.KeyRefused(wasInSettings = true)
                 leaveFor(platform::openKeySettings)
                 rest()
             }
             Problem.Action.OPEN_MICROPHONE_SETTINGS -> {
-                without = null
+                problemWithoutAudio = null
                 leaveFor(platform::openMicrophoneSettings)
                 rest()
             }
@@ -218,18 +230,19 @@ class Dictation(
     /** "Descartar", in an error. */
     fun onDiscard() {
         if (state !is WidgetState.Failed) return
-        if (without != null) without = null else dropKept()
+        if (problemWithoutAudio != null) problemWithoutAudio = null else dropKept()
         rest()
     }
 
     /** Nothing shows an error from now on, so its audio goes too. */
     fun close() {
-        ditado?.cancel()
+        current?.cancel()
         dropKept()
     }
 
     private fun show(state: WidgetState) {
         this.state = state
+        reported.value = state
         // The rule of the keyboard only holds at rest.
         place = if (state == WidgetState.Fab) resting else resting.duringDictation(before = place)
         shown.value = when (val place = place) {
@@ -240,7 +253,7 @@ class Dictation(
 
     /** Without a Ditado: the FAB, or the error that waits for the user. */
     private fun rest() {
-        val problem = without ?: kept?.problem
+        val problem = problemWithoutAudio ?: kept?.problem
         show(if (problem == null || away != null) WidgetState.Fab else WidgetState.Failed(problem))
     }
 
@@ -256,21 +269,21 @@ class Dictation(
         // The Widget can be there over a secret field, or after the keyboard closed.
         if (origin?.isSecret() == true || (resting as? Fab.Hidden)?.reason == Fab.Reason.SECRET_FIELD) {
             log("No Ditado starts in a secret field")
-            return run { listOf(WidgetState.Told(Notice.PASSWORD_FIELD)) }
+            return launchDitado { listOf(WidgetState.Told(Notice.PASSWORD_FIELD)) }
         }
         if (resting !is Fab.Shown) return
-        without = null
+        problemWithoutAudio = null
         away = null
         show(WidgetState.Fab)
         stop = Job()
-        run { dictate(stop, origin) }
+        launchDitado { dictate(stop, origin) }
     }
 
     /** The [course] gives what the Widget tells at the end, one after the other. */
-    private fun run(course: suspend () -> List<WidgetState>) {
+    private fun launchDitado(course: suspend () -> List<WidgetState>) {
         // Only the time that the Widget still had to tell how the last one ended.
-        ditado?.cancel()
-        ditado = scope.launch {
+        current?.cancel()
+        current = scope.launch {
             for (end in course()) {
                 show(end)
                 delay(if (end == WidgetState.Done) DONE_TIME else NOTICE_TIME)
@@ -286,6 +299,8 @@ class Dictation(
             leaveFor(platform::openKeySettings)
             return emptyList()
         }
+        // The keyboard closed meanwhile, or the user went to a secret field: no Widget would show the recording.
+        if (resting !is Fab.Shown) return emptyList()
         if (!platform.mayRecord()) return failed(Problem.Microphone)
         val audio = try {
             record(stop, touched)
@@ -302,14 +317,15 @@ class Dictation(
             // Nobody knows what was said in the part that is missing.
             return if (audio.cutBy == null) nothingHeard() else failed(Problem.RecordingFailed)
         }
-        return makeText(Speech(audio, origin))
+        return process(Speech(audio, origin))
     }
 
     private suspend fun hasKey() = attempt("read the key", false) { platform.hasKey() }
 
-    /** Of a new speech, or of the one that is [kept]. */
-    private suspend fun makeText(speech: Speech): List<WidgetState> {
+    /** Of a new speech, or of the one that is [kept]. Its [text] is only made once. */
+    private suspend fun process(speech: Speech, text: DictationResult.Text? = null): List<WidgetState> {
         try {
+            if (text != null) return deliver(text, speech)
             show(WidgetState.Processing(canCancel = true))
             // At the limit, the core is told to stop, as when the user cancels.
             val result = attempt("make the text", null) { withTimeoutOrNull(ANSWER_LIMIT) { speechToText.process(speech.audio) } }
@@ -324,7 +340,11 @@ class Dictation(
                 }
                 DictationResult.NoConnection -> keep(speech, Problem.NoConnection)
                 is DictationResult.RateLimited -> keep(speech, Problem.RateLimited(null), result.retryAfterSeconds?.seconds)
-                DictationResult.KeyRefused, DictationResult.KeyMissing -> keep(speech, Problem.KeyRefused())
+                DictationResult.KeyRefused -> {
+                    platform.onKeyRefused()
+                    keep(speech, Problem.KeyRefused())
+                }
+                DictationResult.KeyMissing -> keep(speech, Problem.KeyRefused())
                 is DictationResult.Unavailable -> keep(speech, Problem.Unavailable)
                 // Of a key that cannot be read, the core only says that it failed.
                 null -> keep(speech, if (hasKey()) Problem.Unavailable else Problem.KeyRefused())
@@ -338,8 +358,8 @@ class Dictation(
     private suspend fun deliver(result: DictationResult.Text, speech: Speech): List<WidgetState> {
         // From here on it is too late to cancel.
         show(WidgetState.Processing(canCancel = false))
-        // Only one of them, because the second also says the first.
-        val warning = result.warnings.maxOrNull()
+        // Only one of them, because this one also says the other.
+        val warning = DictationResult.Warning.CLEANUP_UNAVAILABLE.takeIf(result.warnings::contains) ?: result.warnings.firstOrNull()
         if (attempt("insert the text", false) { speech.origin?.insert(result.text) == true }) {
             dropKept()
             val notices = endMissing(speech) + listOfNotNull(warning?.notice).map(WidgetState::Told)
@@ -349,7 +369,7 @@ class Dictation(
             platform.copy(result.text)
             true
         }
-        if (!isCopied) return keep(speech, Problem.TextLost)
+        if (!isCopied) return keep(speech, Problem.TextLost, text = result)
         log("The text of the Ditado is in the clipboard")
         dropKept()
         // This warning says that the text was inserted, so the notice of the copy says the rest of it.
@@ -377,14 +397,19 @@ class Dictation(
     /** There is no audio of this one. */
     private fun failed(problem: Problem): List<WidgetState> {
         log("The Ditado ended: problem=$problem")
-        without = problem
+        problemWithoutAudio = problem
         return emptyList()
     }
 
     /** Keeps the audio in the place of any other, until the user acts or concludes a Ditado. */
-    private fun keep(speech: Speech, problem: Problem, limit: Duration? = null): List<WidgetState> {
+    private fun keep(
+        speech: Speech,
+        problem: Problem,
+        limit: Duration? = null,
+        text: DictationResult.Text? = null,
+    ): List<WidgetState> {
         dropKept(except = speech)
-        val now = Kept(speech, problem)
+        val now = Kept(speech, problem, text)
         kept = now
         if (limit != null) {
             // At once, so that the minutes are there for the log and the balloon.

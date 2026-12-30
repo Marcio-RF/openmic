@@ -5,19 +5,21 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import io.github.marciorf.openmic.field.TextClipboard
-import io.github.marciorf.openmic.groqkey.GroqKey
 import io.github.marciorf.openmic.settings.SettingsActivity
 
 /** What a Ditado needs of Android, over any app. [context] is the Accessibility Service, which may open a screen from there. */
 class AndroidDictation(
     private val context: Context,
-    private val readKey: suspend () -> GroqKey?,
+    private val hasSavedKey: suspend () -> Boolean,
+    private val onRefused: () -> Unit,
     private val findField: () -> OriginField?,
     private val clipboard: TextClipboard,
     private val soundsOn: () -> Boolean,
     private val sounds: AndroidSounds,
 ) : DictationPlatform {
-    override suspend fun hasKey(): Boolean = readKey() != null
+    override suspend fun hasKey(): Boolean = hasSavedKey()
+
+    override fun onKeyRefused() = onRefused()
 
     override fun openKeySettings() = context.startActivity(SettingsActivity.groqKeyIntent(context))
 
