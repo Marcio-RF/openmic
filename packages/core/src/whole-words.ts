@@ -11,8 +11,11 @@ export function wordKey(text: string): string {
     .toLowerCase();
 }
 
-/** The scripts that write one word after the other without a space. */
-const WITHOUT_SPACES = "Han Hiragana Katakana Thai Lao Khmer Myanmar"
+/**
+ * The scripts that write one word after the other without a space, for the
+ * inside of a `[]` of a pattern.
+ */
+export const WITHOUT_SPACES = "Han Hiragana Katakana Thai Lao Khmer Myanmar"
   .split(" ")
   .map((script) => `\\p{Script=${script}}`)
   .join("");

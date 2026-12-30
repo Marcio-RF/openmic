@@ -1,0 +1,12 @@
+{
+  "base": "correction-one-word",
+  "description": "What the user added to the inserted text, or deleted from it, is not learned",
+  "change": {
+    "call.input": {
+      "insertedText": "Fala com a Caelite amanhã de manhã.",
+      "fieldText": "Fala com a Zoraide Caelite amanhã."
+    },
+    "expect.result.value": []
+  },
+  "remove": ["expect.documents.dictionary"]
+}
