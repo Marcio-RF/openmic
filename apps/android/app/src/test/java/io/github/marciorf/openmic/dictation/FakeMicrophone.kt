@@ -35,6 +35,8 @@ class FakeMicrophone(private val heard: ShortArray = ShortArray(0), private val 
                 return SILENCE
             }
 
+            override fun stop() = Unit
+
             override fun close() {
                 open.decrementAndGet()
             }

@@ -2,10 +2,14 @@ package io.github.marciorf.openmic.dictation
 
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** How many samples there are in a second, of 16 bits and one channel. */
@@ -21,6 +25,9 @@ fun interface Microphone {
 interface Capture : AutoCloseable {
     /** Waits for what comes next, and gives how many samples it put at the start of [samples]. Throws when there is no more. */
     fun read(samples: ShortArray): Int
+
+    /** Makes a [read] that waits return, from any thread. Only [close], after it, frees the microphone. */
+    fun stop()
 }
 
 /** The microphone did not open. */
@@ -89,24 +96,39 @@ class Recorder(private val folder: File, private val microphone: Microphone) : S
         }
         return capture.use {
             folder.mkdirs()
-            WavFile(file).use { wav ->
-                onStarted()
-                val samples = ShortArray(PIECE)
-                var cutBy: Exception? = null
-                while (!stop.isCompleted && cutBy == null) {
-                    currentCoroutineContext().ensureActive()
-                    try {
-                        val count = capture.read(samples)
-                        wav.write(samples, count)
-                        onHeard(samples, count)
-                    } catch (error: Exception) {
-                        // Another app took the microphone, or the disk is full.
-                        cutBy = error
+            stoppedByCancel(capture) {
+                WavFile(file).use { wav ->
+                    onStarted()
+                    val samples = ShortArray(PIECE)
+                    var cutBy: Exception? = null
+                    while (!stop.isCompleted && cutBy == null) {
+                        currentCoroutineContext().ensureActive()
+                        try {
+                            val count = capture.read(samples)
+                            wav.write(samples, count)
+                            onHeard(samples, count)
+                        } catch (error: Exception) {
+                            // Another app took the microphone, or the disk is full.
+                            cutBy = error
+                        }
                     }
+                    wav.samples to cutBy
                 }
-                wav.samples to cutBy
             }
         }
+    }
+
+    /** To cancel the coroutine does not interrupt a [Capture.read] that never returns, so the microphone would stay open. */
+    private suspend fun <T> stoppedByCancel(capture: Capture, record: suspend () -> T): T = coroutineScope {
+        val stopper = launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                awaitCancellation()
+            } finally {
+                capture.stop()
+            }
+        }
+        // Not left for later: this scope waits for it, so it comes before the capture closes.
+        record().also { stopper.cancel() }
     }
 
     /** Deletes the recordings of an app that ended in the middle of a Ditado. For when none is in progress. */
