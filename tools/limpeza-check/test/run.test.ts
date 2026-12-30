@@ -94,6 +94,26 @@ test("each model gets its own prompt and parameters, and the language of the cas
   });
 });
 
+test("the Termos of the case are the Dicionário of its dictations", async () => {
+  const { calls } = await run(works, [
+    { ...audioCase, terms: ["Kaelith", "OpenMic"] },
+    { ...audioCase, id: "outro-audio" },
+  ]);
+
+  expect(calls[0]?.body["prompt"]).toBe("OpenMic, Kaelith");
+  const spellings = calls.map(({ body }) =>
+    JSON.stringify(body).includes("Kaelith"),
+  );
+  // The transcription and both models, and nothing of the next case.
+  expect(spellings).toEqual([true, true, true, false, false, false]);
+});
+
+test("a Termo that the core refuses stops the run", async () => {
+  await expect(
+    run(works, [{ ...textCase, terms: ["Kaelith", "kaelith"] }]),
+  ).rejects.toThrow("Case de-texto: the core refused the Termo kaelith");
+});
+
 test("an audio is transcribed once, and its time counts for both models", async () => {
   const { result, calls } = await run(works, [audioCase]);
 

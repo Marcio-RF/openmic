@@ -188,6 +188,10 @@ Besides `add`, there are `change`, which also has a value for each path, and
 start from it. `pnpm build` writes every case in full in
 `packages/core/dist/cases`, for the runners that are not in TypeScript.
 
+`packages/core/src/common-words.json` has the frequent words that the core does
+not take as a wrong spelling of a term. `packages/core/scripts/common-words.ts`
+makes it, and says from what: run it again after a change to `word-forms.ts`.
+
 `models.v1.json` has the default and the reserve model of the transcription and
 of the cleanup of the text, each with its parameters and, for the cleanup, its
 prompt. Its format is `ModelsFile` in `packages/core/src/models.ts`. The app

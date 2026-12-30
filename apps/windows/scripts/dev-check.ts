@@ -10,8 +10,9 @@
 // open, or that it could not start.
 //
 // With a folder, it also saves there the text and a screenshot of each window.
-// The texts hide the last characters of the Groq key and what the user dictated.
-// The screenshots show both.
+// The texts hide the last characters of the Groq key and any text of the user,
+// such as what was dictated and the Termos: the elements of the class `dictated`.
+// The screenshots show all of it.
 //
 // It reads the windows through the debugging port of WebView2. Any program on
 // this PC can control them through it, so it is only open during this check.

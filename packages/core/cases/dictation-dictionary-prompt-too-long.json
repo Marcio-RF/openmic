@@ -1,0 +1,25 @@
+{
+  "base": "dictation-dictionary-not-in-the-text",
+  "description": "A Termo that does not fit in the prompt does not stop the ones after it, and the Limpeza does not get it either",
+  "change": {
+    "documents.dictionary": {
+      "version": 1,
+      "data": {
+        "terms": [
+          {
+            "spelling": "Pneumoultramicroscopicossilicovulcanoconiótico Pneumoultramicroscopicossilicovulcanoconiótico Pneumoultramicroscopicossilicovulcanoconiótico Pneumoultramicroscopicossilicovulcanoconiótico Pneumoultramicroscopicossilicovulcanoconiótico Pneumoultramicroscopicossilicovulcanoconiótico Pneumoultramicroscopicossilicovulcanoconiótico Pneumoultramicroscopicossilicovulcanoconiótico",
+            "heardForms": [],
+            "origin": "manual",
+            "lastUsedAt": 1767236645000
+          },
+          {
+            "spelling": "Kaelith",
+            "heardForms": ["caelite", "kai lite"],
+            "origin": "manual",
+            "lastUsedAt": 1767150245000
+          }
+        ]
+      }
+    }
+  }
+}

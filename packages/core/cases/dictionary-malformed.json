@@ -1,0 +1,10 @@
+{
+  "base": "dictionary-list",
+  "description": "A Dicionário with a Termo in a shape that the core does not know is not taken for an empty one",
+  "change": {
+    "documents.dictionary.data.terms.1.origin": "imported",
+    "expect.result": {
+      "error": "UnsupportedDocumentVersionError"
+    }
+  }
+}

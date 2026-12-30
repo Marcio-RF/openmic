@@ -1,0 +1,248 @@
+import type { Core, TermInput, TermRefusal } from "@openmic/core";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, test } from "vitest";
+import { createCore } from "../../../packages/core/src/index.ts";
+import {
+  FakeClock,
+  FakeHttp,
+  FakeStorage,
+  FakeSystem,
+} from "../../../packages/core/test/fakes.ts";
+import { type Language, LanguageContext } from "../src/language.tsx";
+import { DictionarySection } from "../src/settings/dictionary/DictionarySection.tsx";
+import { dictionaryStrings } from "../src/settings/dictionary/strings.ts";
+import {
+  createTermList,
+  type TermList,
+} from "../src/settings/dictionary/term-list.ts";
+
+const kaelith = { spelling: "Kaelith", heardForms: ["caelite", "kai lite"] };
+const openMic = { spelling: "OpenMic", heardForms: [] };
+
+/** The section with the real core, already with these Termos. */
+async function sectionWith(...terms: TermInput[]) {
+  const clock = new FakeClock("2026-01-02T03:04:05.000Z");
+  const storage = new FakeStorage({});
+  const core: Core = createCore({
+    http: new FakeHttp([], clock),
+    storage,
+    clock,
+    system: new FakeSystem("pt-BR"),
+  });
+  for (const term of terms) await core.addTerm(term);
+  const list = createTermList(core);
+  await settled();
+  const stored = async () =>
+    (await core.dictionary()).map(({ spelling, heardForms }) => ({
+      spelling,
+      heardForms,
+    }));
+  return { core, storage, list, stored };
+}
+
+const settled = () => new Promise((resolve) => setTimeout(resolve));
+
+function render(list: TermList, language: Language = "en"): string {
+  return renderToStaticMarkup(
+    <LanguageContext value={language}>
+      <DictionarySection termList={list} />
+    </LanguageContext>,
+  );
+}
+
+const text = (html: string) =>
+  html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+
+const spellings = (html: string) =>
+  [...html.matchAll(/<strong[^>]*>([^<]*)/g)].map(([, spelling]) => spelling);
+
+describe("the form", () => {
+  test("adds a Termo, with a Forma ouvida in each line, and is empty again", async () => {
+    const { list, stored } = await sectionWith();
+    list.write({ spelling: "Kaelith" });
+    list.write({ heardForms: "caelite\r\n\nkai lite\n" });
+    await list.save();
+    expect(await stored()).toEqual([kaelith]);
+    expect(list.state().draft).toEqual({ spelling: "", heardForms: "" });
+    expect(spellings(render(list))).toEqual(["Kaelith"]);
+  });
+
+  test("a refused Termo stays in the form, with the reason, until it is right", async () => {
+    const { list, stored } = await sectionWith(openMic);
+    list.write({ spelling: "Vortana", heardForms: "vortena\ncasa" });
+    await list.save();
+    expect(await stored()).toEqual([openMic]);
+    expect(list.state().draft.heardForms).toBe("vortena\ncasa");
+    expect(text(render(list))).toContain("“casa” is a common word");
+
+    list.write({ heardForms: "vortena" });
+    await list.save();
+    expect(await stored()).toHaveLength(2);
+    expect(text(render(list))).not.toContain("common word");
+  });
+
+  test("a Termo that could not be stored stays in the form", async () => {
+    const { list, storage, stored } = await sectionWith(openMic);
+    storage.write = () => Promise.reject(new Error("disk full"));
+    list.write({ spelling: "Vortana" });
+    await list.save();
+    expect(await stored()).toEqual([openMic]);
+    expect(list.state().draft.spelling).toBe("Vortana");
+    expect(text(render(list))).toContain("could not be saved");
+  });
+
+  test("a second click while it saves does nothing", async () => {
+    const { list, stored } = await sectionWith();
+    list.write({ spelling: "Vortana" });
+    await Promise.all([list.save(), list.save()]);
+    expect(await stored()).toHaveLength(1);
+    expect(list.state().problem).toBeNull();
+  });
+});
+
+describe("the edit", () => {
+  test("starts from the Termo, and changes it", async () => {
+    const { list, stored } = await sectionWith(kaelith, openMic);
+    list.edit("Kaelith");
+    expect(list.state().draft).toEqual({
+      spelling: "Kaelith",
+      heardForms: "caelite\nkai lite",
+    });
+    expect(text(render(list))).toContain("Save changes");
+    list.write({ spelling: "Kaelyth" });
+    await list.save();
+    expect(await stored()).toEqual([
+      { ...kaelith, spelling: "Kaelyth" },
+      openMic,
+    ]);
+    expect(text(render(list))).not.toContain("Save changes");
+  });
+
+  test("a cancelled one changes nothing", async () => {
+    const { list, stored } = await sectionWith(kaelith);
+    list.edit("Kaelith");
+    list.write({ spelling: "Kaelyth" });
+    list.cancelEdit();
+    expect(list.state().draft).toEqual({ spelling: "", heardForms: "" });
+    list.write({ spelling: "OpenMic" });
+    await list.save();
+    expect(await stored()).toEqual([kaelith, openMic]);
+  });
+
+  test("of a Termo that is gone can still be saved as a new one", async () => {
+    const { core, list, stored } = await sectionWith(kaelith);
+    list.edit("Kaelith");
+    await core.removeTerm("Kaelith");
+    await list.save();
+    expect(text(render(list))).toContain("no longer in the dictionary");
+    await list.save();
+    expect(await stored()).toEqual([kaelith]);
+  });
+});
+
+describe("the removal", () => {
+  test("takes the Termo out, and out of the form", async () => {
+    const { list, stored } = await sectionWith(kaelith, openMic);
+    list.edit("Kaelith");
+    await list.remove("Kaelith");
+    expect(await stored()).toEqual([openMic]);
+    expect(spellings(render(list))).toEqual(["OpenMic"]);
+    expect(list.state()).toMatchObject({
+      editing: null,
+      draft: { spelling: "", heardForms: "" },
+    });
+  });
+
+  test("of another Termo leaves the form as it is", async () => {
+    const { list } = await sectionWith(kaelith, openMic);
+    list.write({ spelling: "Vorta" });
+    await list.remove("Kaelith");
+    expect(list.state().draft.spelling).toBe("Vorta");
+  });
+
+  test("that is not stored is told, and the Termo stays", async () => {
+    const { list, storage } = await sectionWith(kaelith);
+    storage.write = () => Promise.reject(new Error("disk full"));
+    await list.remove("Kaelith");
+    expect(spellings(render(list))).toEqual(["Kaelith"]);
+    expect(text(render(list))).toContain("could not be saved");
+  });
+});
+
+test("the list has all the Termos in alphabetical order, with their Formas ouvidas", async () => {
+  const names = ["Vortana", "ábaco", "Kaelith", "zeta"];
+  const { list } = await sectionWith(
+    ...names.map((spelling) => ({ spelling, heardForms: [] })),
+    { spelling: "Bento", heardForms: ["bentu", "vento sul"] },
+  );
+  const html = render(list, "pt-BR");
+  expect(spellings(html)).toEqual([
+    "ábaco",
+    "Bento",
+    "Kaelith",
+    "Vortana",
+    "zeta",
+  ]);
+  expect(text(html)).toContain("Formas ouvidas: bentu, vento sul");
+  expect(html).toContain('aria-label="Editar Bento"');
+  expect(html).toContain('aria-label="Remover Bento"');
+});
+
+test("what is of the user in the list is hidden in the output of dev-check", async () => {
+  const { list } = await sectionWith(kaelith);
+  const shown = render(list).replace(
+    /<(\w+) class="[^"]*\bdictated\b[^"]*">.*?<\/\1>/g,
+    "",
+  );
+  expect(text(shown)).not.toMatch(/Kaelith|caelite|kai lite/);
+});
+
+test("an empty Dicionário says so", async () => {
+  const { list } = await sectionWith();
+  expect(text(render(list, "pt-BR"))).toContain("Nenhum Termo ainda");
+});
+
+test("a Dicionário that cannot be read has no form, and is not replaced", async () => {
+  const storage = new FakeStorage({ dictionary: { version: 99, data: {} } });
+  const clock = new FakeClock("2026-01-02T03:04:05.000Z");
+  const system = new FakeSystem("pt-BR");
+  const http = new FakeHttp([], clock);
+  const list = createTermList(createCore({ http, storage, clock, system }));
+  await settled();
+  const html = render(list);
+  expect(html).not.toContain("<form");
+  expect(text(html)).toContain("could not be read");
+  expect(storage.written).toEqual({});
+});
+
+const refusals: {
+  [Type in TermRefusal["type"]]: TermRefusal & { type: Type };
+} = {
+  "no-spelling": { type: "no-spelling" },
+  "repeated-spelling": { type: "repeated-spelling", spelling: "Kaelith" },
+  "spelling-is-heard-form": {
+    type: "spelling-is-heard-form",
+    spelling: "Kaelith",
+  },
+  "common-word": { type: "common-word", heardForm: "casa" },
+  "heard-form-taken": {
+    type: "heard-form-taken",
+    heardForm: "caelite",
+    spelling: "Kaelith",
+  },
+  "not-found": { type: "not-found" },
+};
+
+test.each(["pt-BR", "en"] as const)(
+  "each refusal has its own message in %s, with the words it is about",
+  (language) => {
+    const { refusal: messageOf } = dictionaryStrings[language];
+    const messages = Object.values(refusals).map((refusal) => {
+      const message = messageOf(refusal);
+      if ("spelling" in refusal) expect(message).toContain(refusal.spelling);
+      if ("heardForm" in refusal) expect(message).toContain(refusal.heardForm);
+      return message;
+    });
+    expect(new Set(messages).size).toBe(Object.keys(refusals).length);
+  },
+);

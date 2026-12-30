@@ -1,0 +1,22 @@
+{
+  "base": "dictionary-list",
+  "description": "A common word of Portuguese is not a Forma ouvida, in any case and form",
+  "change": {
+    "call": {
+      "operation": "addTerm",
+      "input": {
+        "spelling": "Vortana",
+        "heardForms": ["vortena", "Planilhas"]
+      }
+    },
+    "expect.result": {
+      "value": {
+        "type": "refused",
+        "refusal": {
+          "type": "common-word",
+          "heardForm": "Planilhas"
+        }
+      }
+    }
+  }
+}

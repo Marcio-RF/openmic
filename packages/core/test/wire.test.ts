@@ -120,6 +120,10 @@ test("the adapters are tested with the documents that the core stores", async ()
     system: new FakeSystem("pt-BR"),
   });
   await core.processDictation(recording);
+  await core.addTerm({
+    spelling: "Kaelith Conceição",
+    heardForms: ["caelite conceição"],
+  });
   await core.changeSettings({ languages: ["pt", "en"] });
   await vi.waitFor(() => {
     expect(stored.written).toEqual(

@@ -1,0 +1,26 @@
+{
+  "base": "dictionary-list",
+  "description": "Removing a Termo that is no longer there changes nothing",
+  "change": {
+    "call": {
+      "operation": "removeTerm",
+      "input": "Vortana"
+    },
+    "expect.result": {
+      "value": [
+        {
+          "spelling": "Kaelith",
+          "heardForms": ["caelite", "kai lite"],
+          "origin": "manual",
+          "lastUsedAt": 1767150245000
+        },
+        {
+          "spelling": "OpenMic",
+          "heardForms": ["open mike"],
+          "origin": "manual",
+          "lastUsedAt": 1767236645000
+        }
+      ]
+    }
+  }
+}

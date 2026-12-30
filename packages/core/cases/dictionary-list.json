@@ -1,0 +1,49 @@
+{
+  "description": "The Dicionário has the Termos in the order they came in",
+  "documents": {
+    "dictionary": {
+      "version": 1,
+      "data": {
+        "terms": [
+          {
+            "spelling": "Kaelith",
+            "heardForms": ["caelite", "kai lite"],
+            "origin": "manual",
+            "lastUsedAt": 1767150245000
+          },
+          {
+            "spelling": "OpenMic",
+            "heardForms": ["open mike"],
+            "origin": "manual",
+            "lastUsedAt": 1767236645000
+          }
+        ]
+      }
+    }
+  },
+  "clock": "2026-01-02T03:04:05.000Z",
+  "call": {
+    "operation": "dictionary",
+    "input": null
+  },
+  "expect": {
+    "result": {
+      "value": [
+        {
+          "spelling": "Kaelith",
+          "heardForms": ["caelite", "kai lite"],
+          "origin": "manual",
+          "lastUsedAt": 1767150245000
+        },
+        {
+          "spelling": "OpenMic",
+          "heardForms": ["open mike"],
+          "origin": "manual",
+          "lastUsedAt": 1767236645000
+        }
+      ]
+    },
+    "requests": [],
+    "documents": {}
+  }
+}

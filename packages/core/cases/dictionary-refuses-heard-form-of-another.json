@@ -1,0 +1,23 @@
+{
+  "base": "dictionary-list",
+  "description": "A Forma ouvida belongs to one Termo only",
+  "change": {
+    "call": {
+      "operation": "addTerm",
+      "input": {
+        "spelling": "Vortana",
+        "heardForms": ["CAELITE"]
+      }
+    },
+    "expect.result": {
+      "value": {
+        "type": "refused",
+        "refusal": {
+          "type": "heard-form-taken",
+          "heardForm": "CAELITE",
+          "spelling": "Kaelith"
+        }
+      }
+    }
+  }
+}

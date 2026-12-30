@@ -1,0 +1,12 @@
+{
+  "base": "dictation-transcribed",
+  "description": "With an empty Dicionário, the requests are those of who has none",
+  "add": {
+    "documents.dictionary": {
+      "version": 1,
+      "data": {
+        "terms": []
+      }
+    }
+  }
+}

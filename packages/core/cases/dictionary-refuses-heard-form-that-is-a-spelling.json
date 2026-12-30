@@ -1,0 +1,23 @@
+{
+  "base": "dictionary-list",
+  "description": "The spelling of a Termo is not a Forma ouvida of another",
+  "change": {
+    "call": {
+      "operation": "addTerm",
+      "input": {
+        "spelling": "Vortana",
+        "heardForms": ["openmic"]
+      }
+    },
+    "expect.result": {
+      "value": {
+        "type": "refused",
+        "refusal": {
+          "type": "heard-form-taken",
+          "heardForm": "openmic",
+          "spelling": "OpenMic"
+        }
+      }
+    }
+  }
+}

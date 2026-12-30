@@ -1,0 +1,26 @@
+{
+  "base": "dictionary-list",
+  "description": "An edited Termo is checked against the others",
+  "change": {
+    "call": {
+      "operation": "editTerm",
+      "input": {
+        "spelling": "Kaelith",
+        "term": {
+          "spelling": "Kaelith",
+          "heardForms": ["open mike"]
+        }
+      }
+    },
+    "expect.result": {
+      "value": {
+        "type": "refused",
+        "refusal": {
+          "type": "heard-form-taken",
+          "heardForm": "open mike",
+          "spelling": "OpenMic"
+        }
+      }
+    }
+  }
+}

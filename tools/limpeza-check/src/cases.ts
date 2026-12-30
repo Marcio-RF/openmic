@@ -26,7 +26,7 @@ export interface Case {
   critical: boolean;
   /** What the person who judges has to look at. */
   watch: string;
-  /** The Termos of the Dicionário that the dictation has. */
+  /** The spellings in the Dicionário during the dictation. */
   terms: string[];
   source:
     | { type: "text"; text: string }

@@ -12,7 +12,7 @@ stays outside the repository, in a file with the `id` of the case, such as
 | `language`         | The language tag of the system during the dictation, such as `pt`                        |
 | `critical`         | `true` with a question, a request or a number: there, no change of meaning passes        |
 | `watch`            | What the person who judges has to look at, in English                                    |
-| `terms`            | Optional: the Termos of the Dicionário in the text. The core does not take them yet      |
+| `terms`            | Optional: the spellings in the Dicionário during the dictation                           |
 | `text` or `script` | The transcribed text, or what to say in the audio. Groq gets the audio, never the script |
 
 ## Adding a case from a real error

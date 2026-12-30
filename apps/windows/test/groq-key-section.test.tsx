@@ -7,6 +7,7 @@ import {
   type Saved,
 } from "../src/settings/groq-key/key.ts";
 import { KeyStatus } from "../src/settings/groq-key/KeyStatus.tsx";
+import { createTermList } from "../src/settings/dictionary/term-list.ts";
 import { Settings } from "../src/settings/Settings.tsx";
 
 /** With an empty vault and no Groq. */
@@ -18,7 +19,14 @@ function settings() {
     },
     validateKey: () => Promise.resolve({ type: "missing" }),
   });
-  return <Settings groqKey={groqKey} />;
+  const never = () => Promise.reject(new Error("no core"));
+  const termList = createTermList({
+    dictionary: () => Promise.resolve([]),
+    addTerm: never,
+    editTerm: never,
+    removeTerm: never,
+  });
+  return <Settings groqKey={groqKey} termList={termList} />;
 }
 
 function render(language: Language, screen: React.ReactNode): string {
@@ -72,7 +80,13 @@ describe("the settings page", () => {
     const sections = [...html.matchAll(/<section id="([^"]+)"/g)].map(
       ([, id]) => id,
     );
-    expect(shortcuts).toEqual(["general", "groq-key", "languages", "history"]);
+    expect(shortcuts).toEqual([
+      "general",
+      "groq-key",
+      "languages",
+      "dictionary",
+      "history",
+    ]);
     expect(sections).toEqual(shortcuts);
   });
 

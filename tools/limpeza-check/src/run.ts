@@ -106,7 +106,7 @@ export async function runCheck(
 
 async function runCase(
   groq: GroqHttp,
-  { id, language, source }: Case,
+  { id, language, source, terms }: Case,
   models: ModelsFile,
   { findAudio, log }: RunOptions,
 ): Promise<CaseResult> {
@@ -132,10 +132,17 @@ async function runCase(
   ): Promise<Dictation> => {
     const start = groq.exchanges.length;
     const http = new OncePerStep(groq, transcription);
-    const result = await createCore(
+    const core = createCore(
       portsOf(http, language),
       withoutReserves(models, choice),
-    ).processDictation({
+    );
+    for (const spelling of terms) {
+      const { type } = await core.addTerm({ spelling, heardForms: [] });
+      if (type === "refused") {
+        throw new Error(`Case ${id}: the core refused the Termo ${spelling}`);
+      }
+    }
+    const result = await core.processDictation({
       audioRef: audio?.ref ?? id,
       durationMs:
         audio?.durationMs ??
