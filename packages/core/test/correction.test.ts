@@ -147,7 +147,11 @@ describe("nothing is learned from", () => {
       "Caelite",
       "Liga para Kaelith hoje",
     ],
-    ["one word turned into two", "usa o openmike hoje", "usa o Open Mic hoje"],
+    [
+      "one word turned into two",
+      "usa o vortadesk hoje",
+      "usa o Vorta Desk hoje",
+    ],
     [
       "a line that a terminal broke",
       "usa o Vortana hoje",
@@ -178,8 +182,11 @@ describe("nothing is learned from", () => {
     expect(learned(`${text} Caelite`, `${text} Kaelith`)).toEqual([]);
   });
 
-  test("a sentence that was written again", () => {
-    const field = "Ontem Zoraide mandou Quirino com Vortana para Kaelith";
+  test.each([
+    "Ontem Zoraide mandou Quirino com Vortana para Kaelith",
+    // Even with a word that is like one of the first.
+    "Kaelith mandou tudo ontem",
+  ])("a sentence that was written again: %s", (field) => {
     expect(learned("Preciso falar com a Caelite sobre isso", field)).toEqual(
       [],
     );

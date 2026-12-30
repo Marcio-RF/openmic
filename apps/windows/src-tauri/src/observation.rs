@@ -255,9 +255,11 @@ mod tests {
             .then(5_300, leave);
         assert_eq!(observed(&mut desktop), None);
 
-        // There was no pause.
-        let mut desktop = field().then_text(5_000, "Oi, Kae").then(5_300, leave);
-        assert_eq!(observed(&mut desktop), None);
+        // There was no pause, or a short one.
+        for left_at in [5_300, 5_700] {
+            let mut desktop = field().then_text(5_000, "Oi, Kae").then(left_at, leave);
+            assert_eq!(observed(&mut desktop), None, "{left_at}");
+        }
     }
 
     #[test]

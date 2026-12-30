@@ -1306,11 +1306,12 @@ mod tests {
 
     #[test]
     fn another_ditado_ends_the_observation_and_does_not_wait_for_it() {
-        let desktop = FakeDesktop::default().then_text(5_000, "Antes. Segredo");
-        let fixture = followed_by(desktop, Some(Trouble::Stuck));
+        let fixture = followed_by(FakeDesktop::default(), Some(Trouble::Stuck));
         // It has its own thread, which is still stuck.
         fixture.assert_works();
-        fixture.platform.done.lock().unwrap().clear();
+        // What it would see from now on.
+        let desktop = FakeDesktop::default().then_text(5_000, "Antes. Segredo");
+        *fixture.platform.desktops.lock().unwrap() = [desktop].into();
         fixture.release();
         until(|| fixture.platform.running.load(Ordering::SeqCst) == 0);
         assert_eq!(corrections(&fixture), []);

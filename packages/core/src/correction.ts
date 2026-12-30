@@ -88,7 +88,7 @@ export function correctedSpellings({
   }
   corrected.push(alone(before, ends));
   const spellings = corrected.flatMap((word) => (word ? [word.text] : []));
-  return [...new Set(spellings)].filter(isWorthLearning);
+  return spellings.filter(isWorthLearning);
 }
 
 function isWorthLearning(spelling: string): boolean {
