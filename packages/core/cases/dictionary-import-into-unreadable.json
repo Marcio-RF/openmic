@@ -1,0 +1,24 @@
+{
+  "base": "dictionary-list",
+  "description": "A Dicionário that cannot be read is not written over by an import",
+  "change": {
+    "documents.dictionary.version": 99,
+    "call": {
+      "operation": "importDictionary",
+      "input": {
+        "format": "openmic-dictionary",
+        "version": 1,
+        "terms": [
+          {
+            "spelling": "Vortana",
+            "heardForms": [],
+            "origin": "manual"
+          }
+        ]
+      }
+    },
+    "expect.result": {
+      "error": "UnsupportedDocumentVersionError"
+    }
+  }
+}

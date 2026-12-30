@@ -1,0 +1,76 @@
+{
+  "base": "dictionary-list",
+  "description": "The line breaks and the spaces that nobody sees do not go in",
+  "change": {
+    "call": {
+      "operation": "importDictionary",
+      "input": {
+        "format": "openmic-dictionary",
+        "version": 1,
+        "terms": [
+          {
+            "spelling": "  Vortana\nBentivar ",
+            "heardForms": ["vor\ttana\r\nbenti var", "", "Vortana Bentivar"],
+            "origin": "manual"
+          }
+        ]
+      }
+    },
+    "expect.result": {
+      "value": {
+        "type": "imported",
+        "terms": [
+          {
+            "spelling": "Kaelith",
+            "heardForms": ["caelite", "kai lite"],
+            "origin": "manual",
+            "lastUsedAt": 1767150245000
+          },
+          {
+            "spelling": "OpenMic",
+            "heardForms": ["open mike"],
+            "origin": "manual",
+            "lastUsedAt": 1767236645000
+          },
+          {
+            "spelling": "Vortana Bentivar",
+            "heardForms": ["vor tana benti var"],
+            "origin": "manual",
+            "lastUsedAt": 1767323045000
+          }
+        ],
+        "added": 1,
+        "joined": 0,
+        "unchanged": 0,
+        "refused": []
+      }
+    }
+  },
+  "add": {
+    "expect.documents.dictionary": {
+      "version": 1,
+      "data": {
+        "terms": [
+          {
+            "spelling": "Kaelith",
+            "heardForms": ["caelite", "kai lite"],
+            "origin": "manual",
+            "lastUsedAt": 1767150245000
+          },
+          {
+            "spelling": "OpenMic",
+            "heardForms": ["open mike"],
+            "origin": "manual",
+            "lastUsedAt": 1767236645000
+          },
+          {
+            "spelling": "Vortana Bentivar",
+            "heardForms": ["vor tana benti var"],
+            "origin": "manual",
+            "lastUsedAt": 1767323045000
+          }
+        ]
+      }
+    }
+  }
+}
