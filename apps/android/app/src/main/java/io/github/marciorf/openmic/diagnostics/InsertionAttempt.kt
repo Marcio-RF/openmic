@@ -3,7 +3,7 @@ package io.github.marciorf.openmic.diagnostics
 import io.github.marciorf.openmic.field.FocusedField
 import io.github.marciorf.openmic.field.Insertion
 
-/** What the diagnostics screen shows about the last touch of the FAB. */
+/** What the diagnostics screen shows about the last insertion of a Ditado. */
 data class InsertionAttempt(
     /** The package of the app that has the field. */
     val app: String,

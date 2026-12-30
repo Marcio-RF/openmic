@@ -25,6 +25,7 @@ import io.github.marciorf.openmic.dictation.Dictation
 import io.github.marciorf.openmic.dictation.OriginField
 import io.github.marciorf.openmic.field.Bounds
 import io.github.marciorf.openmic.field.Fab
+import io.github.marciorf.openmic.field.InputFocus
 import io.github.marciorf.openmic.field.NodeField
 import io.github.marciorf.openmic.field.RestingFab
 import io.github.marciorf.openmic.field.TextClipboard
@@ -83,6 +84,9 @@ class FieldService : AccessibilityService() {
 
     /** The last one that said it got the focus, or that a search found with it. */
     private var lastFocused: AccessibilityNodeInfo? = null
+
+    /** How many inputs the apps have started. */
+    private var inputs = 0
 
     /** The field of the last insertion, while the dev variant follows its changes. */
     private var followed: Pair<AccessibilityNodeInfo, NodeField>? = null
@@ -159,6 +163,8 @@ class FieldService : AccessibilityService() {
     override fun onCreateInputMethod(): InputMethod = object : InputMethod(this) {
         override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
             super.onStartInput(attribute, restarting)
+            // Also when it restarts: a web page is one view, and does that in each of its fields.
+            inputs++
             fieldMayHaveChanged()
         }
     }
@@ -221,22 +227,24 @@ class FieldService : AccessibilityService() {
 
     private fun connectDictation(core: CoreService) {
         val sounds = AndroidSounds(scope) { AppLog.warning(it) }
-        val platform = AndroidDictation(this, core.keyVault::read, ::originField, clipboard, core::hasSounds, sounds)
+        val platform = AndroidDictation(this, core::hasKey, core.groqKey::onRefused, ::originField, clipboard, core::hasSounds, sounds)
         val dictation = Dictation(scope, platform, core.recorder, core.speechToText, SinceBoot) { AppLog.info(it) }
         this.dictation = dictation
         this.core = core
         refreshFab()
         scope.launch { core.fabHeight.current.collect { resting?.onHeight(it) } }
         scope.launch {
-            try {
-                dictation.widget.collect { widget ->
-                    window?.show(widget)
-                    core.show((widget as? Widget.Shown)?.state ?: WidgetState.Fab)
-                    fabState.value = when (widget) {
-                        is Widget.Shown -> widget.at
-                        is Widget.Hidden -> Fab.Hidden(widget.reason)
-                    }
+            dictation.widget.collect { widget ->
+                window?.show(widget)
+                fabState.value = when (widget) {
+                    is Widget.Shown -> widget.at
+                    is Widget.Hidden -> Fab.Hidden(widget.reason)
                 }
+            }
+        }
+        scope.launch {
+            try {
+                dictation.progress.collect { core.show(it) }
             } finally {
                 core.show(WidgetState.Fab)
             }
@@ -247,10 +255,11 @@ class FieldService : AccessibilityService() {
     /** The field where the user is now, for a Ditado that starts. */
     private fun originField(): OriginField? {
         val node = fieldInFocus() ?: return null
+        val origin = inputFocus(node)
         val field = NodeField(
             node,
             clipboard,
-            hasFocus = { fieldInFocus() == node },
+            hasFocus = { fieldInFocus()?.let(::inputFocus)?.isStillIn(origin) == true },
             editorInputType = { editorInputType(node) },
         ) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) null else editor(node)?.currentInputConnection
@@ -261,6 +270,9 @@ class FieldService : AccessibilityService() {
             override suspend fun insert(text: String) = insertIn(node, field, text)
         }
     }
+
+    private fun inputFocus(node: AccessibilityNodeInfo) =
+        InputFocus(node, node.isEditable, inputs.takeIf { editorInputType(node) != null })
 
     /** False when the text did not go in. */
     private suspend fun insertIn(node: AccessibilityNodeInfo, field: NodeField, text: String): Boolean {

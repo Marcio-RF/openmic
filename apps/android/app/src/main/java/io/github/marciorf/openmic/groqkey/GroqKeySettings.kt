@@ -53,6 +53,12 @@ class GroqKeySettings(
         if (saved is Saved.Key) check(saved.last4)
     }
 
+    /** Groq did not take the saved key in a Ditado. It says nothing against a check in progress, which is newer. */
+    fun onRefused() {
+        val saved = state.value.saved
+        if (saved is Saved.Key && !state.value.busy) show(saved.copy(check = KeyState.Refused))
+    }
+
     private suspend fun check(last4: String) {
         show(Saved.Key(last4, Check.Checking))
         val saved = try {

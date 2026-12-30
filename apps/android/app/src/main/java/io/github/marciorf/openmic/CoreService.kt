@@ -61,8 +61,11 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.decodeFromJsonElement
 
 /**
- * The foreground service that keeps the only instance of the core alive. It
- * runs with or without a screen, and the screens call the core through it.
+ * The foreground service with all that the app has only one of: the core, the
+ * vault of the Chave Groq and what the settings show of it, the recorder, and
+ * the settings that a Ditado and the FAB use. It has the type of the microphone
+ * while one is open, and its notification tells what the Ditado does. It runs
+ * with or without a screen: the screens and [FieldService] get to these through it.
  */
 class CoreService : Service() {
     private val startedAt = SystemClock.elapsedRealtime()
@@ -70,9 +73,8 @@ class CoreService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var core: Deferred<Core>
 
-    /** The key itself goes only to the HTTP adapter. */
-    lateinit var keyVault: KeyVault
-        private set
+    /** The key itself goes only to the HTTP adapter, and its last 4 characters to the settings. */
+    private lateinit var keyVault: KeyVault
 
     /** Records in the foreground, with the notification that Android asks for. */
     lateinit var recorder: Recorder
@@ -134,9 +136,7 @@ class CoreService : Service() {
             val system = SystemAdapter { Resources.getSystem().configuration.locales[0] }
             Core.load(bundle, Ports(http, storage, System::currentTimeMillis, system))
         }
-        speechToText = CoreSpeechToText(scope, { AppLog.error(it) }) { operation, input, isCancelled ->
-            core.await().call(operation, input, isCancelled)
-        }
+        speechToText = CoreSpeechToText(scope, { AppLog.error(it) }, ::call)
         if (resources.getBoolean(R.bool.diagnostics)) checkPorts()
         inBackground("refreshModels", "The models file could not be read")
         // It deletes the Ditados that are too old.
@@ -171,8 +171,15 @@ class CoreService : Service() {
         super.onDestroy()
     }
 
-    /** Calls an operation of the core, after it loads. */
-    suspend fun call(operation: String, input: JsonElement = JsonNull): JsonElement = core.await().call(operation, input)
+    /** Calls an operation of the core, after it loads. See [Core.call]. */
+    suspend fun call(
+        operation: String,
+        input: JsonElement = JsonNull,
+        isCancelled: () -> Boolean = { false },
+    ): JsonElement = core.await().call(operation, input, isCancelled)
+
+    /** Throws when Android cannot read the key. */
+    suspend fun hasKey(): Boolean = keyVault.hasKey()
 
     /**
      * Makes the core use HTTP, storage and the clock. The result goes to
@@ -284,6 +291,7 @@ class CoreService : Service() {
     }
 
     private fun notification(): Notification {
+        val texts = inAppLanguage()
         val open = PendingIntent.getActivity(
             this,
             0,
@@ -292,7 +300,7 @@ class CoreService : Service() {
         )
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_mic)
-            .setContentTitle(getString(title))
+            .setContentTitle(texts.getString(title))
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
