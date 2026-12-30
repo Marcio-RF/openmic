@@ -7,5 +7,5 @@
     android:accessibilityFlags="flagRetrieveInteractiveWindows|flagInputMethodEditor"
     android:canRetrieveWindowContent="true"
     android:description="@string/field_service_description"
-    android:settingsActivity="io.github.marciorf.openmic.diagnostics.DiagnosticsActivity"
+    android:settingsActivity="io.github.marciorf.openmic.settings.SettingsActivity"
     android:summary="@string/field_service_summary" />

@@ -77,8 +77,8 @@ class HttpAdapter(
                 if (part.value != null) {
                     addFormDataPart(part.name, part.value)
                 } else {
-                    val file = file(part.fileRef.orEmpty())
-                    addFormDataPart(part.name, file.name, file.asRequestBody(BYTES))
+                    // Groq tells the format by the extension, which the reference does not have.
+                    addFormDataPart(part.name, "audio.wav", file(part.fileRef.orEmpty()).asRequestBody(WAV))
                 }
             }
         }.build()
@@ -129,7 +129,7 @@ class HttpAdapter(
         val GROQ = "https://api.groq.com".toHttpUrl()
         val ADAPTER_HEADERS = setOf("authorization", "host")
         val JSON = "application/json".toMediaType()
-        val BYTES = "application/octet-stream".toMediaType()
+        val WAV = "audio/wav".toMediaType()
 
         fun HttpUrl.hasSameOriginAs(other: HttpUrl) =
             scheme == other.scheme && host == other.host && port == other.port

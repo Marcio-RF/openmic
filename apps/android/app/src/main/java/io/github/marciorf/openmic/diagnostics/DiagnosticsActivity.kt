@@ -153,7 +153,7 @@ private fun CoreSection(diagnostics: Diagnostics?, startRefused: Boolean, onChec
 /** The result of a check, one line for each port. */
 fun Context.summary(check: Diagnostics.Check): String = when (check) {
     Diagnostics.Check.Running -> getString(R.string.diagnostics_checking)
-    is Diagnostics.Check.Failed -> getString(R.string.diagnostics_failed, check.message)
+    is Diagnostics.Check.Failed -> getString(R.string.diagnostics_failed, check.kinds)
     is Diagnostics.Check.Done -> with(check.result) {
         listOf(
             getString(R.string.diagnostics_checked, time(check.finishedAt), check.tookMs),

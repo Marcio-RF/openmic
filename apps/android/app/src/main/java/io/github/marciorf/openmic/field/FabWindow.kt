@@ -9,6 +9,7 @@ import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import android.widget.ImageView
 import io.github.marciorf.openmic.R
+import io.github.marciorf.openmic.dictation.DictationState
 
 /**
  * The window of the FAB. An accessibility overlay needs no permission to
@@ -21,16 +22,31 @@ class FabWindow(private val service: AccessibilityService, onClick: () -> Unit) 
     private val windows = service.getSystemService(WindowManager::class.java)
     private var shown: Fab.Shown? = null
 
+    private val circle = GradientDrawable().apply { shape = GradientDrawable.OVAL }
     private val view = ImageView(service).apply {
         val padding = service.resources.getDimensionPixelSize(R.dimen.fab_padding)
         setPadding(padding, padding, padding, padding)
         setImageResource(R.drawable.ic_mic)
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(service.getColor(R.color.icon_background))
-        }
-        contentDescription = service.getString(R.string.fab_insert_test_text)
+        background = circle
         setOnClickListener { onClick() }
+    }
+
+    init {
+        show(DictationState.IDLE)
+    }
+
+    /** Until the Widget comes, the color and the description of the FAB say what the Ditado does. */
+    fun show(dictation: DictationState) {
+        val recording = dictation == DictationState.RECORDING
+        circle.setColor(service.getColor(if (recording) R.color.fab_recording else R.color.icon_background))
+        view.alpha = if (dictation == DictationState.PROCESSING) 0.5f else 1f
+        view.contentDescription = service.getString(
+            when (dictation) {
+                DictationState.IDLE, DictationState.STARTING -> R.string.fab_idle
+                DictationState.RECORDING -> R.string.fab_recording
+                DictationState.PROCESSING -> R.string.fab_processing
+            },
+        )
     }
 
     fun update(fab: Fab) {

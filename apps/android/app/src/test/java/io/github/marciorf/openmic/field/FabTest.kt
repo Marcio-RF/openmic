@@ -60,4 +60,16 @@ class FabTest {
             fab(keyboard, container.copy(editorInputType = InputType.TYPE_CLASS_TEXT), size = 150, margin = 40),
         )
     }
+
+    @Test
+    fun `during a Ditado, a FAB that would hide stays where it was, or nobody could conclude it`() {
+        val before = Fab.Shown(x = 890, y = 1310)
+        val moved = Fab.Shown(x = 890, y = 900)
+
+        for (reason in listOf(KEYBOARD_CLOSED, NO_FIELD, SECRET_FIELD)) {
+            assertEquals(before, Fab.Hidden(reason).duringDictation(before))
+        }
+        assertEquals(moved, moved.duringDictation(before))
+        assertEquals(Fab.Hidden(NO_FIELD), Fab.Hidden(NO_FIELD).duringDictation(Fab.Hidden(KEYBOARD_CLOSED)))
+    }
 }

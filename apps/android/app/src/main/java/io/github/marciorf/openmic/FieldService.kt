@@ -3,20 +3,29 @@ package io.github.marciorf.openmic
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.InputMethod
 import android.content.ClipboardManager
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.ServiceConnection
 import android.graphics.Rect
 import android.os.Build
+import android.os.IBinder
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inputmethod.EditorInfo
 import androidx.annotation.RequiresApi
+import io.github.marciorf.openmic.core.kinds
 import io.github.marciorf.openmic.diagnostics.InsertionAttempt
+import io.github.marciorf.openmic.dictation.AndroidDictation
+import io.github.marciorf.openmic.dictation.Dictation
+import io.github.marciorf.openmic.dictation.DictationState
 import io.github.marciorf.openmic.field.Bounds
 import io.github.marciorf.openmic.field.Fab
 import io.github.marciorf.openmic.field.FabWindow
 import io.github.marciorf.openmic.field.NodeField
+import io.github.marciorf.openmic.field.duringDictation
 import io.github.marciorf.openmic.field.fab
 import io.github.marciorf.openmic.field.focusedFieldInside
 import io.github.marciorf.openmic.field.insert
@@ -36,31 +45,50 @@ import kotlinx.coroutines.launch
 
 /**
  * The Accessibility Service: it shows the FAB while the keyboard is open, and
- * a touch on the FAB writes a fixed text in the field in focus and reads it.
- * The decisions are in the package `field`; this class only connects them to
- * Android.
+ * puts the text of a Ditado in the field in focus. The decisions are in the
+ * packages `field` and `dictation`; this class only connects them to Android.
  */
 class FieldService : AccessibilityService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var fabWindow: FabWindow? = null
     private var recheck: Job? = null
-    private var insertion: Job? = null
+
+    /** Null until [CoreService] is there. It ends with this service, and a Ditado in progress is then cancelled. */
+    private var dictation: Dictation? = null
+
+    /** Keeps the core loaded also without a screen, and after the phone restarts. */
+    private val connection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName, binder: IBinder) =
+            connectDictation((binder as CoreService.LocalBinder).service)
+
+        // It is in this same process, so they end together.
+        override fun onServiceDisconnected(name: ComponentName) = Unit
+    }
 
     /** The last one that said it got the focus, or that a search found with it. */
     private var lastFocused: AccessibilityNodeInfo? = null
 
-    /** The field of the last attempt, while the app follows its changes. */
+    /** The field of the last insertion, while the dev variant follows its changes. */
     private var followed: Pair<AccessibilityNodeInfo, NodeField>? = null
 
     override fun onServiceConnected() {
         fabWindow = FabWindow(this, ::onFabClick)
         enabledState.value = true
         Log.i(TAG, "The Accessibility Service started")
+        bindService(Intent(this, CoreService::class.java), connection, Context.BIND_AUTO_CREATE)
+        try {
+            CoreService.start(this)
+        } catch (error: IllegalStateException) {
+            // It runs anyway, and comes to the foreground at the first Ditado.
+            Log.w(TAG, "The service will start in the foreground later: ${error.kinds()}")
+        }
         refreshFab()
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
         scope.cancel()
+        dictation = null
+        unbindService(connection)
         fabWindow?.update(SERVICE_OFF)
         fabWindow = null
         fabState.value = SERVICE_OFF
@@ -102,7 +130,8 @@ class FieldService : AccessibilityService() {
         val fabWindow = fabWindow ?: return
         val keyboard = keyboard()
         val node = if (keyboard == null) null else fieldInFocus()
-        val now = fab(keyboard, node?.toFocusedField(editorInputType(node)), fabWindow.size, fabWindow.margin)
+        val resting = fab(keyboard, node?.toFocusedField(editorInputType(node)), fabWindow.size, fabWindow.margin)
+        val now = if (isDictating) resting.duringDictation(before = fabState.value) else resting
         fabWindow.update(now)
         if (now != fabState.value) Log.i(TAG, "FAB: $now, app=${node?.packageName}")
         fabState.value = now
@@ -137,12 +166,37 @@ class FieldService : AccessibilityService() {
         it.currentInputStarted && it.currentInputEditorInfo?.packageName == node.packageName?.toString()
     }
 
+    private val isDictating get() = dictation?.state?.value.let { it != null && it != DictationState.IDLE }
+
+    private fun connectDictation(core: CoreService) {
+        val platform = AndroidDictation(this, core.keyVault::read, ::insertInFocus)
+        val dictation = Dictation(scope, platform, core.recorder, core.speechToText) { Log.i(TAG, it) }
+        this.dictation = dictation
+        scope.launch {
+            try {
+                dictation.state.collect {
+                    core.show(it)
+                    fabWindow?.show(it)
+                    // The rule of the keyboard only holds at rest.
+                    refreshFab()
+                }
+            } finally {
+                core.show(DictationState.IDLE)
+            }
+        }
+    }
+
     private fun onFabClick() {
-        if (insertion?.isActive == true) return
+        // Null for a moment after this service starts.
+        val dictation = dictation ?: return
         // The field can have changed since the FAB showed up.
         refreshFab()
-        if (fabState.value !is Fab.Shown) return
-        val node = fieldInFocus() ?: return
+        if (fabState.value is Fab.Shown) dictation.onFabClick()
+    }
+
+    /** False when the text did not go in. */
+    private suspend fun insertInFocus(text: String): Boolean {
+        val node = fieldInFocus() ?: return false
         val field = NodeField(
             node,
             getSystemService(ClipboardManager::class.java),
@@ -152,19 +206,20 @@ class FieldService : AccessibilityService() {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) null else editor(node)?.currentInputConnection
         }
         followed = null
-        insertion = scope.launch {
-            val result = insert(TEST_TEXT, field)
-            if (result == null) {
-                Log.i(TAG, "The insertion stopped: the field became secret")
-                attemptState.value = null
-                refreshFab()
-                return@launch
-            }
-            val attempt = InsertionAttempt(node.packageName?.toString().orEmpty(), System.currentTimeMillis(), result)
+        attemptState.value = null
+        val result = insert(text, field)
+        if (result == null) {
+            Log.i(TAG, "The insertion stopped: the field is secret")
+            return false
+        }
+        val attempt = InsertionAttempt(node.packageName?.toString().orEmpty(), System.currentTimeMillis(), result)
+        Log.i(TAG, "$attempt")
+        // It has the text of a field, and only the screen of the dev variant shows it.
+        if (resources.getBoolean(R.bool.diagnostics)) {
             attemptState.value = attempt
             followed = node to field
-            Log.i(TAG, "$attempt")
         }
+        return result.wentIn
     }
 
     private fun follow() {
@@ -184,9 +239,6 @@ class FieldService : AccessibilityService() {
     companion object {
         private const val TAG = "OpenMic"
 
-        /** Accents, more than one sentence, and nothing personal. */
-        private const val TEST_TEXT = "Amanhã às três há reunião. O João leva o relatório, e a Conceição traz o café."
-
         private val SERVICE_OFF = Fab.Hidden(Fab.Reason.SERVICE_OFF)
 
         private val enabledState = MutableStateFlow(false)
@@ -199,7 +251,7 @@ class FieldService : AccessibilityService() {
         /** Whether the FAB shows now, and why not. */
         val fab: StateFlow<Fab> = fabState.asStateFlow()
 
-        /** The last touch of the FAB. It stays only in memory and while the service is on, because it has the text of a field. */
+        /** The last insertion, in the dev variant. It stays only in memory and while the service is on, because it has the text of a field. */
         val lastAttempt: StateFlow<InsertionAttempt?> = attemptState.asStateFlow()
     }
 }

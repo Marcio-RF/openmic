@@ -17,6 +17,18 @@ import org.junit.Test
 
 class InsertionTest {
     @Test
+    fun `the text counts as inserted unless every way failed`() {
+        fun wentIn(vararg results: Insertion.Result) =
+            Insertion(results.mapIndexed { index, result -> Try(InsertionPath.entries[index], result) }, null).wentIn
+
+        assertEquals(true, wentIn(WORKED))
+        assertEquals(true, wentIn(REFUSED, NO_EFFECT, WORKED))
+        assertEquals("reading did not say that it is missing", true, wentIn(REFUSED, UNCONFIRMED))
+        assertEquals(false, wentIn(REFUSED, REFUSED, REFUSED))
+        assertEquals(false, wentIn(REFUSED, REFUSED, NO_EFFECT))
+    }
+
+    @Test
     fun `the text goes in at the cursor, and nothing else is tried`() = runTest {
         val field = FakeField("Oi, tudo bem", cursor = 3)
 
