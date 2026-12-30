@@ -28,6 +28,9 @@ class CircleView(context: Context) : View(context) {
     private val mic = icon(R.drawable.ic_mic)
     private val micOff = icon(R.drawable.ic_mic_off)
     private val check = icon(R.drawable.ic_check)
+    private val clipboard = icon(R.drawable.ic_clipboard)
+    private val info = icon(R.drawable.ic_info)
+    private val lock = icon(R.drawable.ic_lock)
 
     /** False when the user turned the animations of the device off. */
     private val moves get() = ValueAnimator.areAnimatorsEnabled()
@@ -73,6 +76,10 @@ class CircleView(context: Context) : View(context) {
                 canvas.drawCircle(23f, R.color.widget_surface)
                 canvas.drawIcon(state.notice.icon, 24f, android.R.color.white)
             }
+            is WidgetState.Failed -> {
+                canvas.drawCircle(23f, R.color.widget_error)
+                canvas.drawText("!", 22f, android.R.color.white)
+            }
         }
     }
 
@@ -102,15 +109,18 @@ class CircleView(context: Context) : View(context) {
         }
     }
 
-    /** Such as `0:30`. Its size does not follow that of the text of the device, or it would not fit. */
-    private fun Canvas.drawCountdown(seconds: Int) {
+    /** Such as `0:30`. */
+    private fun Canvas.drawCountdown(seconds: Int) =
+        drawText(String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60), 19f, R.color.widget_ending)
+
+    /** In the middle. The [size] is in dp and does not follow that of the text of the device, or it would not fit. */
+    private fun Canvas.drawText(text: String, size: Float, @ColorRes color: Int) {
         paint.style = Paint.Style.FILL
-        paint.color = context.getColor(R.color.widget_ending)
+        paint.color = context.getColor(color)
         paint.typeface = Typeface.DEFAULT_BOLD
         paint.fontFeatureSettings = "tnum"
         paint.textAlign = Paint.Align.CENTER
-        paint.textSize = dp(19f)
-        val text = String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
+        paint.textSize = dp(size)
         drawText(text, width / 2f, height / 2f - (paint.ascent() + paint.descent()) / 2, paint)
     }
 
@@ -150,7 +160,10 @@ class CircleView(context: Context) : View(context) {
 
     private val Notice.icon: Drawable
         get() = when (this) {
+            Notice.COPIED, Notice.COPIED_WITHOUT_CLEANUP -> clipboard
+            Notice.PASSWORD_FIELD -> lock
             Notice.NOTHING_HEARD -> micOff
+            Notice.END_MISSING, Notice.INSERTED_WITHOUT_CLEANUP, Notice.CLEANUP_UNAVAILABLE -> info
         }
 
     private fun icon(@DrawableRes icon: Int): Drawable = checkNotNull(context.getDrawable(icon)).mutate()

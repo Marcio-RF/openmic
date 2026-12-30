@@ -32,6 +32,8 @@ class Audio(
     val durationMs: Long,
     /** How loud the voice got, in dBFS. */
     val loudnessDb: Int,
+    /** Why the recording has no end, if it broke before that. */
+    val cutBy: Exception? = null,
 ) : AutoCloseable {
     /** What the core calls it. The HTTP adapter finds the file by it. */
     val reference: String get() = file.name
@@ -46,8 +48,9 @@ interface SpeechRecorder {
     /**
      * Records until [stop] completes, and calls [onStarted] once the microphone
      * is open and [onLevel] 20 times a second, from 0 (silence) to 1 (loud).
-     * Both come in any thread. Nothing of the recording is left if this throws
-     * or is cancelled.
+     * Both come in any thread. If it breaks before that, the audio has what was
+     * heard until then. Nothing of the recording is left if this throws or is
+     * cancelled.
      */
     suspend fun record(
         stop: Job,
@@ -66,8 +69,10 @@ class Recorder(private val folder: File, private val microphone: Microphone) : S
         val file = File(folder, "recording-${lastId.incrementAndGet()}")
         val meter = Meter(hasSound)
         try {
-            val samples = withContext(Dispatchers.IO) { write(file, stop, onStarted) { samples, count -> meter.push(samples, count, onLevel) } }
-            return Audio(file, samples * 1000 / SAMPLE_RATE, meter.loudnessDb)
+            val (samples, cutBy) = withContext(Dispatchers.IO) {
+                write(file, stop, onStarted) { samples, count -> meter.push(samples, count, onLevel) }
+            }
+            return Audio(file, samples * 1000 / SAMPLE_RATE, meter.loudnessDb, cutBy)
         } catch (error: Throwable) {
             // Also when it is cancelled after the last sample.
             file.delete()
@@ -75,8 +80,8 @@ class Recorder(private val folder: File, private val microphone: Microphone) : S
         }
     }
 
-    /** Gives how many samples the file has. */
-    private suspend fun write(file: File, stop: Job, onStarted: () -> Unit, onHeard: (ShortArray, Int) -> Unit): Long {
+    /** Gives how many samples the file has, and what broke the recording, if anything did. */
+    private suspend fun write(file: File, stop: Job, onStarted: () -> Unit, onHeard: (ShortArray, Int) -> Unit): Pair<Long, Exception?> {
         val capture = try {
             microphone.open()
         } catch (error: Exception) {
@@ -87,13 +92,19 @@ class Recorder(private val folder: File, private val microphone: Microphone) : S
             WavFile(file).use { wav ->
                 onStarted()
                 val samples = ShortArray(PIECE)
-                while (!stop.isCompleted) {
+                var cutBy: Exception? = null
+                while (!stop.isCompleted && cutBy == null) {
                     currentCoroutineContext().ensureActive()
-                    val count = capture.read(samples)
-                    wav.write(samples, count)
-                    onHeard(samples, count)
+                    try {
+                        val count = capture.read(samples)
+                        wav.write(samples, count)
+                        onHeard(samples, count)
+                    } catch (error: Exception) {
+                        // Another app took the microphone, or the disk is full.
+                        cutBy = error
+                    }
                 }
-                wav.samples
+                wav.samples to cutBy
             }
         }
     }

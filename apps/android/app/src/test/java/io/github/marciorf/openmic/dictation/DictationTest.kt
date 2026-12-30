@@ -4,10 +4,12 @@ import io.github.marciorf.openmic.field.Fab
 import io.github.marciorf.openmic.field.Fab.Reason.KEYBOARD_CLOSED
 import io.github.marciorf.openmic.field.Fab.Reason.SECRET_FIELD
 import io.github.marciorf.openmic.widget.Notice
+import io.github.marciorf.openmic.widget.Problem
 import io.github.marciorf.openmic.widget.Widget
 import io.github.marciorf.openmic.widget.WidgetState
 import io.github.marciorf.openmic.widget.WidgetState.Done
 import io.github.marciorf.openmic.widget.WidgetState.Ending
+import io.github.marciorf.openmic.widget.WidgetState.Failed
 import io.github.marciorf.openmic.widget.WidgetState.Processing
 import io.github.marciorf.openmic.widget.WidgetState.Recording
 import io.github.marciorf.openmic.widget.WidgetState.Told
@@ -46,6 +48,9 @@ class DictationTest {
     /** What the core answers. */
     private var answer: suspend () -> DictationResult = { DictationResult.Text(SAID) }
     private var timesAsked = 0
+
+    /** The last audio that the core got. */
+    private var audioAsked: String? = null
 
     // The course of a Ditado.
 
@@ -104,13 +109,19 @@ class DictationTest {
     }
 
     @Test
-    fun `without the permission of the microphone nothing is recorded, and the app asks for it`() = test { dictation ->
+    fun `without the permission of the microphone nothing is recorded, and the error leads to it`() = test { dictation ->
         platform.mayRecord = false
 
         dictation.onTouch()
 
-        assertEquals(listOf("ask for microphone"), platform.events)
         assertEquals(0, recorder.timesAsked)
+        assertEquals(Failed(Problem.Microphone), dictation.state)
+        assertEquals(emptyList<String>(), platform.events)
+        advanceTimeBy(600_000)
+        assertEquals(Failed(Problem.Microphone), dictation.state)
+
+        dictation.onAct()
+        assertEquals(listOf("open microphone settings"), platform.events)
         assertEquals(WidgetState.Fab, dictation.state)
     }
 
@@ -121,7 +132,7 @@ class DictationTest {
         val inserted = CompletableDeferred<Boolean>()
         var timesRead = 0
         platform.hasKey = { timesRead++; key.await() }
-        platform.insert = { inserted.await() }
+        platform.field?.insert = { inserted.await() }
         answer = { answered.await() }
 
         repeat(2) { dictation.onTouch() }
@@ -201,7 +212,7 @@ class DictationTest {
     @Test
     fun `once the text is on its way to the field, nothing cancels it`() = test { dictation ->
         val inserted = CompletableDeferred<Boolean>()
-        platform.insert = { inserted.await() }
+        platform.field?.insert = { inserted.await() }
         dictation.onTouch()
         dictation.onFinish()
         assertEquals(Processing(canCancel = false), dictation.state)
@@ -315,21 +326,402 @@ class DictationTest {
     // What fails.
 
     @Test
-    fun `what the core answers without a text is told to the user`() = test { dictation ->
-        for ((result, expected) in listOf(
-            DictationResult.NoConnection to "tell NO_CONNECTION",
-            DictationResult.RateLimited(120.0) to "tell RATE_LIMITED",
-            DictationResult.KeyRefused to "tell KEY_REFUSED",
+    fun `what the core answers without a text is an error that stays, with the audio`() = test { dictation ->
+        for ((result, problem) in listOf(
+            DictationResult.NoConnection to Problem.NoConnection,
+            DictationResult.RateLimited(null) to Problem.RateLimited(minutes = null),
+            DictationResult.KeyRefused to Problem.KeyRefused(),
             // It was there when the Ditado started.
-            DictationResult.KeyMissing to "open key settings",
-            DictationResult.Unavailable(503) to "tell UNAVAILABLE",
+            DictationResult.KeyMissing to Problem.KeyRefused(),
+            DictationResult.Unavailable(503) to Problem.Unavailable,
         )) {
-            platform.events.clear()
             answer = { result }
             dictation.dictate()
-            assertEquals("$result", listOf(expected), platform.events)
-            assertEquals("$result", WidgetState.Fab, dictation.state)
-            assertEquals("$result", emptyList<String>(), recorder.files)
+            assertEquals(Failed(problem), dictation.state)
+            advanceTimeBy(600_000)
+            assertEquals(Failed(problem), dictation.state)
+            // Only the last one.
+            assertEquals("$result", listOf("recording-${recorder.timesAsked}"), recorder.files)
+            assertEquals("$result", emptyList<String>(), platform.events)
+        }
+    }
+
+    @Test
+    fun `trying again asks the core about the same audio, and the text goes in the same field`() = test { dictation ->
+        dictation.failWith(DictationResult.NoConnection)
+        val origin = platform.field
+        val answered = CompletableDeferred<DictationResult>()
+        answer = { answered.await() }
+
+        dictation.onAct()
+        assertEquals(Processing(canCancel = true), dictation.state)
+        assertEquals("recording-1", audioAsked)
+        platform.field = FakeField()
+        answered.complete(DictationResult.Text(SAID))
+
+        assertEquals(listOf("insert $SAID"), platform.events)
+        assertEquals(1, origin?.timesUsed)
+        assertEquals(Done, dictation.state)
+        assertEquals(emptyList<String>(), recorder.files)
+        assertEquals(1, recorder.timesAsked)
+        advanceTimeBy(801)
+        assertEquals(WidgetState.Fab, dictation.state)
+    }
+
+    @Test
+    fun `trying again can fail for another reason, and then again be tried`() = test { dictation ->
+        dictation.failWith(DictationResult.NoConnection)
+
+        answer = { DictationResult.Unavailable(500) }
+        dictation.onAct()
+        assertEquals(Failed(Problem.Unavailable), dictation.state)
+        assertEquals(listOf("recording-1"), recorder.files)
+
+        answer = { DictationResult.Text(SAID) }
+        dictation.onAct()
+        assertEquals(Done, dictation.state)
+        assertEquals(emptyList<String>(), recorder.files)
+    }
+
+    @Test
+    fun `cancelling another try goes back to the error, with its audio`() = test { dictation ->
+        dictation.failWith(DictationResult.NoConnection)
+        answer = { awaitCancellation() }
+        dictation.onAct()
+
+        dictation.onCancel()
+
+        runCurrent()
+        assertEquals(Failed(Problem.NoConnection), dictation.state)
+        assertEquals(listOf("recording-1"), recorder.files)
+    }
+
+    @Test
+    fun `an audio in which another try hears nothing is not kept`() = test { dictation ->
+        dictation.failWith(DictationResult.NoConnection)
+        answer = { DictationResult.Text("") }
+
+        dictation.onAct()
+
+        assertEquals(NOTHING_HEARD, dictation.state)
+        assertEquals(emptyList<String>(), recorder.files)
+        advanceTimeBy(4_001)
+        assertEquals(WidgetState.Fab, dictation.state)
+    }
+
+    @Test
+    fun `discarding the error deletes the audio`() = test { dictation ->
+        dictation.failWith(DictationResult.NoConnection)
+
+        dictation.onDiscard()
+
+        assertEquals(WidgetState.Fab, dictation.state)
+        assertEquals(emptyList<String>(), recorder.files)
+        assertEquals(1, timesAsked)
+    }
+
+    @Test
+    fun `the buttons of the error do nothing in any other state`() = test { dictation ->
+        fun touchBoth() {
+            dictation.onAct()
+            dictation.onDiscard()
+        }
+        touchBoth()
+        assertEquals(WidgetState.Fab, dictation.state)
+        dictation.failWith(DictationResult.NoConnection)
+        dictation.onTouch()
+
+        touchBoth()
+
+        assertEquals(Recording, dictation.state)
+        assertEquals(setOf("recording-1", "recording-2"), recorder.files.toSet())
+        assertEquals(1, timesAsked)
+    }
+
+    @Test
+    fun `another Ditado that is concluded deletes the audio of the error, and one that is not leaves it`() = test { dictation ->
+        dictation.failWith(DictationResult.NoConnection)
+
+        dictation.onTouch()
+        assertEquals(Recording, dictation.state)
+        dictation.onCancel()
+        runCurrent()
+        assertEquals(Failed(Problem.NoConnection), dictation.state)
+        assertEquals(listOf("recording-1"), recorder.files)
+
+        recorder.loudnessDb = -60
+        dictation.dictate()
+        assertEquals(NOTHING_HEARD, dictation.state)
+        advanceTimeBy(4_001)
+        assertEquals(Failed(Problem.NoConnection), dictation.state)
+        assertEquals(listOf("recording-1"), recorder.files)
+
+        allWorks()
+        dictation.dictate()
+        assertEquals(Done, dictation.state)
+        assertEquals(emptyList<String>(), recorder.files)
+        advanceTimeBy(801)
+        assertEquals(WidgetState.Fab, dictation.state)
+    }
+
+    @Test
+    fun `an error without an audio does not take away the audio of the one before`() = test { dictation ->
+        dictation.failWith(DictationResult.NoConnection)
+        recorder.opening = { throw MicrophoneException(IOException()) }
+
+        dictation.onTouch()
+        assertEquals(Failed(Problem.Microphone), dictation.state)
+        dictation.onDiscard()
+
+        assertEquals(Failed(Problem.NoConnection), dictation.state)
+        assertEquals(listOf("recording-1"), recorder.files)
+    }
+
+    @Test
+    fun `the time until Groq takes requests again is in minutes, rounded up, and goes down`() = test { dictation ->
+        dictation.failWith(DictationResult.RateLimited(130.0))
+        assertEquals(Failed(Problem.RateLimited(minutes = 3)), dictation.state)
+
+        for ((wait, minutes) in listOf(9_999L to 3, 2L to 2, 59_998L to 2, 2L to 1, 59_998L to 1, 2L to null)) {
+            advanceTimeBy(wait)
+            assertEquals(Failed(Problem.RateLimited(minutes)), dictation.state)
+        }
+        // The app never tries again by itself.
+        advanceTimeBy(600_000)
+        assertEquals(1, timesAsked)
+        assertEquals(listOf("recording-1"), recorder.files)
+    }
+
+    @Test
+    fun `a limit that is already over has no time`() = test { dictation ->
+        dictation.failWith(DictationResult.RateLimited(0.0))
+
+        assertEquals(Failed(Problem.RateLimited(minutes = null)), dictation.state)
+    }
+
+    @Test
+    fun `the time of the limit also goes down while the error is not on the screen`() = test { dictation ->
+        dictation.failWith(DictationResult.RateLimited(130.0))
+        dictation.onTouch()
+        advanceTimeBy(30_000)
+        assertEquals(Recording, dictation.state)
+
+        dictation.onCancel()
+
+        assertEquals(Failed(Problem.RateLimited(minutes = 2)), dictation.state)
+    }
+
+    @Test
+    fun `from a refused key to the settings and back, the audio waits, and can then be tried again`() = test { dictation ->
+        dictation.failWith(DictationResult.KeyRefused)
+
+        dictation.onAct()
+        assertEquals(listOf("open key settings"), platform.events)
+        assertEquals(1, timesAsked)
+        // Not over the settings, which are still on their way.
+        dictation.onFab(HIGHER)
+        assertEquals(WidgetState.Fab, dictation.state)
+        dictation.onFab(CLOSED)
+        dictation.onFab(Fab.Hidden(SECRET_FIELD))
+        assertEquals(Widget.Hidden(SECRET_FIELD), dictation.widget.value)
+
+        dictation.onFab(PLACE)
+        assertEquals(Widget.Shown(PLACE, Failed(Problem.KeyRefused(wasInSettings = true))), dictation.widget.value)
+        assertEquals(listOf("recording-1"), recorder.files)
+
+        answer = { DictationResult.KeyRefused }
+        dictation.onAct()
+        assertEquals("the key is still wrong", Failed(Problem.KeyRefused()), dictation.state)
+        // The keyboard is already closed.
+        dictation.onFab(CLOSED)
+        dictation.onAct()
+        dictation.onFab(PLACE)
+        answer = { DictationResult.Text(SAID) }
+        dictation.onAct()
+        assertEquals("insert $SAID", platform.events.last())
+        assertEquals(emptyList<String>(), recorder.files)
+    }
+
+    @Test
+    fun `when the text is not made and the key cannot be read, the error is about the key`() = test { dictation ->
+        answer = { throw IOException() }
+        for (broken in listOf<suspend () -> Boolean>({ false }, { throw IOException() })) {
+            dictation.onTouch()
+            platform.hasKey = broken
+            dictation.onFinish()
+
+            assertEquals(Failed(Problem.KeyRefused()), dictation.state)
+            platform.hasKey = { true }
+        }
+    }
+
+    @Test
+    fun `when the Accessibility Service ends, the audio of the error goes with it`() = test { dictation ->
+        dictation.failWith(DictationResult.NoConnection)
+        dictation.close()
+        assertEquals(emptyList<String>(), recorder.files)
+    }
+
+    @Test
+    fun `when the Accessibility Service ends during another try, no audio stays`() = test { dictation ->
+        dictation.failWith(DictationResult.NoConnection)
+        answer = { awaitCancellation() }
+        dictation.onAct()
+
+        dictation.close()
+
+        runCurrent()
+        assertEquals(emptyList<String>(), recorder.files)
+    }
+
+    // The field where the Ditado started, and the clipboard.
+
+    @Test
+    fun `the text goes to the field where the Ditado started, or to the clipboard`() = test { dictation ->
+        val origin = checkNotNull(platform.field)
+        dictation.onTouch()
+        // The user went to another one, and the first does not take it.
+        val other = FakeField()
+        platform.field = other
+        origin.insert = { false }
+
+        dictation.onFinish()
+
+        assertEquals(listOf("insert $SAID", "copy $SAID"), platform.events)
+        assertEquals(1, origin.timesUsed)
+        assertEquals(0, other.timesUsed)
+        assertEquals(Told(Notice.COPIED), dictation.state)
+        assertEquals(emptyList<String>(), recorder.files)
+        advanceTimeBy(4_001)
+        assertEquals(WidgetState.Fab, dictation.state)
+    }
+
+    @Test
+    fun `without a field, or with one that breaks, the text goes to the clipboard`() = test { dictation ->
+        platform.field = null
+        dictation.dictate()
+        assertEquals(listOf("copy $SAID"), platform.events)
+        assertEquals(Told(Notice.COPIED), dictation.state)
+
+        platform.events.clear()
+        platform.field = FakeField().also { it.insert = { throw IOException() } }
+        dictation.dictate()
+        assertEquals(listOf("copy $SAID"), platform.events.drop(1))
+        assertEquals(Told(Notice.COPIED), dictation.state)
+    }
+
+    @Test
+    fun `another try that finds the user elsewhere leaves the text in the clipboard`() = test { dictation ->
+        dictation.failWith(DictationResult.NoConnection)
+        platform.field?.insert = { false }
+        answer = { DictationResult.Text(SAID) }
+
+        dictation.onAct()
+
+        assertEquals("copy $SAID", platform.events.last())
+        assertEquals(Told(Notice.COPIED), dictation.state)
+        assertEquals(emptyList<String>(), recorder.files)
+    }
+
+    @Test
+    fun `a text that goes neither to the field nor to the clipboard is an error, with the audio`() = test { dictation ->
+        platform.field?.insert = { false }
+        platform.copy = { throw SecurityException() }
+
+        dictation.dictate()
+
+        assertEquals(Failed(Problem.TextLost), dictation.state)
+        assertEquals(listOf("recording-1"), recorder.files)
+        platform.copy = {}
+        dictation.onAct()
+        assertEquals(Told(Notice.COPIED), dictation.state)
+        assertEquals(emptyList<String>(), recorder.files)
+    }
+
+    @Test
+    fun `a Ditado never starts in a password field, and a notice says so`() = test { dictation ->
+        platform.field = FakeField(isSecret = true)
+        dictation.onTouch()
+        assertEquals(Told(Notice.PASSWORD_FIELD), dictation.state)
+        advanceTimeBy(4_001)
+        assertEquals(WidgetState.Fab, dictation.state)
+
+        // From the circle of an error, which is there without the FAB.
+        platform.field = FakeField()
+        dictation.failWith(DictationResult.NoConnection)
+        val asked = recorder.timesAsked
+        dictation.onFab(Fab.Hidden(SECRET_FIELD))
+        dictation.onTouch()
+        assertEquals(Widget.Shown(PLACE, Told(Notice.PASSWORD_FIELD)), dictation.widget.value)
+        advanceTimeBy(4_001)
+        assertEquals(Failed(Problem.NoConnection), dictation.state)
+        assertEquals(asked, recorder.timesAsked)
+        assertEquals(1, recorder.files.size)
+    }
+
+    // What the user has to know about a text.
+
+    @Test
+    fun `what the text did not have is told in notices, one after the other, which go away`() = test { dictation ->
+        val without = DictationResult.Warning.INSERTED_WITHOUT_CLEANUP
+        val unavailable = DictationResult.Warning.CLEANUP_UNAVAILABLE
+        for ((warnings, isCut, goesIn, expected) in listOf(
+            Case(listOf(without), false, true, listOf(Notice.INSERTED_WITHOUT_CLEANUP)),
+            // The second also says the first.
+            Case(listOf(without, unavailable), false, true, listOf(Notice.CLEANUP_UNAVAILABLE)),
+            Case(emptyList(), true, true, listOf(Notice.END_MISSING)),
+            Case(listOf(without), true, true, listOf(Notice.END_MISSING, Notice.INSERTED_WITHOUT_CLEANUP)),
+            Case(listOf(without), false, false, listOf(Notice.COPIED_WITHOUT_CLEANUP)),
+            Case(listOf(without, unavailable), false, false, listOf(Notice.COPIED, Notice.CLEANUP_UNAVAILABLE)),
+            Case(emptyList(), true, false, listOf(Notice.COPIED, Notice.END_MISSING)),
+        )) {
+            recorder.cutBy = if (isCut) IOException() else null
+            platform.field?.insert = { goesIn }
+            answer = { DictationResult.Text(SAID, warnings) }
+
+            dictation.dictate()
+
+            for (notice in expected) {
+                assertEquals("$expected", Told(notice), dictation.state)
+                advanceTimeBy(3_999)
+                assertEquals("$expected", Told(notice), dictation.state)
+                advanceTimeBy(2)
+            }
+            assertEquals("$expected", WidgetState.Fab, dictation.state)
+        }
+    }
+
+    @Test
+    fun `a recording that breaks goes on by itself with what was said until then`() = test { dictation ->
+        recorder.cutBy = IOException()
+        val answered = CompletableDeferred<DictationResult>()
+        answer = { answered.await() }
+
+        dictation.onTouch()
+
+        assertEquals(Processing(canCancel = true), dictation.state)
+        assertEquals(listOf(Sound.RECORDING_STARTED, Sound.RECORDING_FINISHED), platform.sounds)
+        answered.complete(DictationResult.Text(SAID))
+        assertEquals(listOf("insert $SAID"), platform.events)
+        assertEquals(Told(Notice.END_MISSING), dictation.state)
+    }
+
+    @Test
+    fun `a recording that breaks before anything was heard is an error, and there is nothing to try again`() = test { dictation ->
+        recorder.cutBy = IOException()
+        for ((durationMs, loudnessDb) in listOf(0L to -200, 2_000L to -60)) {
+            recorder.durationMs = durationMs
+            recorder.loudnessDb = loudnessDb
+
+            dictation.onTouch()
+
+            assertEquals(Failed(Problem.RecordingFailed), dictation.state)
+            assertEquals(emptyList<String>(), recorder.files)
+            assertEquals(0, timesAsked)
+            dictation.onAct()
+            assertEquals(Failed(Problem.RecordingFailed), dictation.state)
+            dictation.onDiscard()
+            assertEquals(WidgetState.Fab, dictation.state)
         }
     }
 
@@ -345,58 +737,81 @@ class DictationTest {
     }
 
     @Test
-    fun `a failure of any step is told, leaves no audio, and the next Ditado works`() = test { dictation ->
+    fun `a failure of any step is told, and the next Ditado works`() = test { dictation ->
         fun fails(): Nothing = throw IOException(SAID)
-        for ((expected, breaks) in listOf<Pair<String, () -> Unit>>(
-            "tell MICROPHONE" to { recorder.opening = { throw MicrophoneException(IOException(SAID)) } },
-            "tell RECORDING_FAILED" to { recorder.recording = { fails() } },
-            "tell RECORDING_FAILED" to { recorder.ending = { fails() } },
-            "tell UNAVAILABLE" to { answer = { fails() } },
-            "open key settings" to { platform.hasKey = { fails() } },
-            "insert $SAID, tell NOT_INSERTED" to { platform.insert = { fails() } },
-            "insert $SAID, tell NOT_INSERTED" to { platform.insert = { false } },
+        for ((expected, breaks) in listOf<Pair<Problem, () -> Unit>>(
+            Problem.Microphone to { recorder.opening = { throw MicrophoneException(IOException(SAID)) } },
+            Problem.RecordingFailed to { recorder.recording = { fails() } },
+            Problem.RecordingFailed to { recorder.ending = { fails() } },
+            Problem.Unavailable to { answer = { fails() } },
         )) {
-            platform.events.clear()
             breaks()
             dictation.dictate()
-            assertEquals(expected, platform.events.joinToString())
-            assertEquals(expected, WidgetState.Fab, dictation.state)
-            assertEquals(expected, emptyList<String>(), recorder.files)
+            assertEquals(Failed(expected), dictation.state)
+            assertEquals("$expected", if (expected == Problem.Unavailable) 1 else 0, recorder.files.size)
 
             allWorks()
             dictation.dictate()
-            assertEquals("insert $SAID", platform.events.last())
-            assertEquals(expected, Done, dictation.state)
+            assertEquals("$expected", Done, dictation.state)
+            assertEquals("$expected", emptyList<String>(), recorder.files)
             advanceTimeBy(1_000)
+            assertEquals("$expected", WidgetState.Fab, dictation.state)
         }
+    }
+
+    @Test
+    fun `a key that cannot be read when the Ditado starts opens the settings, which say it`() = test { dictation ->
+        platform.hasKey = { throw IOException(SAID) }
+
+        dictation.onTouch()
+
+        assertEquals(listOf("open key settings"), platform.events)
+        assertEquals(WidgetState.Fab, dictation.state)
     }
 
     @Test
     fun `a step that never ends does not hold the Ditado for ever`() = test { dictation ->
         // As a call to Android that nothing interrupts.
         val stuck: suspend () -> Unit = { withContext(NonCancellable) { CompletableDeferred<Unit>().await() } }
-        for ((step, limitMs, expected) in listOf<Triple<() -> Unit, Long, String>>(
-            Triple({ recorder.opening = stuck }, 10_000, "tell MICROPHONE"),
-            Triple({ recorder.ending = stuck }, 20_000, "tell RECORDING_FAILED"),
-            Triple({ answer = { awaitCancellation() } }, 80_000, "tell UNAVAILABLE"),
+        for ((step, limitMs, expected) in listOf<Triple<() -> Unit, Long, Problem>>(
+            Triple({ recorder.opening = stuck }, 10_000, Problem.Microphone),
+            Triple({ recorder.ending = stuck }, 20_000, Problem.RecordingFailed),
+            Triple({ answer = { awaitCancellation() } }, 80_000, Problem.Unavailable),
         )) {
-            platform.events.clear()
             step()
             dictation.onTouch()
-            if (expected != "tell MICROPHONE") dictation.onTouch()
+            if (expected != Problem.Microphone) dictation.onTouch()
 
             advanceTimeBy(limitMs - 1)
-            assertEquals(expected, emptyList<String>(), platform.events)
-            assertTrue(expected, dictation.state != WidgetState.Fab)
+            assertTrue("$expected", dictation.state !is Failed)
             advanceTimeBy(2)
-            assertEquals(listOf(expected), platform.events)
-            assertEquals(expected, WidgetState.Fab, dictation.state)
+            assertEquals(Failed(expected), dictation.state)
 
             allWorks()
             dictation.dictate()
-            assertEquals(expected, "insert $SAID", platform.events.last())
+            assertEquals("$expected", Done, dictation.state)
             advanceTimeBy(1_000)
         }
+    }
+
+    /** Its text would otherwise enter the Histórico, and another try would add a second one. */
+    @Test
+    fun `the core is told of a Ditado that passed the time, and its audio is kept`() = test { dictation ->
+        var cancelled = false
+        answer = {
+            try {
+                awaitCancellation()
+            } finally {
+                cancelled = true
+            }
+        }
+        dictation.dictate()
+
+        advanceTimeBy(80_001)
+
+        assertTrue(cancelled)
+        assertEquals(Failed(Problem.Unavailable), dictation.state)
+        assertEquals(listOf("recording-1"), recorder.files)
     }
 
     // The keyboard.
@@ -440,19 +855,28 @@ class DictationTest {
     }
 
     @Test
-    fun `where the FAB would not show, no Ditado starts from what is left of the last one`() = test { dictation ->
-        for (hidden in listOf(CLOSED, Fab.Hidden(SECRET_FIELD))) {
-            dictation.onFab(PLACE)
-            dictation.dictate()
-            dictation.onFab(hidden)
-            val asked = recorder.timesAsked
+    fun `with the keyboard closed, no Ditado starts from what is left of the last one`() = test { dictation ->
+        dictation.dictate()
+        dictation.onFab(CLOSED)
 
-            dictation.onTouch()
+        dictation.onTouch()
 
-            assertEquals(Widget.Shown(PLACE, Done), dictation.widget.value)
-            assertEquals(asked, recorder.timesAsked)
-            advanceTimeBy(801)
-        }
+        assertEquals(Widget.Shown(PLACE, Done), dictation.widget.value)
+        assertEquals(1, recorder.timesAsked)
+    }
+
+    @Test
+    fun `an error stays on the screen after the keyboard closes, and so does another try`() = test { dictation ->
+        dictation.failWith(DictationResult.NoConnection)
+        dictation.onFab(CLOSED)
+        assertEquals(Widget.Shown(PLACE, Failed(Problem.NoConnection)), dictation.widget.value)
+
+        answer = { awaitCancellation() }
+        dictation.onAct()
+        assertEquals(Widget.Shown(PLACE, Processing(canCancel = true)), dictation.widget.value)
+        dictation.onCancel()
+        dictation.onDiscard()
+        assertEquals(Widget.Hidden(KEYBOARD_CLOSED), dictation.widget.value)
     }
 
     // The sounds and the wave.
@@ -517,8 +941,10 @@ class DictationTest {
         answer = { DictationResult.Text(SAID, historyId = 7) }
         dictation.dictate()
         for (breaks in listOf<() -> Unit>(
-            { platform.insert = { false } },
-            { platform.insert = { fails() } },
+            { platform.field?.insert = { false } },
+            { platform.field?.insert = { fails() } },
+            { platform.field?.insert = { false }; platform.copy = { fails() } },
+            { recorder.cutBy = IOException(SAID) },
             { answer = { fails() } },
             { recorder.recording = { fails() } },
             { recorder.opening = { throw MicrophoneException(IOException(SAID)) } },
@@ -529,8 +955,8 @@ class DictationTest {
             dictation.dictate()
         }
 
-        // Each of the five failures has a line, and it says what failed.
-        assertEquals("$logged", 5, logged.count { "IOException" in it })
+        // Each of the seven failures has a line, and it says what failed.
+        assertEquals("$logged", 7, logged.count { "IOException" in it })
         for (line in logged) for (word in SAID.split(" ")) assertFalse(line, word in line)
     }
 
@@ -542,9 +968,17 @@ class DictationTest {
         onFinish()
     }
 
+    private fun Dictation.failWith(result: DictationResult) {
+        answer = { result }
+        dictate()
+    }
+
     private fun allWorks() {
         platform.hasKey = { true }
-        platform.insert = { true }
+        platform.field?.insert = { true }
+        platform.copy = {}
+        recorder.cutBy = null
+        recorder.loudnessDb = VOICE
         recorder.opening = {}
         recorder.recording = {}
         recorder.ending = {}
@@ -556,6 +990,7 @@ class DictationTest {
         val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
         val speechToText = SpeechToText {
             timesAsked++
+            audioAsked = it.reference
             answer()
         }
         val dictation = Dictation(scope, platform, recorder, speechToText, testScheduler.timeSource) { logged += it }
@@ -564,12 +999,35 @@ class DictationTest {
         scope.cancel()
     }
 
-    private class FakePlatform : DictationPlatform {
+    /** What the core warns, whether the recording broke, whether the text goes in the field, and what is told. */
+    private data class Case(
+        val warnings: List<DictationResult.Warning>,
+        val isCut: Boolean,
+        val goesIn: Boolean,
+        val expected: List<Notice>,
+    )
+
+    private inner class FakeField(private val isSecret: Boolean = false) : OriginField {
+        var insert: suspend () -> Boolean = { true }
+        var timesUsed = 0
+            private set
+
+        override fun isSecret() = isSecret
+
+        override suspend fun insert(text: String): Boolean {
+            timesUsed++
+            platform.events += "insert $text"
+            return insert.invoke()
+        }
+    }
+
+    private inner class FakePlatform : DictationPlatform {
         val events = mutableListOf<String>()
         val sounds = mutableListOf<Sound>()
         var hasKey: suspend () -> Boolean = { true }
         var mayRecord = true
-        var insert: suspend () -> Boolean = { true }
+        var field: FakeField? = FakeField()
+        var copy: () -> Unit = {}
         override var hasSounds = true
 
         override suspend fun hasKey() = hasKey.invoke()
@@ -580,21 +1038,19 @@ class DictationTest {
 
         override fun mayRecord() = mayRecord
 
-        override fun askForMicrophone() {
-            events += "ask for microphone"
+        override fun openMicrophoneSettings() {
+            events += "open microphone settings"
         }
 
         override fun play(sound: Sound) {
             sounds += sound
         }
 
-        override suspend fun insert(text: String): Boolean {
-            events += "insert $text"
-            return insert.invoke()
-        }
+        override fun fieldInFocus() = field
 
-        override fun tell(problem: DictationProblem) {
-            events += "tell $problem"
+        override fun copy(text: String) {
+            copy.invoke()
+            events += "copy $text"
         }
     }
 

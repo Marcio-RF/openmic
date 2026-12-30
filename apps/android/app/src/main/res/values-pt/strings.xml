@@ -51,11 +51,22 @@
     <string name="dictation_microphone">Microfone indisponível</string>
     <string name="dictation_recording_failed">A gravação falhou</string>
     <string name="dictation_nothing_heard">Nada ouvido</string>
+    <string name="dictation_copied">Texto copiado: toque e segure para colar</string>
+    <string name="dictation_copied_without_cleanup">Texto copiado sem Limpeza: toque e segure para colar</string>
+    <string name="dictation_end_missing">O fim da fala não foi gravado</string>
+    <string name="dictation_password_field">Ditado desativado em campo de senha</string>
+    <string name="dictation_inserted_without_cleanup">Inserido sem Limpeza</string>
+    <string name="dictation_cleanup_unavailable">Limpeza indisponível no momento. O texto entra sem Limpeza.</string>
     <string name="dictation_no_connection">Sem conexão</string>
     <string name="dictation_rate_limited">Limite da Groq atingido</string>
     <string name="dictation_key_refused">Chave Groq inválida</string>
     <string name="dictation_unavailable">Transcrição indisponível</string>
-    <string name="dictation_not_inserted">O texto não entrou</string>
+    <string name="dictation_text_lost">O texto não entrou nem foi copiado</string>
+    <string name="dictation_back_in">Volta em %1$d min</string>
+    <string name="dictation_retry">Tentar de novo</string>
+    <string name="dictation_open_settings">Configurações</string>
+    <string name="dictation_open_permissions">Permissões</string>
+    <string name="dictation_discard">Descartar</string>
 
     <string name="diagnostics_title">Diagnóstico</string>
     <string name="diagnostics_check">Testar o núcleo</string>

@@ -22,12 +22,14 @@ class WidgetWindow(
     onTouch: () -> Unit,
     onFinish: () -> Unit,
     onCancel: () -> Unit,
+    onAct: () -> Unit,
+    onDiscard: () -> Unit,
 ) {
     private val fabSize = service.resources.getDimensionPixelSize(R.dimen.fab_size)
     private val margin = service.resources.getDimensionPixelSize(R.dimen.fab_margin)
 
     private val windows = service.getSystemService(WindowManager::class.java)
-    private val view = WidgetView(service, fab, onTouch, onFinish, onCancel)
+    private val view = WidgetView(service, fab, onTouch, onFinish, onCancel, onAct, onDiscard)
     private var shown: Widget.Shown? = null
 
     fun show(widget: Widget) {
@@ -46,7 +48,7 @@ class WidgetWindow(
 
     private fun put(widget: Widget.Shown) {
         val screen = screen()
-        val content = view.show(widget.state, screen.right - screen.left - 2 * margin)
+        val content = view.show(widget, screen, margin)
         val params = params(content, widget.at.placeOf(content, fabSize, screen))
         if (shown == null) windows.addView(view, params) else windows.updateViewLayout(view, params)
     }

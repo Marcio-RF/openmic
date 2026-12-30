@@ -53,11 +53,22 @@
     <string name="dictation_microphone">Microphone unavailable</string>
     <string name="dictation_recording_failed">The recording failed</string>
     <string name="dictation_nothing_heard">Nothing heard</string>
+    <string name="dictation_copied">Text copied: touch and hold to paste</string>
+    <string name="dictation_copied_without_cleanup">Text copied without cleanup: touch and hold to paste</string>
+    <string name="dictation_end_missing">The end of your speech was not recorded</string>
+    <string name="dictation_password_field">Dictation is off in password fields</string>
+    <string name="dictation_inserted_without_cleanup">Inserted without cleanup</string>
+    <string name="dictation_cleanup_unavailable">Cleanup is unavailable right now. The text goes in without it.</string>
     <string name="dictation_no_connection">No connection</string>
     <string name="dictation_rate_limited">Groq limit reached</string>
     <string name="dictation_key_refused">Invalid Groq key</string>
     <string name="dictation_unavailable">Transcription unavailable</string>
-    <string name="dictation_not_inserted">The text was not inserted</string>
+    <string name="dictation_text_lost">The text was not inserted or copied</string>
+    <string name="dictation_back_in">Back in %1$d min</string>
+    <string name="dictation_retry">Try again</string>
+    <string name="dictation_open_settings">Settings</string>
+    <string name="dictation_open_permissions">Permissions</string>
+    <string name="dictation_discard">Discard</string>
 
     <string name="diagnostics_title">Diagnostics</string>
     <string name="diagnostics_check">Test the core</string>

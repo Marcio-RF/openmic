@@ -39,5 +39,39 @@ class WidgetPlaceTest {
         assertEquals(480, place(Fab.Shown(x = 1000, y = 1310), balloon).x)
     }
 
+    // The balloon of a notice or of an error.
+
+    @Test
+    fun `the balloon is over the circle, which stays at the height of the FAB`() {
+        val content = fab.withBalloon(width = 600, height = 300)
+
+        assertEquals(Content(width = 600, height = 470, circleY = 395), content)
+        assertEquals(Corner(440, 1310 - 320), place(fab, content))
+    }
+
+    @Test
+    fun `without room up to the top, the balloon is beside the circle, and neither covers the keyboard`() {
+        // As in landscape, or with a FAB that the user dragged up.
+        for ((y, height, top) in listOf(
+            // Exactly enough: 20 of the gap, and 300.
+            Triple(410, 300, 90),
+            Triple(409, 300, 409 + 150 - 300),
+            Triple(300, 300, 150),
+            // Without room to end where the FAB does, it goes down.
+            Triple(200, 300, 90),
+            Triple(90, 100, 90),
+        )) {
+            val at = Fab.Shown(x = 890, y)
+            val content = at.withBalloon(width = 600, height)
+
+            assertEquals("$y", y != 410, content.isBeside)
+            assertEquals("$y", Corner(if (y == 410) 440 else 890 + 150 - 770, top), place(at, content))
+            assertEquals("the circle, $y", y + 75, top + content.circleY)
+            assertEquals("$y", if (y == 410) 470 else maxOf(height, 150), content.height)
+        }
+    }
+
+    private fun Fab.Shown.withBalloon(width: Int, height: Int) = withBalloon(width, height, gap = 20, fabSize = 150, screen)
+
     private fun place(fab: Fab.Shown, content: Content) = fab.placeOf(content, fabSize = 150, screen)
 }

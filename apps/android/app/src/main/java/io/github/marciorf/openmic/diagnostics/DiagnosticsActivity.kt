@@ -81,11 +81,12 @@ private fun FieldSection(enabled: Boolean, fab: Fab, attempt: InsertionAttempt?)
         return
     }
     Text(stringResource(R.string.diagnostics_attempt_app, attempt.app, time(attempt.finishedAt)))
-    val last = attempt.insertion.tries.last()
+    // None if the user had already left the field.
+    val last = attempt.insertion.tries.lastOrNull()
     Text(
-        when (last.result) {
+        when (last?.result) {
             Insertion.Result.WORKED -> stringResource(R.string.diagnostics_attempt_worked, stringResource(last.path.label))
-            Insertion.Result.UNCONFIRMED -> stringResource(R.string.diagnostics_attempt_unconfirmed)
+            Insertion.Result.UNREADABLE, Insertion.Result.UNCONFIRMED -> stringResource(R.string.diagnostics_attempt_unconfirmed)
             else -> stringResource(R.string.diagnostics_attempt_failed)
         },
         fontWeight = FontWeight.Bold,
@@ -129,7 +130,7 @@ private val Insertion.Result.label
         Insertion.Result.WORKED -> R.string.diagnostics_result_worked
         Insertion.Result.REFUSED -> R.string.diagnostics_result_refused
         Insertion.Result.NO_EFFECT -> R.string.diagnostics_result_no_effect
-        Insertion.Result.UNCONFIRMED -> R.string.diagnostics_result_unconfirmed
+        Insertion.Result.UNREADABLE, Insertion.Result.UNCONFIRMED -> R.string.diagnostics_result_unconfirmed
     }
 
 @Composable
