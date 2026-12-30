@@ -2,6 +2,8 @@
 <resources>
     <string name="service_channel">Serviço do OpenMic</string>
     <string name="service_running">O OpenMic está pronto</string>
+    <string name="service_recording">Gravando o seu Ditado</string>
+    <string name="service_processing">Transformando a sua fala em texto</string>
     <string name="service_refused">O Android não deixou o serviço iniciar. Saia desta tela e abra de novo.</string>
 
     <string name="settings_title">Configurações</string>
@@ -38,7 +40,18 @@
 
     <string name="field_service_summary">Mostra o FAB sobre o teclado</string>
     <string name="field_service_description">O OpenMic usa a Acessibilidade para saber quando o teclado está aberto, mostrar o FAB acima dele, e escrever no campo em que você está e ler o texto dele. Não faz nada em campos de senha. O que ele lê fica neste aparelho.</string>
-    <string name="fab_insert_test_text">Inserir o texto de teste</string>
+    <string name="fab_idle">Ditar</string>
+    <string name="fab_recording">Gravando. Toque para concluir</string>
+    <string name="fab_processing">Processando</string>
+
+    <string name="dictation_microphone">Microfone indisponível</string>
+    <string name="dictation_recording_failed">A gravação falhou</string>
+    <string name="dictation_nothing_heard">Nada ouvido</string>
+    <string name="dictation_no_connection">Sem conexão</string>
+    <string name="dictation_rate_limited">Limite da Groq atingido</string>
+    <string name="dictation_key_refused">Chave Groq inválida</string>
+    <string name="dictation_unavailable">Transcrição indisponível</string>
+    <string name="dictation_not_inserted">O texto não entrou</string>
 
     <string name="diagnostics_title">Diagnóstico</string>
     <string name="diagnostics_check">Testar o núcleo</string>

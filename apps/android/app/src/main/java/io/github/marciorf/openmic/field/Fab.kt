@@ -31,3 +31,6 @@ fun fab(keyboard: Bounds?, field: FocusedField?, size: Int, margin: Int): Fab = 
         y = maxOf(keyboard.top - margin - size, 0),
     )
 }
+
+/** Where the FAB shows while there is a Ditado, which only a touch on it concludes. [before] is where it was. */
+fun Fab.duringDictation(before: Fab): Fab = if (this is Fab.Hidden && before is Fab.Shown) before else this

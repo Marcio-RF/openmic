@@ -34,6 +34,9 @@ data class Insertion(
     /** The text of the field afterwards. Null when it cannot be read. */
     val text: String?,
 ) {
+    /** Whether the text is in the field, or may be: the field took it, and reading did not deny it. */
+    val wentIn: Boolean get() = tries.any { it.result == Result.WORKED || it.result == Result.UNCONFIRMED }
+
     data class Try(val path: InsertionPath, val result: Result)
 
     enum class Result {

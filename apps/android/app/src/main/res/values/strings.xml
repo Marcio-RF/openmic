@@ -4,6 +4,8 @@
 
     <string name="service_channel">OpenMic service</string>
     <string name="service_running">OpenMic is ready</string>
+    <string name="service_recording">Recording your dictation</string>
+    <string name="service_processing">Turning your speech into text</string>
     <string name="service_refused">Android did not let the service start. Leave this screen and open it again.</string>
 
     <string name="settings_title">Settings</string>
@@ -40,7 +42,18 @@
 
     <string name="field_service_summary">Shows the FAB over the keyboard</string>
     <string name="field_service_description">OpenMic uses Accessibility to know when the keyboard is open, to show the FAB above it, and to write in the field you are in and read it. It does nothing in password fields. What it reads stays on this device.</string>
-    <string name="fab_insert_test_text">Insert the test text</string>
+    <string name="fab_idle">Dictate</string>
+    <string name="fab_recording">Recording. Tap to finish</string>
+    <string name="fab_processing">Processing</string>
+
+    <string name="dictation_microphone">Microphone unavailable</string>
+    <string name="dictation_recording_failed">The recording failed</string>
+    <string name="dictation_nothing_heard">Nothing heard</string>
+    <string name="dictation_no_connection">No connection</string>
+    <string name="dictation_rate_limited">Groq limit reached</string>
+    <string name="dictation_key_refused">Invalid Groq key</string>
+    <string name="dictation_unavailable">Transcription unavailable</string>
+    <string name="dictation_not_inserted">The text was not inserted</string>
 
     <string name="diagnostics_title">Diagnostics</string>
     <string name="diagnostics_check">Test the core</string>

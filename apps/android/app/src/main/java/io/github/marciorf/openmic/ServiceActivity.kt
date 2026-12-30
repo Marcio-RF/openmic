@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import io.github.marciorf.openmic.core.kinds
 
 /** A screen that starts the service and, while it is visible, is connected to it. */
 abstract class ServiceActivity : ComponentActivity() {
@@ -46,6 +47,9 @@ abstract class ServiceActivity : ComponentActivity() {
 
     private val requestNotifications = registerForActivityResult(RequestPermission()) {}
 
+    /** Android shows one request at a time, so a screen that opens for another one leaves this for later. */
+    protected open val asksForNotifications: Boolean get() = true
+
     @Composable
     protected abstract fun Content()
 
@@ -53,7 +57,7 @@ abstract class ServiceActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         // Without it the service still runs, but its notification does not show.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && savedInstanceState == null) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && savedInstanceState == null && asksForNotifications) {
             requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         setContent {
@@ -71,7 +75,7 @@ abstract class ServiceActivity : ComponentActivity() {
         } catch (error: IllegalStateException) {
             // From Android 12 on, ForegroundServiceStartNotAllowedException:
             // the app is not in the foreground, as with the screen locked.
-            Log.w("OpenMic", "Android refused to start the service", error)
+            Log.w("OpenMic", "Android refused to start the service: ${error.kinds()}")
             true
         }
         // The service was started, so it goes on when the screen lets it go.
