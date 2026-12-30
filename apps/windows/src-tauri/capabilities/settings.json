@@ -12,6 +12,7 @@
     "allow-system-language",
     "allow-read-document",
     "allow-write-document",
+    "allow-copy-text",
     "allow-apply-settings",
     "allow-finish-dictation",
     "allow-record-diagnosis",

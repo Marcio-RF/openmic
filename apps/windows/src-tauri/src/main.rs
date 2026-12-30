@@ -83,6 +83,7 @@ fn run(instance: SingleInstance, context: Context) {
             language::system_language,
             storage::read_document,
             storage::write_document,
+            desktop::copy_text,
             settings::apply_settings,
             dictation::finish_dictation,
             diagnostics::record_diagnosis,

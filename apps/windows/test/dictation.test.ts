@@ -9,6 +9,8 @@ import { answersWithoutResult, dictationEvents } from "./wire.ts";
 async function webview(processDictation: Core["processDictation"]) {
   const answers: [number, DictationAnswer][] = [];
   let send: (event: DictationEvent) => void = () => undefined;
+  const deleted: number[] = [];
+  let reloads = 0;
   await answerDictations({
     processDictation,
     onDictation: (onEvent) => {
@@ -19,9 +21,21 @@ async function webview(processDictation: Core["processDictation"]) {
       answers.push([id, answer]);
       return Promise.resolve();
     },
+    history: {
+      reload: () => {
+        reloads++;
+        return Promise.resolve();
+      },
+      deleteItem: (id) => {
+        deleted.push(id);
+        return Promise.resolve();
+      },
+    },
   });
   return {
     answers,
+    deleted,
+    reloads: () => reloads,
     send: async (event: DictationEvent) => {
       send(event);
       await new Promise((resolve) => setTimeout(resolve));
@@ -62,7 +76,7 @@ test("a recording that only started asks nothing of the core", async () => {
 test("the core knows of a cancellation, and its result does not go back", async () => {
   let finish: (result: DictationResult) => void = () => undefined;
   let isCancelled: () => boolean | undefined = () => undefined;
-  const { answers, send } = await webview((_, cancellation) => {
+  const { answers, deleted, send } = await webview((_, cancellation) => {
     isCancelled = () => cancellation?.cancelled;
     return new Promise((resolve) => {
       finish = resolve;
@@ -73,10 +87,38 @@ test("the core knows of a cancellation, and its result does not go back", async 
   expect(isCancelled()).toBe(false);
   await send(dictationEvents.cancelled);
   expect(isCancelled()).toBe(true);
+  // The core did not see it in time.
   finish(dictationResults.text as DictationResult);
   await new Promise((resolve) => setTimeout(resolve));
 
   expect(answers).toEqual([]);
+  expect(deleted).toEqual([dictationResults.text.historyId]);
+});
+
+test("a Ditado cancelled after its answer leaves the Histórico, and no other does", async () => {
+  const text = dictationResults.text as DictationResult;
+  let historyId = 100;
+  const { answers, deleted, send } = await webview(() =>
+    Promise.resolve({ ...text, historyId: historyId++ } as DictationResult),
+  );
+  await send(dictationEvents.stopped);
+  await send({ ...dictationEvents.stopped, id: 8 });
+  expect(answers).toHaveLength(2);
+  // This one was cancelled before it had a text.
+  await send({ ...dictationEvents.cancelled, id: 9 });
+  expect(deleted).toEqual([]);
+  await send({ ...dictationEvents.cancelled, id: 8 });
+  expect(deleted).toEqual([101]);
+});
+
+test("the Histórico on the screen follows each Ditado", async () => {
+  const { reloads, send } = await webview(() =>
+    Promise.resolve(dictationResults.text as DictationResult),
+  );
+  await send(dictationEvents.started);
+  expect(reloads()).toBe(0);
+  await send(dictationEvents.stopped);
+  expect(reloads()).toBe(1);
 });
 
 test("a recording that comes after its cancellation does not reach the core", async () => {
@@ -102,7 +144,7 @@ test("a core that fails is still an answer, without what it says", async () => {
   expect(answers).toEqual([[7, answersWithoutResult.failed]]);
 });
 
-test("the main webview reads the options and asks for the models once it can answer, and does not wait for them", async () => {
+test("the main webview reads the options and the Histórico and asks for the models once it can answer, and does not wait for them", async () => {
   const steps: string[] = [];
   await startMainWebview({
     core: {
@@ -123,6 +165,13 @@ test("the main webview reads the options and asks for the models once it can ans
         return new Promise(() => undefined);
       },
     },
+    history: {
+      reload: () => {
+        steps.push("history");
+        return new Promise(() => undefined);
+      },
+      deleteItem: () => Promise.reject(new Error("not expected")),
+    },
   });
-  expect(steps).toEqual(["listening", "options", "models"]);
+  expect(steps).toEqual(["listening", "options", "history", "models"]);
 });
