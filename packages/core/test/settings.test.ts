@@ -15,11 +15,11 @@ function coreWith(storage: FakeStorage) {
 test("two changes at the same time are both kept", async () => {
   const core = coreWith(new FakeStorage({}));
   await Promise.all([
+    core.changeSettings({ android: { fabHeight: 212 } }),
     core.changeSettings({ sounds: false }),
     core.changeSettings({ languages: ["en", "pt"] }),
     core.changeSettings({ windows: { showFab: true } }),
     core.changeSettings({ windows: { fabPosition: { x: 1, y: 2 } } }),
-    core.changeSettings({ android: { fabHeight: 212 } }),
   ]);
   expect(await core.settings()).toEqual({
     sounds: false,
