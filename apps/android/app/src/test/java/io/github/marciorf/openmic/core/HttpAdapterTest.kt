@@ -322,9 +322,9 @@ class HttpAdapterTest {
     }
 
     @Test
-    fun `a file crosses to the core as a reference, and the adapter sends its bytes`() = runBlocking {
+    fun `a recording crosses to the core as a reference, and the adapter sends its bytes as a WAV`() = runBlocking {
         val bytes = ByteArray(300_000) { (it % 251).toByte() }
-        File(files.root, "speech.m4a").writeBytes(bytes)
+        File(files.root, "recording-7").writeBytes(bytes)
         server.enqueue(MockResponse())
         val bundle = """
             var OpenMicCore = { createCore: ({ http }) => ({
@@ -334,7 +334,7 @@ class HttpAdapterTest {
               }).then((result) => result.type),
             }) };
         """
-        val input = JsonObject(mapOf("url" to JsonPrimitive(groqUrl), "fileRef" to JsonPrimitive("speech.m4a")))
+        val input = JsonObject(mapOf("url" to JsonPrimitive(groqUrl), "fileRef" to JsonPrimitive("recording-7")))
 
         val answer = Core.load(bundle, Ports(adapter(), DocumentFolder(files.root), { 0 }, { "" }))
             .use { it.call("upload", input) }
@@ -344,7 +344,9 @@ class HttpAdapterTest {
         assertTrue(received.headers["Content-Type"]!!.startsWith("multipart/form-data; boundary="))
         val body = received.body!!.toByteArray().toString(Charsets.ISO_8859_1)
         assertTrue("name=\"model\"" in body && "whisper" in body)
-        assertTrue("name=\"file\"; filename=\"speech.m4a\"" in body)
+        // Groq tells the format by the extension, which the reference does not have.
+        val file = body.substringAfter("name=\"file\"; ").substringBefore("\r\n\r\n")
+        assertEquals("filename=\"audio.wav\"\r\nContent-Type: audio/wav", file)
         assertTrue(bytes.toString(Charsets.ISO_8859_1) in body)
     }
 

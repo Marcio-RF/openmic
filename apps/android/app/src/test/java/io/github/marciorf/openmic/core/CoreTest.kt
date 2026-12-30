@@ -5,9 +5,11 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -155,6 +157,55 @@ class CoreTest {
             core.close()
             assertTrue(runCatching { slow.await() }.exceptionOrNull() is CancellationException)
             assertTrue(runCatching { core.call("slow") }.exceptionOrNull() is CancellationException)
+        }
+    }
+
+    @Test
+    fun `a call can be cancelled while the core works on it, and only that one`() = test {
+        val sent = CompletableDeferred<Unit>()
+        val response = CompletableDeferred<HttpResult>()
+        val http = http {
+            sent.complete(Unit)
+            response.await()
+        }
+        val operations = "{ slow: async (_, cancellation) => { const before = cancellation.cancelled; " +
+            "await http.send($REQUEST); return [before, cancellation.cancelled]; }, " +
+            "other: (_, cancellation) => cancellation.cancelled }"
+        load(operations, http).use { core ->
+            var cancelled = false
+            val slow = async { core.call("slow", isCancelled = { cancelled }) }
+            sent.await()
+            cancelled = true
+
+            assertEquals(JsonPrimitive(false), core.call("other"))
+            response.complete(HttpResult.Timeout)
+            assertEquals(JsonArray(listOf(JsonPrimitive(false), JsonPrimitive(true))), slow.await())
+        }
+    }
+
+    @Test
+    fun `for the core, a call that nobody waits for anymore is cancelled`() = test {
+        val sent = CompletableDeferred<Unit>()
+        val response = CompletableDeferred<HttpResult>()
+        val written = CompletableDeferred<JsonElement>()
+        val http = http {
+            sent.complete(Unit)
+            response.await()
+        }
+        val storage = object : StoragePort by NoStorage {
+            override suspend fun write(name: String, document: JsonElement) {
+                written.complete(document)
+            }
+        }
+        val slow = "{ slow: async (_, cancellation) => { await http.send($REQUEST); " +
+            "await storage.write('cancelled', cancellation.cancelled); } }"
+        load(slow, http, storage).use { core ->
+            val call = async { core.call("slow") }
+            sent.await()
+            call.cancelAndJoin()
+
+            response.complete(HttpResult.Timeout)
+            assertEquals(JsonPrimitive(true), written.await())
         }
     }
 
