@@ -7,7 +7,7 @@ import {
 import { isJsonObject, type JsonValue } from "./json";
 import type { Ports } from "./ports";
 import { thatFitInPrompt } from "./prompt";
-import { replaceWords, wordKey, wordsOf } from "./whole-words";
+import { replaceWords, wordKey, wordTester } from "./whole-words";
 
 // Types and not interfaces, which would not be a `JsonValue`.
 
@@ -232,7 +232,7 @@ export function dictionaryStore({
     },
     noteUse(finalText) {
       const now = clock.now();
-      const isInText = wordsOf(finalText);
+      const isInText = wordTester(finalText);
       document
         .change(({ terms }) => {
           const used = terms.filter(({ spelling }) => isInText(spelling));

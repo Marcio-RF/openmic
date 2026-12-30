@@ -1,6 +1,6 @@
 import { isCommonWord } from "./common-words";
 import type { Dictionary, Term } from "./dictionary";
-import { WITHOUT_SPACES } from "./whole-words";
+import { IN_WORD, WITHOUT_SPACES } from "./whole-words";
 
 /** What the user made of a text that a Ditado put in a field. */
 export interface Correction {
@@ -112,7 +112,6 @@ interface Word {
   mask: number;
 }
 
-const IN_WORD = `(?:(?![${WITHOUT_SPACES}])[\\p{L}\\p{M}\\p{N}_])`;
 /**
  * A word goes on after a hyphen, an apostrophe or an @, and after a point that
  * no new sentence follows. In a script without spaces, nothing tells where a word
