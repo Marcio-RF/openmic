@@ -11,7 +11,8 @@ use crate::{autostart, dictation, tray, widget::Point};
 /// it.
 const CHANGE: &str = "settings-change";
 
-/// `Settings` in `packages/core/src/settings.ts`.
+/// `Settings` in `packages/core/src/settings.ts`, without the Idiomas do usuário,
+/// which only the core follows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub struct Settings {
     pub sounds: bool,

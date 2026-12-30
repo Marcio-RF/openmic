@@ -18,8 +18,8 @@ export type OptionsState =
       settings: Settings;
       /** What Windows has, which may not be what the user chose. */
       startsWithWindows: boolean;
-      /** Whether the last change did not work. */
-      failed: boolean;
+      /** The last change, if it did not work. Each section tells of its own. */
+      failed: SettingsChange | null;
     };
 
 /** The options of the user, from any window, the tray or the FAB. */
@@ -49,14 +49,14 @@ export function createOptions({
 
   async function follow(settings: Settings) {
     const startsWithWindows = await apply(settings);
-    show({ type: "ready", settings, startsWithWindows, failed: false });
+    show({ type: "ready", settings, startsWithWindows, failed: null });
   }
 
   async function change(change: SettingsChange) {
     try {
       await follow(await core.changeSettings(change));
     } catch {
-      if (state.type === "ready") show({ ...state, failed: true });
+      if (state.type === "ready") show({ ...state, failed: change });
     }
   }
 
