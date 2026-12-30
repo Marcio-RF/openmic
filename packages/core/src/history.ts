@@ -24,8 +24,8 @@ export type HistoryItem = {
   text: string;
   /** The text before the Limpeza. */
   rawText: string;
-  /** The Whisper code of the language, such as `pt`. Null if unknown. */
-  language: string | null;
+  /** The Whisper code of the language, such as `pt`. */
+  language: string;
   /** Whether `text` went through the Limpeza. */
   cleaned: boolean;
 };
@@ -48,7 +48,7 @@ function isItem(item: JsonValue): boolean {
     typeof item.at === "number" &&
     typeof item.text === "string" &&
     typeof item.rawText === "string" &&
-    (item.language === null || typeof item.language === "string") &&
+    typeof item.language === "string" &&
     typeof item.cleaned === "boolean"
   );
 }

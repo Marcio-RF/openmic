@@ -33,7 +33,7 @@ export function GeneralSection({ options }: { options: Options }) {
         {state.type === "unreadable" && (
           <p className="warning">{t.unreadable}</p>
         )}
-        {state.type === "ready" && state.failed && (
+        {state.type === "ready" && hasFailed(state) && (
           <p className="warning">{t.failed}</p>
         )}
         {state.type === "ready" && isStartRefused(state) && (
@@ -45,6 +45,10 @@ export function GeneralSection({ options }: { options: Options }) {
 }
 
 type Ready = Extract<OptionsState, { type: "ready" }>;
+
+function hasFailed({ failed }: Ready): boolean {
+  return failed?.sounds !== undefined || failed?.windows !== undefined;
+}
 
 function isStartRefused({ settings, startsWithWindows }: Ready): boolean {
   const { startWithWindows } = settings.windows;

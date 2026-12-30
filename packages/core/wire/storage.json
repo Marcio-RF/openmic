@@ -38,6 +38,19 @@
         "cleanupLimit": null
       }
     },
+    "settings": {
+      "version": 3,
+      "data": {
+        "sounds": true,
+        "languages": ["pt", "en"],
+        "history": true,
+        "windows": {
+          "showFab": false,
+          "startWithWindows": null,
+          "fabPosition": null
+        }
+      }
+    },
     "models-file": {
       "version": 1,
       "data": {

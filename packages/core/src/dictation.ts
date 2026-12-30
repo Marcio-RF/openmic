@@ -1,11 +1,12 @@
 import { cleanUp } from "./cleanup";
 import type { CleanupNotice } from "./cleanup-notice";
 import type { CurrentModels } from "./current-models";
+import { transcribeForUser } from "./dictation-language";
 import type { HistoryStore } from "./history";
-import { whisperLanguage } from "./languages";
 import type { ModelStatus, ModelStatusStore } from "./model-status";
 import type { ModelsFile } from "./models";
 import type { Ports } from "./ports";
+import type { SettingsStore } from "./settings";
 import { DAY_MS, HOUR_MS } from "./time";
 import type { DictationTrace, Teller } from "./trace";
 import { transcribe, type DictationError } from "./transcription";
@@ -36,8 +37,8 @@ export interface DictatedText {
   text: string;
   /** The text before the Limpeza. */
   rawText: string;
-  /** The Whisper code of the language, such as `pt`. Null if unknown. */
-  language: string | null;
+  /** The Whisper code of the language, such as `pt`: one of the user's. */
+  language: string;
   /** Whether `text` went through the Limpeza. */
   cleaned: boolean;
   /** What to tell the user. */
@@ -62,6 +63,7 @@ export type DictationWarning =
 export interface DictationDependencies {
   ports: Ports;
   models: CurrentModels;
+  settings: SettingsStore;
   modelStatus: ModelStatusStore;
   cleanupNotice: CleanupNotice;
   history: HistoryStore;
@@ -102,26 +104,28 @@ export async function processDictation(
 }
 
 async function dictate(
-  { ports, cleanupNotice, history }: DictationDependencies,
+  { ports, settings, cleanupNotice, history }: DictationDependencies,
   { models, status, trace }: DictationModels,
   { audioRef, durationMs }: Recording,
   cancellation: Cancellation,
 ): Promise<DictationResult> {
-  const transcription = await transcribe(
-    ports,
-    {
-      step: "transcription",
-      choices: models.transcription,
-      status,
-      trace: trace.transcription,
-    },
-    {
-      audioRef,
-      // Until the user declares others, the Idioma principal is that of the system.
-      language: whisperLanguage(await ports.system.language()),
+  const transcription = await transcribeForUser(
+    await settings.languages(),
+    async (language) => {
+      const transcription = await transcribe(
+        ports,
+        {
+          step: "transcription",
+          choices: models.transcription,
+          status,
+          trace: trace.transcription,
+        },
+        { audioRef, language },
+      );
+      stopIfCancelled(cancellation);
+      return transcription;
     },
   );
-  stopIfCancelled(cancellation);
   if (transcription.type !== "transcribed") return transcription;
 
   const { text: rawText, language } = transcription;

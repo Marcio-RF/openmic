@@ -1,0 +1,13 @@
+{
+  "base": "settings-languages-changed",
+  "description": "An empty list of languages is refused, and nothing is stored",
+  "change": {
+    "call.input": {
+      "languages": []
+    },
+    "expect.result": {
+      "error": "InvalidSettingsError"
+    },
+    "expect.documents": {}
+  }
+}

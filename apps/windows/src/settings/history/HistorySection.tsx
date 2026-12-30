@@ -1,6 +1,7 @@
 import type { HistoryItem } from "@openmic/core";
 import { use, useSyncExternalStore } from "react";
 import { type Language, LanguageContext, useStrings } from "../../language";
+import { languageName } from "../languages/list";
 import { Switch } from "../Switch";
 import type { History, HistoryState, ItemNote } from "./history";
 import { historyStrings } from "./strings";
@@ -141,14 +142,9 @@ function detailsOf(
   });
   return [
     date,
-    language && languageName(language, interfaceLanguage),
+    languageName(language, interfaceLanguage),
     !cleaned && withoutCleanup,
   ]
     .filter(Boolean)
     .join(" · ");
-}
-
-function languageName(code: string, interfaceLanguage: Language): string {
-  const names = new Intl.DisplayNames(interfaceLanguage, { type: "language" });
-  return names.of(code) ?? code;
 }

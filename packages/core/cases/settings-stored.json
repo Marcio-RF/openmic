@@ -2,6 +2,7 @@
   "base": "settings-never-changed",
   "description": "The settings of before the Histórico are as the user left them, and it is on",
   "change": {
+    "expect.result.value.languages": ["en", "pt"],
     "expect.result.value.sounds": false,
     "expect.result.value.windows.showFab": true,
     "expect.result.value.windows.startWithWindows": false,
@@ -12,9 +13,10 @@
   },
   "add": {
     "documents.settings": {
-      "version": 1,
+      "version": 2,
       "data": {
         "sounds": false,
+        "languages": ["en", "pt"],
         "windows": {
           "showFab": true,
           "startWithWindows": false,

@@ -52,6 +52,7 @@ html {
 }
 
 .settings input,
+.settings select,
 .settings button {
   padding: 0.4rem 0.75rem;
   border: 1px solid var(--line);
@@ -59,7 +60,8 @@ html {
   font: inherit;
 }
 
-.settings input {
+.settings input,
+.settings select {
   flex: 1;
   min-width: 0;
 }
@@ -97,6 +99,35 @@ html {
 
 .settings .option small {
   display: block;
+}
+
+.settings .languages {
+  padding-left: 1.5rem;
+}
+
+.settings .languages li {
+  padding: 0.3rem 0;
+}
+
+.settings .languages li > span:first-child {
+  display: inline-block;
+  width: calc(100% - 13rem);
+  vertical-align: middle;
+}
+
+.settings .languages .row {
+  display: inline-flex;
+  width: 13rem;
+  justify-content: flex-end;
+  vertical-align: middle;
+}
+
+.settings .badge {
+  margin-left: 0.5rem;
+  padding: 0.05rem 0.5rem;
+  border: 1px solid currentcolor;
+  border-radius: 1rem;
+  white-space: nowrap;
 }
 
 .settings .history {

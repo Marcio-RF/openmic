@@ -25,6 +25,7 @@ const NOW = "2026-01-02T03:04:05.000Z";
 async function cancelledAt(
   request: number,
   readAt: number | null = Date.parse(NOW),
+  languages = ["pt"],
 ) {
   const clock = new FakeClock(NOW);
   const http = new FakeHttp([heard, withoutModel, withoutModel], clock);
@@ -47,6 +48,7 @@ async function cancelledAt(
     clock,
     system: new FakeSystem("pt-BR"),
   });
+  await core.changeSettings({ languages });
   const result = core.processDictation(
     { audioRef: "recording-7", durationMs: 4200 },
     cancellation,
@@ -57,6 +59,13 @@ async function cancelledAt(
 
 test("a Ditado cancelled during the transcription has no Limpeza", async () => {
   const { http } = await cancelledAt(1);
+  expect(http.requests).toHaveLength(1);
+});
+
+test("a Ditado cancelled during the detection of the language is not transcribed again", async () => {
+  const now = Date.parse(NOW);
+  // The answer has no language, so the main one would be asked for.
+  const { http } = await cancelledAt(1, now, ["pt", "en"]);
   expect(http.requests).toHaveLength(1);
 });
 

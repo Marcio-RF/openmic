@@ -93,12 +93,13 @@ describe("the options", () => {
   test("a change is stored, followed and shown", async () => {
     const { applied, options, storage } = await app();
     await options.change({ sounds: false });
+    await options.change({ languages: settingsExamples.changed.languages });
     await options.change({ windows: { startWithWindows: false } });
     await options.change({ windows: windowsChanges.showFab });
     await options.change({ windows: windowsChanges.fabPosition });
     expect(applied.at(-1)).toEqual(settingsExamples.changed);
     expect(storage.written.settings).toEqual({
-      version: 2,
+      version: 3,
       data: settingsExamples.changed,
     });
     expect(switches(render(options))).toEqual({

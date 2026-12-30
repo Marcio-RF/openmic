@@ -271,7 +271,7 @@ test("the section is also in Portuguese", async () => {
   for (const text of [
     "Guardar os Ditados no Histórico",
     "Desligar e apagar",
-    "inglês · Sem Limpeza",
+    "Inglês · Sem Limpeza",
     "Texto cru",
     "Copiar texto cru",
     "Apagar tudo",

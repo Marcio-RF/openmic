@@ -1,0 +1,8 @@
+{
+  "base": "settings-never-changed",
+  "description": "When Whisper does not know the language of the system, the list has English",
+  "change": {
+    "systemLanguage": "ga-IE",
+    "expect.result.value.languages": ["en"]
+  }
+}

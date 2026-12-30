@@ -10,6 +10,7 @@
     },
     "expect.result.value": {
       "sounds": true,
+      "languages": ["pt"],
       "history": false,
       "windows": {
         "showFab": false,
@@ -19,10 +20,12 @@
     }
   },
   "add": {
+    "systemLanguage": "pt-BR",
     "documents.settings": {
-      "version": 2,
+      "version": 3,
       "data": {
         "sounds": true,
+        "languages": null,
         "history": true,
         "windows": {
           "showFab": false,
@@ -32,9 +35,10 @@
       }
     },
     "expect.documents.settings": {
-      "version": 2,
+      "version": 3,
       "data": {
         "sounds": true,
+        "languages": null,
         "history": false,
         "windows": {
           "showFab": false,
@@ -43,5 +47,6 @@
         }
       }
     }
-  }
+  },
+  "remove": []
 }

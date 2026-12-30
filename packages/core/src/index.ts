@@ -27,6 +27,7 @@ export type {
 export type { HistoryItem } from "./history";
 export type { JsonValue } from "./json";
 export type { KeyState } from "./key";
+export { VERIFIED_LANGUAGES, WHISPER_LANGUAGES } from "./languages";
 export { parseModels } from "./models";
 export type { ModelsFile } from "./models";
 export { checkPorts, type PortCheck } from "./port-check";
@@ -64,7 +65,8 @@ export interface Core {
   settings(): Promise<Settings>;
   /**
    * Stores the change and gives all the settings. If it rejects, they are as
-   * they were.
+   * they were. A list of languages that is empty, repeats one or has one that is
+   * not of `WHISPER_LANGUAGES` is an `InvalidSettingsError`.
    *
    * To turn the Histórico off also deletes all that it has, first. If it rejects
    * then, it is still on, but may already be empty: `history` tells.
@@ -97,11 +99,12 @@ export function createCore(
   const models = modelsFile
     ? fixedModels(modelsFile)
     : repositoryModels(ports, teller);
-  const settings = settingsStore(ports.storage);
+  const settings = settingsStore(ports);
   const history = historyStore(ports, settings);
   const dictationDependencies = {
     ports,
     models,
+    settings,
     modelStatus: modelStatusStore(ports),
     cleanupNotice: cleanupNotice(ports),
     history,

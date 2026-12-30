@@ -5,6 +5,7 @@
   "license": "MIT",
   "type": "module",
   "exports": {
+    "./language": "./src/language.ts",
     "./redact": "./src/redact.ts",
     "./repository": "./src/repository.ts"
   },

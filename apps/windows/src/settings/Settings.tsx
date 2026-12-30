@@ -7,6 +7,7 @@ import type { Options } from "./general/options";
 import { GroqKeySection } from "./groq-key/GroqKeySection";
 import { createGroqKey, type GroqKey } from "./groq-key/key";
 import { vault } from "./groq-key/vault";
+import { LanguagesSection } from "./languages/LanguagesSection";
 import { appHistory } from "./history/app-history";
 import type { History } from "./history/history";
 import { HistorySection } from "./history/HistorySection";
@@ -26,6 +27,7 @@ const sections: {
 }[] = [
   { id: "general", Section: GeneralSection },
   { id: "groq-key", Section: GroqKeySection },
+  { id: "languages", Section: LanguagesSection },
   { id: "history", Section: HistorySection },
 ];
 
