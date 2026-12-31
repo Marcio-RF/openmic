@@ -154,9 +154,10 @@ which Gradle copies to the assets of the app. The dev variant is "OpenMic Dev",
 A foreground service, `CoreService`, keeps what the app has only one of: the
 core, in QuickJS, the vault of the Groq key and the recorder. The Accessibility
 Service, `FieldService`, shows the Widget over the other apps and puts the text
-in their fields. The app opens in the settings. The dev variant has a second icon,
-Diagnostics, which makes the core use HTTP, storage and the clock. There, the
-notification of the service has the same test, for when the screen is closed.
+in their fields. The app opens in the settings. The dev and `fake` variants
+have a second icon, Diagnostics, which makes the core use HTTP, storage and the
+clock. There, the notification of the service has the same test, for when the
+screen is closed.
 `adb logcat -s OpenMic` shows the results.
 
 | To add                    | Where                                                                                                                         |

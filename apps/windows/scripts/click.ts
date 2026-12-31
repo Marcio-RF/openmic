@@ -27,6 +27,8 @@
 //     await press("Adicionar");
 //   }
 //
+// It builds the core first, because the sections import what is built.
+//
 // It fails if the page has an error, or a button or a field is not there. Whether
 // the texts are right is for who reads them.
 import { spawnSync } from "node:child_process";
@@ -51,6 +53,14 @@ const edge = [process.env["ProgramFiles(x86)"], process.env.ProgramFiles]
   .map((folder) => join(folder ?? "", "Microsoft/Edge/Application/msedge.exe"))
   .find((path) => existsSync(path));
 if (!edge) throw new Error("Edge is not in this PC.");
+
+const core = spawnSync("pnpm --filter @openmic/core build", {
+  cwd: app,
+  shell: true,
+  encoding: "utf8",
+});
+if (core.status !== 0)
+  throw new Error(`The core did not build.\n${core.stdout}\n${core.stderr}`);
 
 /** These two are not in the disk, at least not there. */
 const texts: Record<string, string> = {

@@ -135,6 +135,31 @@ describe("the options", () => {
     expect(render(options)).not.toContain("could not be changed");
   });
 
+  test("the app does not follow the Histórico, and what failed in Geral stays", async () => {
+    const { applied, options, storage } = await app();
+    const write = storage.write.bind(storage);
+    storage.write = () => Promise.reject(new Error("disk full"));
+    await options.change({ sounds: false });
+    storage.write = write;
+    await options.turnHistory(false);
+    expect(applied).toHaveLength(1);
+    expect(render(options)).toContain("could not be changed");
+  });
+
+  test("the Histórico does not wait for the other changes", async () => {
+    let calls = 0;
+    const { options } = await app({
+      // Windows only answers when the app opens.
+      wait: () =>
+        calls++ === 0 ? Promise.resolve() : new Promise(() => undefined),
+    });
+    void options.change({ sounds: false });
+    let isTurned = false;
+    void options.turnHistory(false).then(() => (isTurned = true));
+    await settled();
+    expect(isTurned).toBe(true);
+  });
+
   test("options that cannot be read are not replaced", async () => {
     const documents = { settings: { version: 99, data: {} } };
     const { applied, options, send, storage } = await app({ documents });

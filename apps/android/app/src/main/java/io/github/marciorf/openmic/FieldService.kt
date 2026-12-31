@@ -117,7 +117,7 @@ class FieldService : AccessibilityService() {
     private var inputs = 0
 
     /** Only in the dev and fake variants. */
-    private val follower by lazy { if (resources.getBoolean(R.bool.diagnostics)) AttemptFollower(::focusedAt) else null }
+    private val follower by lazy { if (resources.getBoolean(R.bool.diagnostics)) AttemptFollower() else null }
 
     override fun onServiceConnected() {
         val resting = RestingFab(
@@ -305,7 +305,7 @@ class FieldService : AccessibilityService() {
         }
         val attempt = InsertionAttempt(node.packageName?.toString().orEmpty(), System.currentTimeMillis(), result)
         AppLog.info("$attempt")
-        follower?.follow(attempt, node, field)
+        follower?.follow(attempt, field) { focusedAt(node) }
         return result.wentIn
     }
 

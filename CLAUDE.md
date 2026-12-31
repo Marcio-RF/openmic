@@ -24,7 +24,7 @@ The tests of both sides read the examples in `apps/windows/wire/`. After changin
 
 `check:rust` needs the PC unlocked: on a locked screen Windows refuses the clipboard, and the four `clipboard::tests` fail with `WIN32_ERROR(5)`.
 
-Rust and Android also read files of the core: the examples in `packages/core/wire/`, and Rust some of `packages/core/cases/`, which must stay complete, without a `base` (`grep -rn "core/cases" apps/windows/src-tauri/src` lists them). After changing one, run `check:rust` and the Android tests too.
+Rust and Android also read from the core: the files in `packages/core/wire/`, and Rust some of `packages/core/cases/`, which must stay complete, without a `base` (`grep -rn "core/cases" apps/windows/src-tauri/src` lists them). After changing one, run `check:rust` and the Android tests too.
 
 ## Android app
 

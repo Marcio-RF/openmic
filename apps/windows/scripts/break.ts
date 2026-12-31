@@ -20,8 +20,10 @@
 // For Kotlin, with the class after `--tests`, or without it for all:
 // "node apps/android/gradle.ts testDebugUnitTest --tests *.CipherKeyTest".
 // For `src/testFake`, it is testFakeUnitTest.
-// The names come from the results that Gradle writes. The reason of each failure
-// is printed too: a timeout or another exception is not an assertion.
+// The names come from the results that Gradle writes.
+//
+// The reason of each failure is printed too, for the three, and a long one loses
+// its middle: a timeout or another exception is not an assertion.
 //
 // `tests` is optional: a regular expression for the names of tests. At the end, it
 // lists those that passed with nothing broken and that no break made fail. Vitest
@@ -119,6 +121,14 @@ async function sh(command: string, limitMs?: number) {
   return { isGood: status === 0, isHung, output };
 }
 
+/** The end matters too: what came is after what was expected. */
+function short(reason: string): string {
+  const LONGEST = 600;
+  if (reason.length <= LONGEST) return reason;
+  const half = LONGEST / 2 - 2;
+  return `${reason.slice(0, half)} … ${reason.slice(-half)}`;
+}
+
 /** With a folder for each variant. */
 const JUNIT_RESULTS = join(copy, "apps/android/app/build/test-results");
 
@@ -160,21 +170,41 @@ function junitTests() {
       const test = `${inClass} > ${unescapeXml(name)}`;
       // It begins with the class of the exception.
       const [reason = ""] = unescapeXml(message).split("\n");
-      if (inside === "failure") failed.set(test, reason.slice(0, 200));
+      if (inside === "failure") failed.set(test, reason);
       else if (inside !== "skipped") passed.push(test);
     }
   }
   return { passed, failed };
 }
 
-/** Of Vitest and of cargo. */
-function failedTests(output: string): string[] {
-  const names = [
-    ...output.matchAll(/^.*\bFAIL\s+(.+ > .+)$/gm),
-    ...output.matchAll(/^.*\btest (\S+) \.\.\. FAILED$/gm),
-    ...output.matchAll(/^---- (\S+) stdout ----$/gm),
-  ].map(([, name = ""]) => name.trim());
-  return [...new Set(names)];
+/** Of Vitest and of cargo, with the reason of each one, empty if not found. */
+function failedTests(output: string): Map<string, string> {
+  const failed = new Map<string, string>();
+  for (const [, name = ""] of output.matchAll(
+    /^.*\btest (\S+) \.\.\. FAILED$/gm,
+  ))
+    failed.set(name, "");
+  for (const [, name = "", printed = ""] of output.matchAll(
+    /^---- (\S+) stdout ----$([\s\S]*?)(?=^note: run with|^---- |^failures:$)/gm,
+  ))
+    // Before the panic comes what the test printed.
+    failed.set(
+      name,
+      printed.slice(Math.max(0, printed.indexOf("panicked at"))).trim(),
+    );
+  // Tests that failed for the same reason come together, before it.
+  for (const [, names = "", printed = ""] of output.matchAll(
+    /((?:^.*\bFAIL\s+.+ > .+\n)+)([\s\S]*?)(?=^.*\bFAIL\s|^⎯|(?![\s\S]))/gm,
+  )) {
+    const [error = ""] = printed.split("\n");
+    const place = /^\s*❯ .*?([^\s/\\]+\.test\.\w+:\d+)/m.exec(printed)?.[1];
+    for (const [, name = ""] of names.matchAll(/\bFAIL\s+(.+)$/gm))
+      failed.set(
+        name.trim(),
+        place === undefined ? error : `${short(error)}\n${place}`,
+      );
+  }
+  return failed;
 }
 
 function passedTests(output: string): string[] {
@@ -194,8 +224,7 @@ async function runTests(limitMs?: number) {
   return {
     ...result,
     passed: [...passedTests(result.output), ...junit.passed],
-    failed: [...failedTests(result.output), ...junit.failed.keys()],
-    reasons: junit.failed,
+    failed: new Map([...failedTests(result.output), ...junit.failed]),
   };
 }
 
@@ -242,20 +271,20 @@ try {
 
   for (const { name, files } of changes) {
     for (const [file, text] of files) writeFileSync(join(copy, file), text);
-    const { isGood, isHung, output, failed, reasons } = await runTests(limitMs);
+    const { isGood, isHung, output, failed } = await runTests(limitMs);
     for (const file of files.keys()) cpSync(join(root, file), join(copy, file));
     if (isHung) {
       missed++;
       console.log(`HUNG: ${name}`);
       continue;
     }
-    const isCaught = !isGood && failed.length > 0;
+    const isCaught = !isGood && failed.size > 0;
     if (!isCaught) missed++;
-    for (const test of failed) neverFailed.delete(test);
+    for (const test of failed.keys()) neverFailed.delete(test);
     console.log(`${isCaught ? "Caught" : "NOT CAUGHT"}: ${name}`);
-    for (const test of failed) {
+    for (const [test, reason] of failed) {
       console.log(`  ${test}`);
-      if (reasons.has(test)) console.log(`    ${reasons.get(test) ?? ""}`);
+      if (reason) console.log(short(reason).replace(/^/gm, "    "));
     }
     if (!isGood && !isCaught) console.log(output.trim().slice(-2_000));
   }

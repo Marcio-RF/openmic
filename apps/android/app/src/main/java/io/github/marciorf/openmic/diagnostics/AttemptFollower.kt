@@ -1,6 +1,5 @@
 package io.github.marciorf.openmic.diagnostics
 
-import android.view.accessibility.AccessibilityNodeInfo
 import io.github.marciorf.openmic.field.EditableField
 import io.github.marciorf.openmic.field.FocusedField
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,25 +10,23 @@ import kotlinx.coroutines.flow.asStateFlow
  * Follows the field of the last insertion, to show what the app did with the
  * text. Only the dev and fake variants have it.
  */
-class AttemptFollower(
-    /** Null when it lost the focus, or is gone. */
-    private val focusedAt: (AccessibilityNodeInfo) -> FocusedField?,
-) {
-    private var followed: Pair<AccessibilityNodeInfo, EditableField>? = null
+class AttemptFollower {
+    private var followed: Pair<EditableField, () -> FocusedField?>? = null
 
-    fun follow(attempt: InsertionAttempt, node: AccessibilityNodeInfo, field: EditableField) {
+    /** [focused] says what [field] is now. Null when it lost the focus, or is gone. */
+    fun follow(attempt: InsertionAttempt, field: EditableField, focused: () -> FocusedField?) {
         lastState.value = attempt
-        followed = node to field
+        followed = field to focused
     }
 
     /** The text of some field changed. */
     fun onTextChanged() {
-        val (node, field) = followed ?: return
+        val (field, focused) = followed ?: return
         val attempt = lastState.value ?: return
-        val focused = focusedAt(node)
-        if (focused?.secret == true) return forget()
-        val text = if (focused == null) null else field.read()?.text
-        val next = attempt.follow(focused, text, System.currentTimeMillis())
+        val now = focused()
+        if (now?.secret == true) return forget()
+        val text = if (now == null) null else field.read()?.text
+        val next = attempt.follow(now, text, System.currentTimeMillis())
         if (next == null) followed = null else lastState.value = next
     }
 
