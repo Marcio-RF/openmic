@@ -28,16 +28,21 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** A shorter recording has no word in it. */
-private val SHORTEST_RECORDING = 500.milliseconds
+// This limit and the next, and the two of `DictationRecording.kt`, are the same on
+// Windows. They are also in `packages/core/wire/dictation-limits.json`, with which a
+// test of each app compares its own: change the file and both apps. If a phone and a
+// PC ever need different values, the limit leaves the file, and the reason goes here.
+
+/** A shorter recording has no word in it. See `dictation-limits.json`. */
+internal val SHORTEST_RECORDING = 500.milliseconds
 
 /**
  * A recording that is not even this loud, in dBFS, is taken as silence. It is
- * the value of `session.rs`, of the Windows app, which says when to change it.
+ * in `dictation-limits.json`, and `session.rs`, of the Windows app, says when to change it.
  * A silence on a Galaxy S23+ measured -27 to -38, with the touch on the ✓ in it, so
  * this only finds a microphone that hears nothing. The rest is for [Audio.isQuiet].
  */
-private const val SILENCE_THRESHOLD_DB = -55
+internal const val SILENCE_THRESHOLD_DB = -55
 
 /** How long the text may take. The core has its own limits, of 72 s at most: see `ANSWER_LIMIT` in `session.rs`. */
 private val ANSWER_LIMIT = 80.seconds

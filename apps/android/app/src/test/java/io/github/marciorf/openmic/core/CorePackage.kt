@@ -13,5 +13,5 @@ val coreBundle = corePackage.resolve("dist/core.quickjs.js").readText()
 /** The cases of the core in full, which its build writes. */
 val coreCases = corePackage.resolve("dist/cases").listFiles { file -> file.extension == "json" }.orEmpty().sorted()
 
-/** One of the files with what crosses between the core and its adapters. */
+/** One of the files with what crosses between the core and its adapters, or with what the apps have in common. */
 fun wire(name: String): JsonObject = Json.parseToJsonElement(corePackage.resolve("wire/$name").readText()).jsonObject
