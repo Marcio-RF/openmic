@@ -118,7 +118,7 @@ class CoreService : Service() {
         recorder.deleteLeftBehind()
         core = scope.keepOpen(Dispatchers.IO) {
             val bundle = assets.open("core.quickjs.js").bufferedReader().use { it.readText() }
-            val http = HttpAdapter(audio, keyVault::read)
+            val http = HttpAdapter(audio, keyVault::read, httpClient())
             val storage = DocumentFolder(File(filesDir, "documents"))
             val system = SystemAdapter { Resources.getSystem().configuration.locales[0] }
             Core.load(bundle, Ports(http, storage, System::currentTimeMillis, system))

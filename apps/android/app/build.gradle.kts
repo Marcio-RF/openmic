@@ -1,3 +1,7 @@
+import com.android.build.api.artifact.SingleArtifact
+import com.android.build.api.variant.HostTestBuilder
+import java.util.zip.ZipFile
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -28,6 +32,18 @@ android {
             // src/debug/res.
             applicationIdSuffix = ".dev"
         }
+        // "OpenMic Fake": only for the emulator, where it talks to the fake Groq
+        // of `tools/fake-groq`. It never goes to a phone, nor to a user.
+        create("fake") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".fake"
+            matchingFallbacks += "debug"
+        }
+    }
+
+    sourceSets {
+        // What `src/fake` has another version of.
+        for (name in listOf("debug", "release")) getByName(name).kotlin.directories.add("src/real/java")
     }
 
     buildFeatures {
@@ -73,14 +89,71 @@ abstract class CopyCoreBundle : DefaultTask() {
     }
 }
 
+/**
+ * Fails if an APK has the address of the fake Groq, or any class of `src/fake`.
+ * It reads every file inside the APK, and not the sources: what counts is what
+ * gets to a phone.
+ */
+abstract class CheckNothingFake : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val apks: DirectoryProperty
+
+    /** Without an output, Gradle would run it each time. */
+    @get:OutputFile
+    abstract val report: RegularFileProperty
+
+    @TaskAction
+    fun check() {
+        val files = apks.get().asFile.walk().filter { it.extension == "apk" }.toList()
+        check(files.isNotEmpty()) { "There is no APK in ${apks.get()}" }
+        for (file in files) ZipFile(file).use { apk ->
+            val texts = apk.entries().asSequence().associate { it.name to apk.getInputStream(it).use(::textIn) }
+            // Otherwise it would not find the other address either.
+            check(texts.any { (name, text) -> name.endsWith(".dex") && REAL in text }) { "$file has no $REAL in its code" }
+            val found = texts.flatMap { (name, text) -> FAKE.filter { it in text }.map { "$it in $name" } }
+            check(found.isEmpty()) { "$file is not for a user: it has $found" }
+        }
+        report.get().asFile.writeText("Nothing fake in ${files.map { it.name }}\n")
+    }
+
+    /** The compiled XML may have two bytes for each character, and the second one is then zero. */
+    private fun textIn(entry: java.io.InputStream) =
+        entry.readBytes().filter { it != 0.toByte() }.toByteArray().toString(Charsets.ISO_8859_1)
+
+    private companion object {
+        const val REAL = "https://api.groq.com"
+        val FAKE = listOf("10.0.2.2", "openmic/fake/")
+    }
+}
+
 androidComponents {
+    beforeVariants(selector().withBuildType("fake")) {
+        // Its refusal to run outside an emulator needs it: see `OnlyOnEmulator`.
+        it.minSdk = 28
+        it.hostTests.getValue(HostTestBuilder.UNIT_TEST_TYPE).enable = true
+    }
     onVariants { variant ->
         val name = variant.name.replaceFirstChar(Char::uppercase)
         val copyBundle = tasks.register<CopyCoreBundle>("copy${name}CoreBundle") {
             bundle = coreBundle
         }
         variant.sources.assets?.addGeneratedSourceDirectory(copyBundle, CopyCoreBundle::assets)
+        if (variant.buildType != "fake") {
+            tasks.register<CheckNothingFake>("checkNothingFakeIn$name") {
+                apks = variant.artifacts.get(SingleArtifact.APK)
+                report = layout.buildDirectory.file("reports/nothing-fake/${variant.name}.txt")
+            }
+        }
     }
+}
+
+// The other tests already run in the dev variant.
+tasks.withType<Test>().configureEach {
+    if (name != "testFakeUnitTest") return@configureEach
+    filter.includeTestsMatching("io.github.marciorf.openmic.fake.*")
+    // `OnlyOnEmulatorTest` reads it.
+    inputs.file("src/fake/AndroidManifest.xml").withPropertyName("fakeManifest").withPathSensitivity(PathSensitivity.NONE)
 }
 
 // On the computer, the tests need the QuickJS library built for it. The

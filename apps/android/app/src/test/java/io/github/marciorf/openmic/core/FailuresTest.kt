@@ -74,9 +74,9 @@ class FailuresTest {
 
     private companion object {
         /** The name and the text of each file, without the comments. */
-        val sources = File("src/main/java").walk().filter { it.extension == "kt" }.map { file ->
+        val sources = listOf("main", "real", "fake").flatMap { File("src/$it/java").walk() }.filter { it.extension == "kt" }.map { file ->
             file.name to file.readText().replace(Regex("""(?s)/\*.*?\*/|(?-s)(?m)^\s*//.*$"""), "")
-        }.toList()
+        }
 
         /** With what is inside of its parentheses, up to three deep. */
         val CALL = Regex("""\b(AppLog\.\w+|log)\((?:[^()]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))*\)""")

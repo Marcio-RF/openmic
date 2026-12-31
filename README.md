@@ -14,6 +14,7 @@ there is no OpenMic server, no account and no telemetry.
 | `apps/windows`        | The Windows app: Tauri v2, with React in `src`             |
 | `packages/core`       | The product rules, in pure TypeScript, shared by both apps |
 | `models.v1.json`      | The models, prompts and parameters that the apps use       |
+| `tools/fake-groq`     | A fake Groq, for the Android app on an emulator            |
 | `tools/groq-risk`     | A local check of how Groq's transcription behaves          |
 | `tools/limpeza-check` | A local check of the quality of the cleanup of the text    |
 | `docs/adr`            | Architecture decisions (in Portuguese)                     |
