@@ -16,8 +16,8 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * Keeps [CoreService] in the foreground, with the type of the microphone while
  * one is open, and with its notification. The main thread and the ones of the
- * recorder use it. What changes the notification and what shows it take turns,
- * or an old title could end up over a new one.
+ * recorder use it: [show] and [showInForeground] take turns, or an old title
+ * could end up over a new one.
  */
 class ServiceForeground(
     private val service: Service,
