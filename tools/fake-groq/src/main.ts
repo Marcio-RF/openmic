@@ -5,7 +5,7 @@
 //   curl "localhost:8123/answer?type=slow&seconds=20"
 import { CHOICES, startFakeGroq } from "./server.ts";
 
-/** `FakeGroq.kt`, of the Android app, has it too. */
+/** `ToFakeGroq.kt`, of the Android app, has it too. */
 const PORT = 8123;
 
 const { port } = await startFakeGroq(

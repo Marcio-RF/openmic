@@ -143,7 +143,7 @@ with a warning and pass; in CI they fail.
 
 ```sh
 pnpm turbo run build --filter=@openmic/android   # the dev APK
-pnpm turbo run test --filter=@openmic/android    # Android lint and JUnit
+pnpm turbo run test --filter=@openmic/android    # Vitest, lint, JUnit (dev and fake), check of the APKs
 adb install -r apps/android/app/build/outputs/apk/debug/app-debug.apk
 ```
 

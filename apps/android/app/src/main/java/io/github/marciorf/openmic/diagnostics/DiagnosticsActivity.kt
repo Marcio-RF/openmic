@@ -30,7 +30,7 @@ import io.github.marciorf.openmic.field.InsertionPath
 import java.text.DateFormat
 import java.util.Date
 
-/** Shows what the core of the service answers and what the FAB did last. Only the dev variant has it. */
+/** Shows what the core of the service answers and what the FAB did last. Only the dev and fake variants have it. */
 class DiagnosticsActivity : ServiceActivity() {
     @Composable
     override fun Content() {

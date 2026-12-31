@@ -69,6 +69,8 @@ android {
             it.inputs.dir(core.dir("dist/cases")).withPropertyName("coreCases").withPathSensitivity(PathSensitivity.RELATIVE)
             it.inputs.dir(core.dir("wire")).withPropertyName("coreWire").withPathSensitivity(PathSensitivity.RELATIVE)
             it.inputs.file(coreBundle).withPropertyName("coreBundle").withPathSensitivity(PathSensitivity.NONE)
+            // `FailuresTest` reads the sources of every variant, and those of `src/fake` are not compiled into the dev one.
+            it.inputs.dir("src/fake/java").withPropertyName("fakeSources").withPathSensitivity(PathSensitivity.RELATIVE)
             it.systemProperty("openmic.core", core.asFile.path)
         }
     }
