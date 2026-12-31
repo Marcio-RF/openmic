@@ -32,7 +32,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import io.github.marciorf.openmic.R
 
-enum class SectionId { GROQ_KEY }
+enum class SectionId { GROQ_KEY, DICTIONARY }
 
 /** The [summary] shows in the title, also while the section is closed. */
 class Section(val id: SectionId, val title: String, val summary: String, val content: @Composable () -> Unit)

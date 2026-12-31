@@ -22,6 +22,8 @@ class SettingsActivity : ServiceActivity() {
     /** The field of the key has to get the focus, because the user has no key that works. */
     private var keyNeeded by mutableStateOf(false)
 
+    private val dictionaryPicker = DictionaryPicker(this)
+
     override val asksForNotifications get() = intent.action != MICROPHONE
 
     private val requestMicrophone = registerForActivityResult(RequestPermission()) { granted ->
@@ -63,6 +65,7 @@ class SettingsActivity : ServiceActivity() {
                         onCheck = { groqKey?.check() },
                     )
                 },
+                dictionarySection(service?.dictionary, service?.dictionaryFiles, dictionaryPicker),
             ),
             needed = if (keyNeeded) SectionId.GROQ_KEY else null,
             startRefused = startRefused,

@@ -107,6 +107,13 @@ class FailuresTest {
             // One of the fixed texts of the calls.
             "CoreService.kt: failed",
             "Dictation.kt: \$step",
+            "DictionaryFiles.kt: \$done",
+            // How many Termos an import brought, and in how many milliseconds.
+            "DictionaryFiles.kt: \$took.inWholeMilliseconds",
+            "DictionaryFiles.kt: \$added",
+            "DictionaryFiles.kt: \$joined",
+            "DictionaryFiles.kt: \$unchanged",
+            "DictionaryFiles.kt: \$refused.size",
             // The state of the ports, with no document of the user.
             "CoreService.kt: \$state.value",
             "FieldService.kt: \$now",
