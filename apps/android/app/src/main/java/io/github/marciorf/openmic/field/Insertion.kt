@@ -14,6 +14,9 @@ data class FieldText(val text: String, val selectionStart: Int = -1, val selecti
 
 /** The field in focus. Each way to write returns false when the field, or this version of Android, refuses it. */
 interface EditableField {
+    /** Whether the user is still in it. */
+    fun inFocus(): Boolean
+
     /** Whether it is secret now. A field can become secret at any moment, as when the user moves inside a web page. */
     fun secret(): Boolean
 
@@ -34,6 +37,13 @@ data class Insertion(
     /** The text of the field afterwards. Null when it cannot be read. */
     val text: String?,
 ) {
+    /**
+     * Whether the text is in the field, as far as can be known. If not, it has
+     * to go to the clipboard, or it could be lost. A field that never lets its
+     * text be read counts, or each Ditado in it would end with a notice.
+     */
+    val wentIn: Boolean get() = tries.any { it.result == Result.WORKED || it.result == Result.UNREADABLE }
+
     data class Try(val path: InsertionPath, val result: Result)
 
     enum class Result {
@@ -44,6 +54,9 @@ data class Insertion(
 
         /** The field accepted it, but its text did not change. */
         NO_EFFECT,
+
+        /** The field accepted it, and never let its text be read. */
+        UNREADABLE,
 
         /** The field accepted it, but reading it does not show whether the text went in. */
         UNCONFIRMED,
@@ -58,10 +71,11 @@ data class Insertion(
  * say whether a text went in, so reading the field decides it. When reading
  * does not decide, it stops: a missing text is better than a repeated one.
  *
- * Null when the field is or becomes secret. Then it stops at once, and
- * nothing of what was read is left.
+ * Without any try if the user already left the field. Null when the field is or
+ * becomes secret. Then it stops at once, and nothing of what was read is left.
  */
 suspend fun insert(text: String, field: EditableField): Insertion? {
+    if (!field.inFocus()) return Insertion(emptyList(), null)
     if (field.secret()) return null
     val before = field.read()
     val replacement = before?.with(text)
@@ -79,7 +93,8 @@ suspend fun insert(text: String, field: EditableField): Insertion? {
             else -> Insertion.Result.REFUSED
         }
         tries += Insertion.Try(path, result)
-        if (result == Insertion.Result.WORKED || result == Insertion.Result.UNCONFIRMED) break
+        // The field did not take it, so the next way cannot repeat it.
+        if (result != Insertion.Result.REFUSED && result != Insertion.Result.NO_EFFECT) break
     }
     if (field.secret()) return null
     return Insertion(tries, field.read()?.text)
@@ -94,7 +109,11 @@ private suspend fun confirm(text: String, before: String?, expected: String?, fi
         after?.let { if (it == expected || it.count(text) > before.orEmpty().count(text)) return Insertion.Result.WORKED }
         delay(READ_INTERVAL)
     }
-    return if (after != null && after == before) Insertion.Result.NO_EFFECT else Insertion.Result.UNCONFIRMED
+    return when (after) {
+        // Also null before.
+        before -> if (after == null) Insertion.Result.UNREADABLE else Insertion.Result.NO_EFFECT
+        else -> Insertion.Result.UNCONFIRMED
+    }
 }
 
 private const val READS = 20

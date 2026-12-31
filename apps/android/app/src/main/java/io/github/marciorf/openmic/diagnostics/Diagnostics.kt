@@ -17,7 +17,7 @@ data class Diagnostics(
 
         data class Done(val result: PortCheck, val finishedAt: Long, val tookMs: Long) : Check
 
-        data class Failed(val message: String) : Check
+        data class Failed(val kinds: String) : Check
     }
 }
 

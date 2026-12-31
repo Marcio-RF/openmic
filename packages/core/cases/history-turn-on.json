@@ -16,6 +16,9 @@
         "showFab": false,
         "startWithWindows": null,
         "fabPosition": null
+      },
+      "android": {
+        "fabHeight": null
       }
     }
   },
@@ -23,7 +26,7 @@
   "add": {
     "systemLanguage": "pt-BR",
     "documents.settings": {
-      "version": 3,
+      "version": 4,
       "data": {
         "sounds": true,
         "languages": null,
@@ -32,11 +35,14 @@
           "showFab": false,
           "startWithWindows": null,
           "fabPosition": null
+        },
+        "android": {
+          "fabHeight": null
         }
       }
     },
     "expect.documents.settings": {
-      "version": 3,
+      "version": 4,
       "data": {
         "sounds": true,
         "languages": null,
@@ -45,6 +51,9 @@
           "showFab": false,
           "startWithWindows": null,
           "fabPosition": null
+        },
+        "android": {
+          "fabHeight": null
         }
       }
     }

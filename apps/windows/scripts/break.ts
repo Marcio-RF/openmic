@@ -17,6 +17,11 @@
 // For Rust: "cargo test --locked --manifest-path apps/windows/src-tauri/Cargo.toml".
 // It compiles in the `target` of this worktree, so run no other cargo meanwhile.
 //
+// For Kotlin, with the class after `--tests`, or without it for all:
+// "node apps/android/gradle.ts testDebugUnitTest --tests *.CipherKeyTest".
+// The names come from the results that Gradle writes. The reason of each failure
+// is printed too: a timeout or another exception is not an assertion.
+//
 // `tests` is optional: a regular expression for the names of tests. At the end, it
 // lists those that passed with nothing broken and that no break made fail. Vitest
 // only prints the names of all the tests with `--reporter=verbose`.
@@ -32,6 +37,7 @@ import {
   cpSync,
   existsSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -112,6 +118,54 @@ async function sh(command: string, limitMs?: number) {
   return { isGood: status === 0, isHung, output };
 }
 
+const JUNIT_RESULTS = join(
+  copy,
+  "apps/android/app/build/test-results/testDebugUnitTest",
+);
+
+function unescapeXml(text: string): string {
+  const named = new Map([
+    ["lt", "<"],
+    ["gt", ">"],
+    ["quot", '"'],
+    ["apos", "'"],
+    ["amp", "&"],
+  ]);
+  return text.replace(/&(#?)(\w+);/g, (all, isNumber: string, code: string) =>
+    isNumber
+      ? // `x41` is hexadecimal.
+        String.fromCodePoint(Number(code.replace(/^x/, "0x")))
+      : (named.get(code) ?? all),
+  );
+}
+
+/** Gradle prints no names, but leaves a file for each class. */
+function junitTests() {
+  const passed: string[] = [];
+  /** With the reason of each one. */
+  const failed = new Map<string, string>();
+  const files = existsSync(JUNIT_RESULTS) ? readdirSync(JUNIT_RESULTS) : [];
+  for (const file of files.filter((name) => name.endsWith(".xml"))) {
+    const text = readFileSync(join(JUNIT_RESULTS, file), "utf8");
+    for (const [
+      ,
+      name = "",
+      inClass = "",
+      inside,
+      message = "",
+    ] of text.matchAll(
+      /<testcase name="([^"]*)" classname="(?:[^"]*\.)?([^".]*)"[^>]*?(?:\/>|>\s*(?:<(\w+))?(?: message="([^"]*)")?)/g,
+    )) {
+      const test = `${inClass} > ${unescapeXml(name)}`;
+      // It begins with the class of the exception.
+      const [reason = ""] = unescapeXml(message).split("\n");
+      if (inside === "failure") failed.set(test, reason.slice(0, 200));
+      else if (inside !== "skipped") passed.push(test);
+    }
+  }
+  return { passed, failed };
+}
+
 /** Of Vitest and of cargo. */
 function failedTests(output: string): string[] {
   const names = [
@@ -131,11 +185,31 @@ function passedTests(output: string): string[] {
   return [...new Set(names)];
 }
 
-async function mustPass(command: string): Promise<string> {
-  const { isGood, output } = await sh(command);
-  if (!isGood)
-    throw new Error(`With nothing broken, this failed: ${command}\n${output}`);
-  return output;
+async function runTests(limitMs?: number) {
+  // Or the results of the run before would count, if this one does not compile.
+  rmSync(JUNIT_RESULTS, { recursive: true, force: true });
+  const result = await sh(run, limitMs);
+  const junit = junitTests();
+  return {
+    ...result,
+    passed: [...passedTests(result.output), ...junit.passed],
+    failed: [...failedTests(result.output), ...junit.failed.keys()],
+    reasons: junit.failed,
+  };
+}
+
+function checkPassed(
+  command: string,
+  result: { isGood: boolean; output: string },
+) {
+  if (!result.isGood)
+    throw new Error(
+      `With nothing broken, this failed: ${command}\n${result.output}`,
+    );
+}
+
+async function mustPass(command: string) {
+  checkPassed(command, await sh(command));
 }
 
 let missed = 0;
@@ -153,7 +227,9 @@ try {
   await mustPass("pnpm install --offline --frozen-lockfile");
   await mustPass("pnpm --filter @openmic/core build");
   const start = performance.now();
-  const passed = passedTests(await mustPass(run));
+  const unbroken = await runTests();
+  checkPassed(run, unbroken);
+  const { passed } = unbroken;
   // With room for the compilation of a break.
   const limitMs = Math.max(5 * (performance.now() - start), 120_000);
   const neverFailed = new Set(
@@ -165,9 +241,8 @@ try {
 
   for (const { name, files } of changes) {
     for (const [file, text] of files) writeFileSync(join(copy, file), text);
-    const { isGood, isHung, output } = await sh(run, limitMs);
+    const { isGood, isHung, output, failed, reasons } = await runTests(limitMs);
     for (const file of files.keys()) cpSync(join(root, file), join(copy, file));
-    const failed = failedTests(output);
     if (isHung) {
       missed++;
       console.log(`HUNG: ${name}`);
@@ -177,7 +252,10 @@ try {
     if (!isCaught) missed++;
     for (const test of failed) neverFailed.delete(test);
     console.log(`${isCaught ? "Caught" : "NOT CAUGHT"}: ${name}`);
-    for (const test of failed) console.log(`  ${test}`);
+    for (const test of failed) {
+      console.log(`  ${test}`);
+      if (reasons.has(test)) console.log(`    ${reasons.get(test) ?? ""}`);
+    }
     if (!isGood && !isCaught) console.log(output.trim().slice(-2_000));
   }
   if (wanted) {

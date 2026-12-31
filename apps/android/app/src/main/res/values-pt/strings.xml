@@ -2,16 +2,76 @@
 <resources>
     <string name="service_channel">Serviço do OpenMic</string>
     <string name="service_running">O OpenMic está pronto</string>
+    <string name="service_recording">Gravando o seu Ditado</string>
+    <string name="service_processing">Transformando a sua fala em texto</string>
+    <string name="service_refused">O Android não deixou o serviço iniciar. Saia desta tela e abra de novo.</string>
+
+    <string name="settings_title">Configurações</string>
+    <string name="settings_section_open">Aberta</string>
+    <string name="settings_section_closed">Fechada</string>
+
+    <string name="groq_key_title">Chave Groq</string>
+    <string name="groq_key_field">Chave da Groq</string>
+    <string name="groq_key_save">Salvar e verificar</string>
+    <string name="groq_key_check">Verificar a chave</string>
+    <string name="groq_key_create">Criar uma chave em console.groq.com</string>
+    <string name="groq_key_storage">A chave fica cifrada neste aparelho. Depois de salva, o OpenMic só mostra os últimos 4 caracteres.</string>
+    <string name="groq_key_loading">Procurando a chave salva…</string>
+    <string name="groq_key_none">Nenhuma chave salva.</string>
+    <string name="groq_key_unreadable">O Android não conseguiu ler a chave salva. Salve-a de novo.</string>
+    <string name="groq_key_saved">Chave salva, com final %1$s.</string>
+    <string name="groq_key_not_checked">Falta verificar se ela funciona.</string>
+    <string name="groq_key_checking">Verificando com a Groq…</string>
+    <string name="groq_key_valid">A chave funciona.</string>
+    <string name="groq_key_refused">A Groq recusou a chave. Confira se você copiou a chave inteira ou crie outra.</string>
+    <string name="groq_key_no_connection">Sem conexão: não deu para verificar a chave agora.</string>
+    <string name="groq_key_unverified">A Groq não confirmou a chave agora (resposta %1$d). Tente de novo mais tarde.</string>
+    <string name="groq_key_check_failed">Não foi possível verificar a chave.</string>
+    <string name="groq_key_malformed">Isso não parece uma chave da Groq, e nada foi salvo. Copie a chave inteira e cole de novo.</string>
+    <string name="groq_key_vault">O Android não confirmou que salvou a chave nova. Confira abaixo o que está salvo e, se preciso, tente de novo.</string>
+    <!-- Fixed text of the spec (#19). Do not change it here alone. -->
+    <string name="groq_key_notice">Seu áudio e seu texto são enviados à Groq com a sua chave. Por padrão ela não os guarda, mas pode retê-los por até 30 dias para investigar falhas ou abuso. Você pode desativar isso na sua conta.</string>
+    <string name="groq_key_data_controls">Abrir os Data Controls da Groq</string>
+    <string name="groq_key_summary_none">Nenhuma chave salva</string>
+    <string name="groq_key_summary_valid">Válida, com final %1$s</string>
+    <string name="groq_key_summary_refused">Inválida, com final %1$s</string>
+    <string name="groq_key_summary_not_checked">Não verificada, com final %1$s</string>
+    <string name="groq_key_summary_unreadable">Não foi possível ler a chave salva</string>
 
     <string name="field_service_summary">Mostra o FAB sobre o teclado</string>
     <string name="field_service_description">O OpenMic usa a Acessibilidade para saber quando o teclado está aberto, mostrar o FAB acima dele, e escrever no campo em que você está e ler o texto dele. Não faz nada em campos de senha. O que ele lê fica neste aparelho.</string>
-    <string name="fab_insert_test_text">Inserir o texto de teste</string>
+    <string name="fab_idle">Ditar</string>
+    <string name="widget_recording">Gravando. Toque para concluir</string>
+    <string name="widget_ending">Gravando: para em 30 segundos</string>
+    <string name="widget_processing">Processando</string>
+    <string name="widget_done">Texto inserido</string>
+    <string name="widget_cancel">Cancelar</string>
+    <string name="widget_finish">Concluir</string>
+
+    <string name="dictation_microphone">Microfone indisponível</string>
+    <string name="dictation_recording_failed">A gravação falhou</string>
+    <string name="dictation_nothing_heard">Nada ouvido</string>
+    <string name="dictation_copied">Texto copiado: toque e segure para colar</string>
+    <string name="dictation_copied_without_cleanup">Texto copiado sem Limpeza: toque e segure para colar</string>
+    <string name="dictation_end_missing">O fim da fala não foi gravado</string>
+    <string name="dictation_password_field">Ditado desativado em campo de senha</string>
+    <string name="dictation_inserted_without_cleanup">Inserido sem Limpeza</string>
+    <string name="dictation_cleanup_unavailable">Limpeza indisponível no momento. O texto entra sem Limpeza.</string>
+    <string name="dictation_no_connection">Sem conexão</string>
+    <string name="dictation_rate_limited">Limite da Groq atingido</string>
+    <string name="dictation_key_refused">Chave Groq inválida</string>
+    <string name="dictation_unavailable">Transcrição indisponível</string>
+    <string name="dictation_text_lost">O texto não entrou nem foi copiado</string>
+    <string name="dictation_back_in">Volta em %1$d min</string>
+    <string name="dictation_retry">Tentar de novo</string>
+    <string name="dictation_open_settings">Configurações</string>
+    <string name="dictation_open_permissions">Permissões</string>
+    <string name="dictation_discard">Descartar</string>
 
     <string name="diagnostics_title">Diagnóstico</string>
     <string name="diagnostics_check">Testar o núcleo</string>
     <string name="diagnostics_service">Serviço</string>
     <string name="diagnostics_service_connecting">Iniciando…</string>
-    <string name="diagnostics_service_refused">O Android não deixou o serviço iniciar. Saia desta tela e abra de novo.</string>
     <string name="diagnostics_service_since">Rodando desde %1$s</string>
     <string name="diagnostics_loaded">Núcleo carregado %1$d ms depois de o serviço iniciar</string>
     <string name="diagnostics_first_answer">Primeira resposta do núcleo %1$d ms depois de o serviço iniciar, contando o pedido à internet</string>

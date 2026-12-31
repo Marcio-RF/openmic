@@ -2,27 +2,43 @@ package io.github.marciorf.openmic
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.InputMethod
-import android.content.ClipboardManager
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.ServiceConnection
+import android.content.res.Configuration
 import android.graphics.Rect
 import android.os.Build
-import android.util.Log
+import android.os.IBinder
+import android.os.SystemClock
+import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inputmethod.EditorInfo
 import androidx.annotation.RequiresApi
+import io.github.marciorf.openmic.core.AppLog
 import io.github.marciorf.openmic.diagnostics.InsertionAttempt
+import io.github.marciorf.openmic.dictation.AndroidDictation
+import io.github.marciorf.openmic.dictation.AndroidSounds
+import io.github.marciorf.openmic.dictation.Dictation
+import io.github.marciorf.openmic.dictation.OriginField
 import io.github.marciorf.openmic.field.Bounds
 import io.github.marciorf.openmic.field.Fab
-import io.github.marciorf.openmic.field.FabWindow
+import io.github.marciorf.openmic.field.InputFocus
 import io.github.marciorf.openmic.field.NodeField
-import io.github.marciorf.openmic.field.fab
+import io.github.marciorf.openmic.field.RestingFab
+import io.github.marciorf.openmic.field.TextClipboard
 import io.github.marciorf.openmic.field.focusedFieldInside
 import io.github.marciorf.openmic.field.insert
 import io.github.marciorf.openmic.field.isFocusedField
 import io.github.marciorf.openmic.field.toFocusedField
+import io.github.marciorf.openmic.widget.Widget
+import io.github.marciorf.openmic.widget.WidgetState
+import io.github.marciorf.openmic.widget.WidgetWindow
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.AbstractLongTimeSource
+import kotlin.time.DurationUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -36,33 +52,90 @@ import kotlinx.coroutines.launch
 
 /**
  * The Accessibility Service: it shows the FAB while the keyboard is open, and
- * a touch on the FAB writes a fixed text in the field in focus and reads it.
- * The decisions are in the package `field`; this class only connects them to
+ * puts the text of a Ditado in the field in focus. The decisions are in the
+ * packages `field`, `dictation` and `widget`; this class only connects them to
  * Android.
  */
 class FieldService : AccessibilityService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var fabWindow: FabWindow? = null
+    private var window: WidgetWindow? = null
+
+    /** The FAB at rest. During a Ditado, the Widget can be elsewhere. */
+    private var resting: RestingFab? = null
+
+    /** The last one in the log. */
+    private var logged: Fab = SERVICE_OFF
+    private var app: CharSequence? = null
     private var recheck: Job? = null
-    private var insertion: Job? = null
+
+    /** Null until [CoreService] is there. It ends with this service, and a Ditado in progress is then cancelled. */
+    private var dictation: Dictation? = null
+    private var core: CoreService? = null
+    private val clipboard by lazy { TextClipboard(this) }
+
+    /** Keeps the core loaded also without a screen, and after the phone restarts. */
+    private val connection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName, binder: IBinder) =
+            connectDictation((binder as CoreService.LocalBinder).service)
+
+        // It is in this same process, so they end together.
+        override fun onServiceDisconnected(name: ComponentName) = Unit
+    }
 
     /** The last one that said it got the focus, or that a search found with it. */
     private var lastFocused: AccessibilityNodeInfo? = null
 
-    /** The field of the last attempt, while the app follows its changes. */
+    /** How many inputs the apps have started. */
+    private var inputs = 0
+
+    /** The field of the last insertion, while the dev variant follows its changes. */
     private var followed: Pair<AccessibilityNodeInfo, NodeField>? = null
 
     override fun onServiceConnected() {
-        fabWindow = FabWindow(this, ::onFabClick)
+        val resting = RestingFab(
+            size = resources.getDimensionPixelSize(R.dimen.fab_size),
+            margin = resources.getDimensionPixelSize(R.dimen.fab_margin),
+            slop = ViewConfiguration.get(this).scaledTouchSlop,
+            density = resources.displayMetrics.density,
+            onPlace = ::onFab,
+            keep = { core?.fabHeight?.keep(it) },
+        )
+        this.resting = resting
+        window = WidgetWindow(
+            this,
+            resting,
+            onTouch = {
+                // The field can have changed since the FAB showed up.
+                refreshFab()
+                dictation?.onTouch()
+            },
+            onFinish = { dictation?.onFinish() },
+            onCancel = { dictation?.onCancel() },
+            onAct = { dictation?.onAct() },
+            onDiscard = { dictation?.onDiscard() },
+        )
         enabledState.value = true
-        Log.i(TAG, "The Accessibility Service started")
+        AppLog.info("The Accessibility Service started")
+        bindService(Intent(this, CoreService::class.java), connection, Context.BIND_AUTO_CREATE)
+        try {
+            CoreService.start(this)
+        } catch (error: IllegalStateException) {
+            // It runs anyway, and comes to the foreground at the first Ditado.
+            AppLog.warning("The service will start in the foreground later", error)
+        }
         refreshFab()
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
+        dictation?.close()
         scope.cancel()
-        fabWindow?.update(SERVICE_OFF)
-        fabWindow = null
+        dictation = null
+        core = null
+        unbindService(connection)
+        window?.show(Widget.Hidden(Fab.Reason.SERVICE_OFF))
+        window = null
+        resting = null
+        logged = SERVICE_OFF
         fabState.value = SERVICE_OFF
         followed = null
         lastFocused = null
@@ -74,6 +147,12 @@ class FieldService : AccessibilityService() {
 
     override fun onInterrupt() = Unit
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        window?.showAgain()
+        fieldMayHaveChanged()
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) return follow()
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED) lastFocused = event.source
@@ -84,6 +163,8 @@ class FieldService : AccessibilityService() {
     override fun onCreateInputMethod(): InputMethod = object : InputMethod(this) {
         override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
             super.onStartInput(attribute, restarting)
+            // Also when it restarts: a web page is one view, and does that in each of its fields.
+            inputs++
             fieldMayHaveChanged()
         }
     }
@@ -99,13 +180,20 @@ class FieldService : AccessibilityService() {
     }
 
     private fun refreshFab() {
-        val fabWindow = fabWindow ?: return
+        val window = window ?: return
         val keyboard = keyboard()
         val node = if (keyboard == null) null else fieldInFocus()
-        val now = fab(keyboard, node?.toFocusedField(editorInputType(node)), fabWindow.size, fabWindow.margin)
-        fabWindow.update(now)
-        if (now != fabState.value) Log.i(TAG, "FAB: $now, app=${node?.packageName}")
-        fabState.value = now
+        app = node?.packageName
+        resting?.update(keyboard, node?.toFocusedField(editorInputType(node)), window.screen().top)
+    }
+
+    private fun onFab(now: Fab) {
+        // Of a drag, only where it ends.
+        if (now != logged && resting?.isDragged != true) {
+            AppLog.info("FAB: $now, app=$app")
+            logged = now
+        }
+        dictation?.onFab(now)
     }
 
     private fun keyboard(): Bounds? {
@@ -137,34 +225,72 @@ class FieldService : AccessibilityService() {
         it.currentInputStarted && it.currentInputEditorInfo?.packageName == node.packageName?.toString()
     }
 
-    private fun onFabClick() {
-        if (insertion?.isActive == true) return
-        // The field can have changed since the FAB showed up.
+    private fun connectDictation(core: CoreService) {
+        val sounds = AndroidSounds(scope) { AppLog.warning(it) }
+        val platform = AndroidDictation(this, core::hasKey, core.groqKey::onRefused, ::originField, clipboard, core::hasSounds, sounds)
+        val dictation = Dictation(scope, platform, core.recorder, core.speechToText, SinceBoot) { AppLog.info(it) }
+        this.dictation = dictation
+        this.core = core
         refreshFab()
-        if (fabState.value !is Fab.Shown) return
-        val node = fieldInFocus() ?: return
+        scope.launch { core.fabHeight.current.collect { resting?.onHeight(it) } }
+        scope.launch {
+            dictation.widget.collect { widget ->
+                window?.show(widget)
+                fabState.value = when (widget) {
+                    is Widget.Shown -> widget.at
+                    is Widget.Hidden -> Fab.Hidden(widget.reason)
+                }
+            }
+        }
+        scope.launch {
+            try {
+                dictation.progress.collect { core.show(it) }
+            } finally {
+                core.show(WidgetState.Fab)
+            }
+        }
+        scope.launch { dictation.wave.collect { window?.showWave(it) } }
+    }
+
+    /** The field where the user is now, for a Ditado that starts. */
+    private fun originField(): OriginField? {
+        val node = fieldInFocus() ?: return null
+        val origin = inputFocus(node)
         val field = NodeField(
             node,
-            getSystemService(ClipboardManager::class.java),
-            inFocus = { fieldInFocus() == node },
+            clipboard,
+            hasFocus = { fieldInFocus()?.let(::inputFocus)?.isStillIn(origin) == true },
             editorInputType = { editorInputType(node) },
         ) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) null else editor(node)?.currentInputConnection
         }
+        return object : OriginField {
+            override fun isSecret() = field.secret()
+
+            override suspend fun insert(text: String) = insertIn(node, field, text)
+        }
+    }
+
+    private fun inputFocus(node: AccessibilityNodeInfo) =
+        InputFocus(node, node.isEditable, inputs.takeIf { editorInputType(node) != null })
+
+    /** False when the text did not go in. */
+    private suspend fun insertIn(node: AccessibilityNodeInfo, field: NodeField, text: String): Boolean {
         followed = null
-        insertion = scope.launch {
-            val result = insert(TEST_TEXT, field)
-            if (result == null) {
-                Log.i(TAG, "The insertion stopped: the field became secret")
-                attemptState.value = null
-                refreshFab()
-                return@launch
-            }
-            val attempt = InsertionAttempt(node.packageName?.toString().orEmpty(), System.currentTimeMillis(), result)
+        attemptState.value = null
+        val result = insert(text, field)
+        if (result == null) {
+            AppLog.info("The insertion stopped: the field is secret")
+            return false
+        }
+        val attempt = InsertionAttempt(node.packageName?.toString().orEmpty(), System.currentTimeMillis(), result)
+        AppLog.info("$attempt")
+        // It has the text of a field, and only the screen of the dev variant shows it.
+        if (resources.getBoolean(R.bool.diagnostics)) {
             attemptState.value = attempt
             followed = node to field
-            Log.i(TAG, "$attempt")
         }
+        return result.wentIn
     }
 
     private fun follow() {
@@ -182,10 +308,10 @@ class FieldService : AccessibilityService() {
     }
 
     companion object {
-        private const val TAG = "OpenMic"
-
-        /** Accents, more than one sentence, and nothing personal. */
-        private const val TEST_TEXT = "Amanhã às três há reunião. O João leva o relatório, e a Conceição traz o café."
+        /** Also counts while the phone sleeps: the limit of Groq goes on. */
+        private val SinceBoot = object : AbstractLongTimeSource(DurationUnit.NANOSECONDS) {
+            override fun read() = SystemClock.elapsedRealtimeNanos()
+        }
 
         private val SERVICE_OFF = Fab.Hidden(Fab.Reason.SERVICE_OFF)
 
@@ -196,10 +322,10 @@ class FieldService : AccessibilityService() {
         /** Whether the user has the Accessibility Service on. */
         val enabled: StateFlow<Boolean> = enabledState.asStateFlow()
 
-        /** Whether the FAB shows now, and why not. */
+        /** Whether the FAB, or the Widget in its place, shows now, and why not. */
         val fab: StateFlow<Fab> = fabState.asStateFlow()
 
-        /** The last touch of the FAB. It stays only in memory and while the service is on, because it has the text of a field. */
+        /** The last insertion, in the dev variant. It stays only in memory and while the service is on, because it has the text of a field. */
         val lastAttempt: StateFlow<InsertionAttempt?> = attemptState.asStateFlow()
     }
 }

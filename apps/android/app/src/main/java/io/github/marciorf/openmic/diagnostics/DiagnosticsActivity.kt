@@ -1,114 +1,48 @@
 package io.github.marciorf.openmic.diagnostics
 
-import android.Manifest
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.ServiceConnection
-import android.os.Build
-import android.os.Bundle
-import android.os.IBinder
 import android.provider.Settings
-import android.util.Log
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.annotation.StringRes
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import io.github.marciorf.openmic.CoreService
 import io.github.marciorf.openmic.FieldService
 import io.github.marciorf.openmic.R
+import io.github.marciorf.openmic.ServiceActivity
 import io.github.marciorf.openmic.field.Fab
 import io.github.marciorf.openmic.field.Insertion
 import io.github.marciorf.openmic.field.InsertionPath
 import java.text.DateFormat
 import java.util.Date
 
-/** Starts the service, and shows what its core answers and what the FAB did last. */
-class DiagnosticsActivity : ComponentActivity() {
-    private var service by mutableStateOf<CoreService?>(null)
-    private var startRefused by mutableStateOf(false)
-
-    private val connection = object : ServiceConnection {
-        override fun onServiceConnected(name: ComponentName, binder: IBinder) {
-            service = (binder as CoreService.LocalBinder).service
+/** Shows what the core of the service answers and what the FAB did last. Only the dev variant has it. */
+class DiagnosticsActivity : ServiceActivity() {
+    @Composable
+    override fun Content() {
+        val diagnostics = service?.diagnostics?.collectAsState()
+        DiagnosticsScreen {
+            FieldSection(
+                FieldService.enabled.collectAsState().value,
+                FieldService.fab.collectAsState().value,
+                FieldService.lastAttempt.collectAsState().value,
+            )
+            CoreSection(diagnostics?.value, startRefused, onCheck = { service?.checkPorts() })
         }
-
-        override fun onServiceDisconnected(name: ComponentName) {
-            service = null
-        }
-    }
-
-    private val requestNotifications = registerForActivityResult(RequestPermission()) {}
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        // Without it the service still runs, but its notification does not show.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && savedInstanceState == null) {
-            requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-        setContent {
-            MaterialTheme(if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
-                Surface(Modifier.fillMaxSize()) {
-                    val diagnostics = service?.diagnostics?.collectAsState()
-                    DiagnosticsScreen {
-                        FieldSection(
-                            FieldService.enabled.collectAsState().value,
-                            FieldService.fab.collectAsState().value,
-                            FieldService.lastAttempt.collectAsState().value,
-                        )
-                        CoreSection(diagnostics?.value, startRefused, onCheck = { service?.checkPorts() })
-                    }
-                }
-            }
-        }
-    }
-
-    override fun onStart() {
-        super.onStart()
-        startRefused = try {
-            CoreService.start(this)
-            false
-        } catch (error: IllegalStateException) {
-            // From Android 12 on, ForegroundServiceStartNotAllowedException:
-            // the app is not in the foreground, as with the screen locked.
-            Log.w("OpenMic", "Android refused to start the service", error)
-            true
-        }
-        // The service was started, so it goes on when the screen lets it go.
-        bindService(Intent(this, CoreService::class.java), connection, 0)
-    }
-
-    override fun onStop() {
-        unbindService(connection)
-        service = null
-        super.onStop()
     }
 }
 
@@ -147,11 +81,12 @@ private fun FieldSection(enabled: Boolean, fab: Fab, attempt: InsertionAttempt?)
         return
     }
     Text(stringResource(R.string.diagnostics_attempt_app, attempt.app, time(attempt.finishedAt)))
-    val last = attempt.insertion.tries.last()
+    // None if the user had already left the field.
+    val last = attempt.insertion.tries.lastOrNull()
     Text(
-        when (last.result) {
+        when (last?.result) {
             Insertion.Result.WORKED -> stringResource(R.string.diagnostics_attempt_worked, stringResource(last.path.label))
-            Insertion.Result.UNCONFIRMED -> stringResource(R.string.diagnostics_attempt_unconfirmed)
+            Insertion.Result.UNREADABLE, Insertion.Result.UNCONFIRMED -> stringResource(R.string.diagnostics_attempt_unconfirmed)
             else -> stringResource(R.string.diagnostics_attempt_failed)
         },
         fontWeight = FontWeight.Bold,
@@ -195,14 +130,14 @@ private val Insertion.Result.label
         Insertion.Result.WORKED -> R.string.diagnostics_result_worked
         Insertion.Result.REFUSED -> R.string.diagnostics_result_refused
         Insertion.Result.NO_EFFECT -> R.string.diagnostics_result_no_effect
-        Insertion.Result.UNCONFIRMED -> R.string.diagnostics_result_unconfirmed
+        Insertion.Result.UNREADABLE, Insertion.Result.UNCONFIRMED -> R.string.diagnostics_result_unconfirmed
     }
 
 @Composable
 private fun CoreSection(diagnostics: Diagnostics?, startRefused: Boolean, onCheck: () -> Unit) {
     Text(stringResource(R.string.diagnostics_service), style = MaterialTheme.typography.titleMedium)
     if (diagnostics == null) {
-        Text(stringResource(if (startRefused) R.string.diagnostics_service_refused else R.string.diagnostics_service_connecting))
+        Text(stringResource(if (startRefused) R.string.service_refused else R.string.diagnostics_service_connecting))
         return
     }
     Text(stringResource(R.string.diagnostics_service_since, time(diagnostics.serviceStartedAt)))
@@ -219,7 +154,7 @@ private fun CoreSection(diagnostics: Diagnostics?, startRefused: Boolean, onChec
 /** The result of a check, one line for each port. */
 fun Context.summary(check: Diagnostics.Check): String = when (check) {
     Diagnostics.Check.Running -> getString(R.string.diagnostics_checking)
-    is Diagnostics.Check.Failed -> getString(R.string.diagnostics_failed, check.message)
+    is Diagnostics.Check.Failed -> getString(R.string.diagnostics_failed, check.kinds)
     is Diagnostics.Check.Done -> with(check.result) {
         listOf(
             getString(R.string.diagnostics_checked, time(check.finishedAt), check.tookMs),

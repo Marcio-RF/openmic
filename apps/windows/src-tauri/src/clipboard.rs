@@ -102,12 +102,19 @@ fn with_clipboard<T>(
     let failed = |error: windows::core::Error| CopyError::Failed(error.into());
     let owner = Owner::create().map_err(failed)?;
     let started = Instant::now();
-    let _open = open_within(
+    let opened = open_within(
         limit,
         || OpenedClipboard::open(owner.0),
         || started.elapsed(),
         std::thread::sleep,
-    )?;
+    );
+    // `Busy` does not say why. Nothing was called after the last try, so the
+    // error is still of it.
+    #[cfg(test)]
+    if opened.is_err() {
+        tests::print_why();
+    }
+    let _open = opened?;
     work().map_err(failed)
 }
 
@@ -316,8 +323,9 @@ mod tests {
     use std::{cell::Cell, env, process::Command};
 
     use windows::Win32::{
-        Foundation::{WAIT_ABANDONED, WAIT_OBJECT_0},
+        Foundation::{GetLastError, WAIT_ABANDONED, WAIT_OBJECT_0},
         System::{
+            DataExchange::GetOpenClipboardWindow,
             StationsAndDesktops::{
                 CreateDesktopW, CreateWindowStationW, DESKTOP_CONTROL_FLAGS,
                 GetProcessWindowStation, GetUserObjectInformationW, SetProcessWindowStation,
@@ -433,6 +441,14 @@ mod tests {
         assert!(name.starts_with("Service-"), "it may be that of the user");
         put(&[]);
         true
+    }
+
+    /// Another app that has the clipboard open usually shows here, by its window.
+    #[allow(clippy::print_stderr)]
+    pub fn print_why() {
+        // SAFETY: no memory is involved.
+        let (error, window) = unsafe { (GetLastError(), GetOpenClipboardWindow().ok()) };
+        eprintln!("OpenClipboard failed: {error:?}. The window that has it open: {window:?}");
     }
 
     fn all() -> Vec<Entry> {

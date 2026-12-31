@@ -1,11 +1,8 @@
 package io.github.marciorf.openmic.field
 
 import android.accessibilityservice.InputMethod
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.os.Build
 import android.os.Bundle
-import android.os.PersistableBundle
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import androidx.annotation.RequiresApi
@@ -13,8 +10,8 @@ import androidx.annotation.RequiresApi
 /** The field in focus, through Accessibility. [connection] exists only from Android 13 on. */
 class NodeField(
     private val node: AccessibilityNodeInfo,
-    private val clipboard: ClipboardManager,
-    private val inFocus: () -> Boolean,
+    private val clipboard: TextClipboard,
+    private val hasFocus: () -> Boolean,
     private val editorInputType: () -> Int?,
     private val connection: () -> InputMethod.AccessibilityInputConnection?,
 ) : EditableField {
@@ -36,7 +33,7 @@ class NodeField(
     }
 
     override fun insertAtCursor(text: String): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && focused() && commit(text)
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && inFocus() && commit(text)
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private fun commit(text: String): Boolean {
@@ -47,7 +44,7 @@ class NodeField(
 
     override fun replaceText(text: String, cursor: Int): Boolean {
         // Some fields of web pages offer this action and are not text fields.
-        if (!focused() || !node.isEditable) return false
+        if (!inFocus() || !node.isEditable) return false
         val arguments = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
         }
@@ -61,16 +58,13 @@ class NodeField(
     }
 
     override fun paste(text: String): Boolean {
-        if (!focused()) return false
-        val clip = ClipData.newPlainText(null, text)
-        // The value of ClipDescription.EXTRA_IS_SENSITIVE, which is older than the constant.
-        clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
-        clipboard.setPrimaryClip(clip)
+        if (!inFocus()) return false
+        clipboard.put(text)
         return node.performAction(AccessibilityAction.ACTION_PASTE.id)
     }
 
     /** The text must not go to a field that the user already left. */
-    private fun focused(): Boolean = node.refresh() && inFocus()
+    override fun inFocus(): Boolean = node.refresh() && hasFocus()
 }
 
 /** [editorInputType] is what the app told the keyboard about this field, when Android tells it. */

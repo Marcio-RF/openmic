@@ -1,0 +1,7 @@
+{
+  "base": "settings-android-fab-height-invalid",
+  "description": "A value of the wrong type is refused in any setting, with the valid ones of the same change",
+  "change": {
+    "call.input": { "sounds": false, "windows": { "showFab": "yes" } }
+  }
+}

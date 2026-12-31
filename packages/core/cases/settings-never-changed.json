@@ -14,6 +14,9 @@
         "showFab": false,
         "startWithWindows": null,
         "fabPosition": null
+      },
+      "android": {
+        "fabHeight": null
       }
     },
     "expect.requests": []

@@ -10,7 +10,7 @@
       "value": "verbose_json"
     },
     "documents.settings": {
-      "version": 3,
+      "version": 4,
       "data": {
         "sounds": true,
         "languages": ["en", "pt"],
@@ -19,6 +19,9 @@
           "showFab": false,
           "startWithWindows": null,
           "fabPosition": null
+        },
+        "android": {
+          "fabHeight": null
         }
       }
     }

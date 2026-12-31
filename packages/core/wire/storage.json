@@ -52,7 +52,7 @@
       }
     },
     "settings": {
-      "version": 3,
+      "version": 4,
       "data": {
         "sounds": true,
         "languages": ["pt", "en"],
@@ -61,6 +61,9 @@
           "showFab": false,
           "startWithWindows": null,
           "fabPosition": null
+        },
+        "android": {
+          "fabHeight": null
         }
       }
     },

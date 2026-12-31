@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="icon_background">#1f6f5c</color>
+
+    <!-- It floats over any app, so it has the same colors in both themes: those of widget.css, of the Windows app. -->
+    <color name="widget_surface">#17211e</color>
+    <color name="widget_edge">#40ffffff</color>
+    <color name="widget_wave">#6fe0c2</color>
+    <color name="widget_pulse">#736fe0c2</color>
+    <color name="widget_on_wave">#10201b</color>
+    <color name="widget_ring">#66000000</color>
+    <color name="widget_ending">#ffd43b</color>
+    <color name="widget_done">#23935a</color>
+    <color name="widget_error">#c92a2a</color>
 </resources>

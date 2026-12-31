@@ -1,0 +1,9 @@
+{
+  "base": "settings-stored",
+  "description": "The settings of before the height of the FAB of Android are as the user left them",
+  "change": {
+    "documents.settings.version": 3,
+    "expect.result.value.history": false
+  },
+  "add": { "documents.settings.data.history": false }
+}

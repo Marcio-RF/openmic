@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The test of the ports at each start, and in the notification. -->
+    <bool name="diagnostics">false</bool>
+</resources>

@@ -34,7 +34,7 @@ class CoreException(val name: String, message: String) : Exception("$name: $mess
 class Core private constructor(private val quickJs: QuickJs) : AutoCloseable {
     private val job = SupervisorJob()
     private val calls = Channel<Call>(Channel.UNLIMITED)
-    private val answers = ConcurrentHashMap<Long, CompletableDeferred<JsonElement>>()
+    private val answers = ConcurrentHashMap<Long, Waiting>()
     private val lastId = AtomicLong()
 
     /** The first rejection that nothing handled, for [finish]. */
@@ -42,11 +42,21 @@ class Core private constructor(private val quickJs: QuickJs) : AutoCloseable {
     private var unhandled: CoreException? = null
     private val serving = CoroutineScope(job + Dispatchers.Default).launch(start = CoroutineStart.LAZY) { serve() }
 
-    /** Calls an operation of `Core` in `packages/core/src/index.ts`, or `checkPorts`. */
-    suspend fun call(operation: String, input: JsonElement = JsonNull): JsonElement {
+    /**
+     * Calls an operation of `Core` in `packages/core/src/index.ts`, or `checkPorts`.
+     *
+     * The core asks [isCancelled] while it works, from any thread. Then it is
+     * the core that ends the call, with an answer or an error. To cancel the
+     * coroutine that waits here also tells the core, but loses the answer.
+     */
+    suspend fun call(
+        operation: String,
+        input: JsonElement = JsonNull,
+        isCancelled: () -> Boolean = { false },
+    ): JsonElement {
         val id = lastId.incrementAndGet()
         val answer = CompletableDeferred<JsonElement>(job)
-        answers[id] = answer
+        answers[id] = Waiting(answer, isCancelled)
         try {
             calls.trySend(Call(id, operation, input)).getOrThrow()
             return answer.await()
@@ -76,6 +86,7 @@ class Core private constructor(private val quickJs: QuickJs) : AutoCloseable {
     private suspend fun evaluate(bundle: String, ports: Ports) {
         quickJs.asyncFunction("openMicNextCall") { Json.encodeToString(nextCall()) }
         quickJs.function("openMicAnswer") { (id, outcome) -> answer((id as Number).toLong(), outcome as String) }
+        quickJs.function("openMicIsCancelled") { (id) -> calledOff((id as Number).toLong()) }
         quickJs.asyncFunction("openMicSendHttp") { (request) ->
             Json.encodeToString(ports.http.send(Json.decodeFromString(request as String)))
         }
@@ -91,13 +102,16 @@ class Core private constructor(private val quickJs: QuickJs) : AutoCloseable {
 
     private fun answer(id: Long, outcome: String) {
         val (value, error) = Json.decodeFromString<Outcome>(outcome)
-        val answer = answers[id] ?: return
+        val answer = answers[id]?.answer ?: return
         if (error == null) {
             answer.complete(value)
         } else {
             answer.completeExceptionally(CoreException(error.name, error.message))
         }
     }
+
+    /** Nobody waits for a call that is no longer in [answers]. */
+    private fun calledOff(id: Long): Boolean = answers[id]?.isCancelled?.invoke() ?: true
 
     private suspend fun serve() {
         while (true) {
@@ -110,7 +124,7 @@ class Core private constructor(private val quickJs: QuickJs) : AutoCloseable {
                 // with it the calls in progress. The core keeps its state.
                 val stopped = CoreException("CoreStopped", error.message.orEmpty())
                 unhandled = unhandled ?: stopped
-                answers.values.forEach { it.completeExceptionally(stopped) }
+                answers.values.forEach { it.answer.completeExceptionally(stopped) }
             }
         }
     }
@@ -122,6 +136,8 @@ class Core private constructor(private val quickJs: QuickJs) : AutoCloseable {
         }
         return null
     }
+
+    private class Waiting(val answer: CompletableDeferred<JsonElement>, val isCancelled: () -> Boolean)
 
     @Serializable
     private data class Call(val id: Long, val operation: String, val input: JsonElement)
@@ -183,7 +199,14 @@ private const val HOST = """
   const run = async ({ id, operation, input }) => {
     let outcome;
     try {
-      outcome = { value: (await operations[operation](input)) ?? null };
+      const cancellation = {
+        get cancelled() {
+          return openMicIsCancelled(id);
+        },
+      };
+      outcome = {
+        value: (await operations[operation](input, cancellation)) ?? null,
+      };
     } catch (error) {
       outcome = { error: describe(error) };
     }

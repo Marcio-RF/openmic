@@ -1,0 +1,12 @@
+{
+  "base": "settings-stored",
+  "description": "A height of the FAB under the top of the keyboard is not a setting that the core knows",
+  "change": {
+    "documents.settings.version": 4,
+    "expect.result": { "error": "UnsupportedDocumentVersionError" }
+  },
+  "add": {
+    "documents.settings.data.history": true,
+    "documents.settings.data.android": { "fabHeight": -1 }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "base": "dictation-nothing-heard",
+  "description": "Of a quiet recording, a short text of which Groq is unsure was invented, so nothing was heard",
+  "add": {
+    "call.input.quiet": true,
+    "http.0.body.segments": [
+      {
+        "avg_logprob": -0.89,
+        "no_speech_prob": 0
+      }
+    ],
+    "expect.requests.0.body.parts.2": {
+      "name": "response_format",
+      "value": "verbose_json"
+    }
+  },
+  "change": {
+    "http.0.body.text": " E aí?"
+  }
+}
