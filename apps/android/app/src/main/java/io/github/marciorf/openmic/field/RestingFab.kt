@@ -27,8 +27,8 @@ class RestingFab(
     private var field: FocusedField? = null
     private var top = 0
 
-    /** The one that the user chose, which may not fit now. */
-    private var height = margin
+    /** The one that the user chose, which may not fit now. Null while nobody knows it, and the FAB is then hidden. */
+    private var height: Int? = null
 
     /** The finger on the FAB, until it goes up or something takes the FAB from it. */
     private var finger: Finger? = null
@@ -55,9 +55,12 @@ class RestingFab(
         show()
     }
 
-    /** The stored height, in dp. Null if the user never dragged the FAB. */
-    fun onHeight(dp: Int?) {
-        height = if (dp == null) margin else (dp * density).roundToInt()
+    fun onHeight(resting: RestingHeight) {
+        height = when (resting) {
+            RestingHeight.NotRead -> null
+            RestingHeight.Default -> margin
+            is RestingHeight.Dragged -> (resting.dp * density).roundToInt()
+        }
         show()
     }
 
@@ -89,7 +92,7 @@ class RestingFab(
         // Against a limit, the FAB did not move, and the chosen height is still the one.
         if (keyboard != null && dragged is Fab.Shown && dragged != placeAt(height)) {
             val dp = ((keyboard.top - dragged.y - size) / density).roundToInt()
-            onHeight(dp)
+            onHeight(RestingHeight.Dragged(dp))
             keep(dp)
         } else {
             show()
@@ -110,7 +113,10 @@ class RestingFab(
         onPlace(place)
     }
 
-    private fun placeAt(height: Int) = fab(keyboard, field, size, margin, height, top)
+    private fun placeAt(height: Int?): Fab {
+        val fab = fab(keyboard, field, size, margin, height ?: margin, top)
+        return if (height == null && fab is Fab.Shown) Fab.Hidden(Fab.Reason.HEIGHT_NOT_READ) else fab
+    }
 
     /**
      * It moves the height, and not a point of the screen: the keyboard may still

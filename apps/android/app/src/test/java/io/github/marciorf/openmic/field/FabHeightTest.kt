@@ -5,16 +5,20 @@ import io.github.marciorf.openmic.core.HttpPort
 import io.github.marciorf.openmic.core.HttpRequest
 import io.github.marciorf.openmic.core.HttpResult
 import io.github.marciorf.openmic.core.Ports
+import io.github.marciorf.openmic.core.Settings
 import io.github.marciorf.openmic.core.StoragePort
 import io.github.marciorf.openmic.core.coreBundle
 import io.github.marciorf.openmic.core.settingsIn
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -23,17 +27,20 @@ import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** With the real core. */
+/** With the real core, except for what does not come from it. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class FabHeightTest {
     private val documents = ConcurrentHashMap<String, JsonElement>()
     private val logged = mutableListOf<String>()
 
     @Test
-    fun `until the user drags the FAB there is no height`() = test { core ->
+    fun `a height that was not read is not one of a FAB that was never dragged`() = test { core ->
         val height = height(core)
+        assertEquals(RestingHeight.NotRead, height.current.value)
+
         height.onSettings(settingsIn(core.call("settings")))
 
-        assertEquals(null, height.current.value)
+        assertEquals(RestingHeight.Default, height.current.value)
     }
 
     @Test
@@ -43,13 +50,13 @@ class FabHeightTest {
 
         height.keep(200)
         height.keep(212)
-        assertEquals(212, height.current.value)
+        assertEquals(RestingHeight.Dragged(212), height.current.value)
         saved()
 
         val restarted = height(core)
         val settings = core.call("settings")
         restarted.onSettings(settingsIn(settings))
-        assertEquals(212, restarted.current.value)
+        assertEquals(RestingHeight.Dragged(212), restarted.current.value)
         assertEquals(buildJsonObject { put("sounds", false) }["sounds"], (settings as Map<*, *>)["sounds"])
     }
 
@@ -61,7 +68,7 @@ class FabHeightTest {
         height.keep(212)
         height.onSettings(settingsIn(old))
 
-        assertEquals(212, height.current.value)
+        assertEquals(RestingHeight.Dragged(212), height.current.value)
     }
 
     @Test
@@ -71,8 +78,48 @@ class FabHeightTest {
         height.keep(212)
         saved()
 
-        assertEquals(212, height.current.value)
+        assertEquals(RestingHeight.Dragged(212), height.current.value)
         assertEquals(listOf("The height of the FAB could not be stored: IOException"), logged)
+    }
+
+    @Test
+    fun `if the settings cannot be read, the height is the default, and a drag still counts`() = runTest {
+        val height = FabHeight(backgroundScope, logged::add) {}
+        height.onReadFailed()
+        assertEquals(RestingHeight.Default, height.current.value)
+
+        height.keep(212)
+        height.onReadFailed()
+
+        assertEquals(RestingHeight.Dragged(212), height.current.value)
+    }
+
+    @Test
+    fun `a read that does not end holds the FAB for 15 s, and what comes later still counts`() = runTest {
+        val height = FabHeight(backgroundScope, logged::add) {}
+
+        advanceTimeBy(14_999)
+        assertEquals(RestingHeight.NotRead, height.current.value)
+        advanceTimeBy(2)
+        assertEquals(RestingHeight.Default, height.current.value)
+        assertEquals(listOf("The settings take too long to be read, and the FAB shows at its default height"), logged)
+
+        height.onSettings(DRAGGED)
+        assertEquals(RestingHeight.Dragged(212), height.current.value)
+    }
+
+    @Test
+    fun `the limit of time does nothing to a height that is known`() = runTest {
+        val read = FabHeight(backgroundScope, logged::add) {}
+        val dragged = FabHeight(backgroundScope, logged::add) {}
+        read.onSettings(DRAGGED)
+        dragged.keep(212)
+
+        advanceTimeBy(60_000)
+
+        assertEquals(RestingHeight.Dragged(212), read.current.value)
+        assertEquals(RestingHeight.Dragged(212), dragged.current.value)
+        assertEquals(emptyList<String>(), logged)
     }
 
     private fun CoroutineScope.height(core: Core) = FabHeight(this, logged::add) { core.call("changeSettings", it) }
@@ -96,5 +143,9 @@ class FabHeightTest {
         } finally {
             core.close()
         }
+    }
+
+    private companion object {
+        val DRAGGED = Settings(sounds = true, Settings.Android(fabHeight = 212))
     }
 }
