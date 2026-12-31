@@ -19,6 +19,11 @@ export interface Recording {
   audioRef: string;
   /** How long the user spoke. */
   durationMs: number;
+  /**
+   * Whether it may have no voice, by how loud it is. Then a text that Groq seems
+   * to have invented counts as nothing heard. Without it, every text counts.
+   */
+  quiet?: boolean;
 }
 
 /** The platform changes `cancelled` when the user cancels the Ditado. */
@@ -35,7 +40,7 @@ export type DictationResult = DictatedText | DictationError;
 
 export interface DictatedText {
   type: "text";
-  /** The text to insert. Empty when no words were heard. */
+  /** The text to insert. Empty when no words were heard, also if Groq invented some. */
   text: string;
   /** The text before the Limpeza, with the Formas ouvidas replaced. */
   rawText: string;
@@ -115,7 +120,7 @@ async function dictate(
     history,
   }: DictationDependencies,
   { models, status, trace }: DictationModels,
-  { audioRef, durationMs }: Recording,
+  { audioRef, durationMs, quiet = false }: Recording,
   cancellation: Cancellation,
 ): Promise<DictationResult> {
   const stopIfCancelled = () => {
@@ -135,7 +140,7 @@ async function dictate(
           trace: trace.transcription,
           stopIfCancelled,
         },
-        { audioRef, language, prompt },
+        { audioRef, durationMs, quiet, language, prompt },
       );
       stopIfCancelled();
       return transcription;

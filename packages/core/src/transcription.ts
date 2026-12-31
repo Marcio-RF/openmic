@@ -10,10 +10,30 @@ import { askWithReserve, type StepModels } from "./reserve";
  */
 const TRANSCRIPTION_TIMEOUT_MS = 15_000;
 
+/**
+ * Whisper invents a short text for a silence. Of a quiet recording, a text with
+ * both numbers below these was not said by anybody.
+ *
+ * Measured on a Galaxy S23+ with `whisper-large-v3-turbo`, 5 recordings of each.
+ * Characters in a second: 0.3 to 3.2 of a silence, 10.8 or more of a whisper.
+ * `avg_logprob`: -0.46 to -0.97 of a silence, -0.27 to -0.47 of a whisper, -0.13
+ * to -0.21 of a normal voice. The `no_speech_prob` was 0 in all of them.
+ *
+ * Not measured: a single word said clearly, such as "sim". It is quiet and sparse
+ * too, so only the second number keeps it. Nor a language that writes a word in
+ * one or two characters, such as Chinese, whose whispers may be sparse.
+ */
+const SPARSE_CHARACTERS_PER_SECOND = 5;
+const UNSURE_LOGPROB = -0.4;
+
 /** What the transcription works on. */
 export interface Speech {
   /** What the HTTP adapter takes as `fileRef`. */
   audioRef: string;
+  /** How long the user spoke. */
+  durationMs: number;
+  /** Whether the platform says that it may have no voice. */
+  quiet: boolean;
   /** The Whisper code of the language. Null to let Groq detect it. */
   language: string | null;
   /** The spellings that Whisper should prefer. Null without any. */
@@ -24,7 +44,7 @@ export type Transcription = Transcript | DictationError;
 
 export interface Transcript {
   type: "transcribed";
-  /** Empty when no words were heard. */
+  /** Empty when no words were heard, also if Groq invented some. */
   text: string;
   /**
    * The Whisper code of the language: the one that Groq was told, or the one it
@@ -87,7 +107,7 @@ function soonest(one: RateLimited, other: RateLimited): RateLimited {
 function sendSpeech(
   http: HttpPort,
   { model, parameters }: ModelChoice,
-  { audioRef, language, prompt }: Speech,
+  { audioRef, quiet, language, prompt }: Speech,
 ): Promise<HttpResult> {
   const parts: MultipartPart[] = [
     { name: "model", value: model },
@@ -95,10 +115,12 @@ function sendSpeech(
       name,
       value: String(value),
     })),
-    // Without a language, Groq detects it, and only this format has it.
-    language === null
-      ? { name: "response_format", value: "verbose_json" }
-      : { name: "language", value: language },
+    // Only this format has the language that Groq detects without being told
+    // one, and how sure it is of the text.
+    ...(language === null || quiet
+      ? [{ name: "response_format", value: "verbose_json" }]
+      : []),
+    ...(language === null ? [] : [{ name: "language", value: language }]),
     ...(prompt === null ? [] : [{ name: "prompt", value: prompt }]),
     { name: "file", fileRef: audioRef },
   ];
@@ -110,10 +132,7 @@ function sendSpeech(
   });
 }
 
-function transcriptionOf(
-  result: HttpResult,
-  { language }: Speech,
-): Transcription {
+function transcriptionOf(result: HttpResult, speech: Speech): Transcription {
   switch (result.type) {
     case "timeout":
     case "network-error":
@@ -134,26 +153,61 @@ function transcriptionOf(
         ? { type: "unavailable", status }
         : {
             type: "transcribed",
-            text: heard.text,
-            language: language ?? heard.language,
+            text: isInvented(heard, speech) ? "" : heard.text,
+            language: speech.language ?? heard.language,
           };
     }
   }
 }
 
+/** What Groq says that it heard. */
+interface Heard {
+  text: string;
+  language: string | null;
+  /** How sure Groq is of the text: 0 at most. Null when it does not tell. */
+  logprob: number | null;
+}
+
+function isInvented(
+  { text, logprob }: Heard,
+  { durationMs, quiet }: Speech,
+): boolean {
+  return (
+    quiet &&
+    text.length < (durationMs / 1000) * SPARSE_CHARACTERS_PER_SECOND &&
+    logprob !== null &&
+    logprob < UNSURE_LOGPROB
+  );
+}
+
 /** Null if there is none. An error would quote the body, with what was said. */
-function transcribed(
-  body: string,
-): { text: string; language: string | null } | null {
+function transcribed(body: string): Heard | null {
   try {
-    const { text, language } = JSON.parse(body) as {
+    const { text, language, segments } = JSON.parse(body) as {
       text?: unknown;
       language?: unknown;
+      segments?: unknown;
     };
     return typeof text === "string"
-      ? { text: text.trim(), language: detectedLanguage(language) }
+      ? {
+          text: text.trim(),
+          language: detectedLanguage(language),
+          logprob: meanLogprob(segments),
+        }
       : null;
   } catch {
     return null;
   }
+}
+
+/** Null unless every segment has it. */
+function meanLogprob(segments: unknown): number | null {
+  if (!Array.isArray(segments) || segments.length === 0) return null;
+  let sum = 0;
+  for (const segment of segments as ({ avg_logprob?: unknown } | null)[]) {
+    const logprob = segment?.avg_logprob;
+    if (typeof logprob !== "number") return null;
+    sum += logprob;
+  }
+  return sum / segments.length;
 }
