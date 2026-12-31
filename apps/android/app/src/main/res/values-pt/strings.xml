@@ -93,6 +93,7 @@
     <string name="diagnostics_fab_keyboard_closed">o teclado está fechado</string>
     <string name="diagnostics_fab_no_field">nenhum campo que possa ser lido está em foco</string>
     <string name="diagnostics_fab_secret_field">o campo é de senha ou sensível</string>
+    <string name="diagnostics_fab_height_not_read">a altura guardada ainda não foi lida</string>
     <string name="diagnostics_open_accessibility">Abrir as configurações de Acessibilidade</string>
     <string name="diagnostics_attempt">Última inserção</string>
     <string name="diagnostics_attempt_none">Nenhuma ainda. Abra o teclado em outro app e toque no FAB.</string>

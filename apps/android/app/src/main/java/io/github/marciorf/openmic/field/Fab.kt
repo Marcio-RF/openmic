@@ -16,6 +16,9 @@ sealed interface Fab {
         KEYBOARD_CLOSED,
         NO_FIELD,
         SECRET_FIELD,
+
+        /** The FAB would show, but the height that the user dragged it to is not known yet. */
+        HEIGHT_NOT_READ,
     }
 }
 
