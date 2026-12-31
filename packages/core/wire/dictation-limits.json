@@ -1,0 +1,6 @@
+{
+  "longestRecordingMs": 300000,
+  "countdownMs": 30000,
+  "shortestRecordingMs": 500,
+  "silenceThresholdDb": -55
+}

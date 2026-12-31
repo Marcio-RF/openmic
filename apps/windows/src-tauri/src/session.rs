@@ -14,14 +14,21 @@ use crate::{
     insertion::{Origin, Outcome, Refusal, Window},
 };
 
-/// The longest recording. The Ditado goes on with what was said until then.
+// This limit and the next three are the same on Android. They are also in
+// `packages/core/wire/dictation-limits.json`, with which a test of each app
+// compares its own: change the file and both apps. If a phone and a PC ever need
+// different values, the limit leaves the file, and the reason goes here.
+
+/// The longest recording. The Ditado goes on with what was said until then. See
+/// `dictation-limits.json`.
 const LONGEST_RECORDING: Duration = Duration::from_secs(5 * 60);
-/// How long before that the Widget begins to count down.
+/// How long before that the Widget begins to count down. See
+/// `dictation-limits.json`.
 const COUNTDOWN: Duration = Duration::from_secs(30);
 
 const MINUTE: Duration = Duration::from_secs(60);
 
-/// A shorter recording has no word in it.
+/// A shorter recording has no word in it. See `dictation-limits.json`.
 const SHORTEST_RECORDING: Duration = Duration::from_millis(500);
 /// A recording that is not even this loud, in dBFS, is taken as silence. The
 /// noise of a quiet room is at about -60, and someone who speaks low at -45, or
@@ -30,7 +37,8 @@ const SHORTEST_RECORDING: Duration = Duration::from_millis(500);
 /// Lower it if a Ditado of someone who speaks low ends in "nothing heard": the
 /// log has how loud each finished recording was, and which ones were discarded.
 /// Raise it only if silence gets to Groq, and never up to the low voices: a lost
-/// Ditado is worse than a request in vain.
+/// Ditado is worse than a request in vain. Android has the same value: see
+/// `dictation-limits.json`.
 const SILENCE_THRESHOLD_DB: i16 = -55;
 
 /// How long each `Step` may take. Each one is longer than the sum of the limits
@@ -1182,7 +1190,7 @@ mod tests {
         gesture::{FinishedBy, Modifier},
         insertion::{self, Doubt},
         log_file,
-        wire::assert_variants,
+        wire::{assert_same, assert_variants},
     };
 
     const WINDOW: Option<Window> = Some(Window(7));
@@ -3105,6 +3113,20 @@ mod tests {
         assert_eq!(
             warnings,
             [Warning::InsertedWithoutCleanup, Warning::CleanupUnavailable]
+        );
+    }
+
+    #[test]
+    fn the_limits_of_a_ditado_are_those_of_android() {
+        let ms = |limit: Duration| serde_json::json!(limit.as_millis());
+        assert_same(
+            include_str!("../../../../packages/core/wire/dictation-limits.json"),
+            [
+                ("longestRecordingMs", ms(LONGEST_RECORDING)),
+                ("countdownMs", ms(COUNTDOWN)),
+                ("shortestRecordingMs", ms(SHORTEST_RECORDING)),
+                ("silenceThresholdDb", SILENCE_THRESHOLD_DB.into()),
+            ],
         );
     }
 

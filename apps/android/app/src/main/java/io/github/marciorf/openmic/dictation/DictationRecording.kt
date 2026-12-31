@@ -27,11 +27,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** The longest recording. The Ditado goes on with what was said until then. */
-private val LONGEST_RECORDING = 5.minutes
+/**
+ * The longest recording. The Ditado goes on with what was said until then.
+ * Windows has the same limit: see `packages/core/wire/dictation-limits.json`.
+ */
+internal val LONGEST_RECORDING = 5.minutes
 
-/** How long before that the Widget begins to count down. */
-private val COUNTDOWN = 30.seconds
+/** How long before that the Widget begins to count down. Also in `dictation-limits.json`. */
+internal val COUNTDOWN = 30.seconds
 
 /** How long each step may take. Only something that is stuck gets there. */
 private val MICROPHONE_LIMIT = 10.seconds
