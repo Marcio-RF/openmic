@@ -1,5 +1,6 @@
 import type { Core, DictionaryImport } from "@openmic/core";
 import type { openDictionaryFile, saveDictionaryFile } from "../../native";
+import { createStore, type Watched } from "../store";
 import type { TermList } from "./term-list";
 
 export interface DictionaryFilesPorts {
@@ -31,11 +32,7 @@ export interface DictionaryFilesState {
 }
 
 /** The export and the import of the Dicionário, as the settings show them. */
-export interface DictionaryFiles {
-  /** The same object until something changes. */
-  state: () => DictionaryFilesState;
-  /** Returns how to stop. */
-  subscribe: (onChange: () => void) => () => void;
+export interface DictionaryFiles extends Watched<DictionaryFilesState> {
   /** Never rejects. */
   exportFile: () => Promise<void>;
   /** Never rejects. */
@@ -48,23 +45,20 @@ export function createDictionaryFiles({
   openFile,
   termList,
 }: DictionaryFilesPorts): DictionaryFiles {
-  let state: DictionaryFilesState = { outcome: null, busy: false };
-  const listeners = new Set<() => void>();
-
-  function change(next: DictionaryFilesState) {
-    state = next;
-    for (const onChange of listeners) onChange();
-  }
+  const { state, subscribe, show } = createStore<DictionaryFilesState>({
+    outcome: null,
+    busy: false,
+  });
 
   /** The errors are not passed on: they could quote a Termo. */
   async function alone(
     action: () => Promise<FileOutcome | null>,
     ifFailed: FileOutcome,
   ) {
-    if (state.busy) return;
-    change({ outcome: null, busy: true });
+    if (state().busy) return;
+    show({ outcome: null, busy: true });
     const outcome = await action().catch(() => ifFailed);
-    change({ outcome, busy: false });
+    show({ outcome, busy: false });
   }
 
   async function read(): Promise<FileOutcome | null> {
@@ -88,13 +82,8 @@ export function createDictionaryFiles({
   }
 
   return {
-    state: () => state,
-    subscribe(onChange) {
-      listeners.add(onChange);
-      return () => {
-        listeners.delete(onChange);
-      };
-    },
+    state,
+    subscribe,
     exportFile: () =>
       alone(
         async () =>

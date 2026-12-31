@@ -79,7 +79,7 @@ class FabTest {
         val before = Fab.Shown(x = 890, y = 1310)
         val moved = Fab.Shown(x = 890, y = 900)
 
-        for (reason in listOf(KEYBOARD_CLOSED, NO_FIELD, SECRET_FIELD)) {
+        for (reason in Fab.Reason.entries) {
             assertEquals(before, Fab.Hidden(reason).duringDictation(before))
         }
         assertEquals(moved, moved.duringDictation(before))

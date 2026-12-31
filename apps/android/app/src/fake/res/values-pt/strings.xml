@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fake_refused">Este app só funciona num emulador: ele serve para testes com uma Groq falsa e enviaria sua chave sem criptografia. Desinstale-o.</string>
+</resources>

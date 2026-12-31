@@ -14,6 +14,7 @@ there is no OpenMic server, no account and no telemetry.
 | `apps/windows`        | The Windows app: Tauri v2, with React in `src`             |
 | `packages/core`       | The product rules, in pure TypeScript, shared by both apps |
 | `models.v1.json`      | The models, prompts and parameters that the apps use       |
+| `tools/fake-groq`     | A fake Groq, for the Android app on an emulator            |
 | `tools/groq-risk`     | A local check of how Groq's transcription behaves          |
 | `tools/limpeza-check` | A local check of the quality of the cleanup of the text    |
 | `docs/adr`            | Architecture decisions (in Portuguese)                     |
@@ -142,7 +143,7 @@ with a warning and pass; in CI they fail.
 
 ```sh
 pnpm turbo run build --filter=@openmic/android   # the dev APK
-pnpm turbo run test --filter=@openmic/android    # Android lint and JUnit
+pnpm turbo run test --filter=@openmic/android    # Vitest, lint, JUnit (dev and fake), check of the APKs
 adb install -r apps/android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
@@ -153,9 +154,10 @@ which Gradle copies to the assets of the app. The dev variant is "OpenMic Dev",
 A foreground service, `CoreService`, keeps what the app has only one of: the
 core, in QuickJS, the vault of the Groq key and the recorder. The Accessibility
 Service, `FieldService`, shows the Widget over the other apps and puts the text
-in their fields. The app opens in the settings. The dev variant has a second icon,
-Diagnostics, which makes the core use HTTP, storage and the clock. There, the
-notification of the service has the same test, for when the screen is closed.
+in their fields. The app opens in the settings. The dev and `fake` variants
+have a second icon, Diagnostics, which makes the core use HTTP, storage and the
+clock. There, the notification of the service has the same test, for when the
+screen is closed.
 `adb logcat -s OpenMic` shows the results.
 
 | To add                    | Where                                                                                                                         |

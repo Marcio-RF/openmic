@@ -34,7 +34,7 @@ class FailuresTest {
     @Test
     fun `each text of a service is in the language of the app`() {
         val inServices = sources.filter { (name, code) ->
-            name in listOf("CoreService.kt", "FieldService.kt") || "package io.github.marciorf.openmic.widget" in code
+            name in listOf("CoreService.kt", "FieldService.kt", "ServiceForeground.kt") || "package io.github.marciorf.openmic.widget" in code
         }
         val texts = inServices.flatMap { (name, code) ->
             Regex(""".*\b(?:getString|summary)\(.*""").findAll(code).map { "$name: ${it.value.trim()}" }
@@ -74,9 +74,9 @@ class FailuresTest {
 
     private companion object {
         /** The name and the text of each file, without the comments. */
-        val sources = File("src/main/java").walk().filter { it.extension == "kt" }.map { file ->
+        val sources = listOf("main", "real", "fake").flatMap { File("src/$it/java").walk() }.filter { it.extension == "kt" }.map { file ->
             file.name to file.readText().replace(Regex("""(?s)/\*.*?\*/|(?-s)(?m)^\s*//.*$"""), "")
-        }.toList()
+        }
 
         /** With what is inside of its parentheses, up to three deep. */
         val CALL = Regex("""\b(AppLog\.\w+|log)\((?:[^()]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))*\)""")

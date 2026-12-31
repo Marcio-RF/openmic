@@ -1,19 +1,14 @@
-import type { Core, JsonValue } from "@openmic/core";
-import { renderToStaticMarkup } from "react-dom/server";
+import type { JsonValue } from "@openmic/core";
 import { describe, expect, test } from "vitest";
-import { createCore } from "../../../packages/core/src/index.ts";
-import {
-  FakeClock,
-  FakeHttp,
-  FakeStorage,
-  FakeSystem,
-} from "../../../packages/core/test/fakes.ts";
-import { type Language, LanguageContext } from "../src/language.tsx";
+import type { Language } from "../src/language.tsx";
+import { GeneralSection } from "../src/settings/general/GeneralSection.tsx";
+import { createOptions } from "../src/settings/general/options.ts";
 import {
   createHistory,
   type History,
 } from "../src/settings/history/history.ts";
 import { HistorySection } from "../src/settings/history/HistorySection.tsx";
+import { coreOver, FakeStorage, renderIn } from "./sections.tsx";
 
 const NOW = Date.parse("2026-01-02T12:00:00.000Z");
 const older = {
@@ -37,18 +32,19 @@ const unreadable = { version: 99, data: {} };
 
 /** The Histórico over the real core, after the app opened. */
 async function app(documents: Record<string, JsonValue> = { history: stored }) {
-  const clock = new FakeClock(new Date(NOW).toISOString());
   const storage = new FakeStorage(documents);
-  const core: Core = createCore({
-    http: new FakeHttp([], clock),
-    storage,
-    clock,
-    system: new FakeSystem("pt-BR"),
+  const core = coreOver(storage, new Date(NOW).toISOString());
+  const options = createOptions({
+    core,
+    applySettings: () => Promise.resolve(true),
+    onSettingsChange: () => Promise.resolve(() => undefined),
   });
+  await options.start();
   const copied: string[] = [];
   const clipboard = { isBusy: false };
   const history = createHistory({
     core,
+    options,
     copyText: (text) => {
       // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- As `desktop.rs` rejects.
       if (clipboard.isBusy) return Promise.reject(null);
@@ -57,15 +53,11 @@ async function app(documents: Record<string, JsonValue> = { history: stored }) {
     },
   });
   await history.reload();
-  return { clipboard, copied, core, history, storage };
+  return { clipboard, copied, core, history, options, storage };
 }
 
 function render(history: History, language: Language = "en"): string {
-  return renderToStaticMarkup(
-    <LanguageContext value={language}>
-      <HistorySection history={history} />
-    </LanguageContext>,
-  );
+  return renderIn(language, <HistorySection history={history} />);
 }
 
 const textsOf = ({ state }: History) => {
@@ -92,12 +84,11 @@ describe("the list", () => {
     const pending = () => new Promise<never>(() => undefined);
     const history = createHistory({
       core: {
-        settings: pending,
         history: pending,
-        changeSettings: pending,
         deleteHistoryItem: pending,
         clearHistory: pending,
       },
+      options: { isHistoryOn: pending, turnHistory: pending },
       copyText: pending,
     });
     void history.reload();
@@ -116,7 +107,7 @@ describe("the list", () => {
   });
 
   test("an older read that takes longer does not replace a newer one", async () => {
-    const { core, storage } = await app();
+    const { core, options, storage } = await app();
     let answerFirst: () => void = () => undefined;
     let reads = 0;
     const history = createHistory({
@@ -131,6 +122,7 @@ describe("the list", () => {
               })
             : core.history(),
       },
+      options,
       copyText: () => Promise.resolve(),
     });
     const first = history.reload();
@@ -199,6 +191,25 @@ describe("the switch", () => {
     expect(textsOf(history)).toHaveLength(2);
     expect(render(history)).toContain('checked=""');
     expect(render(history)).toContain("could not be turned off");
+  });
+
+  test("one that could not be turned on or off says so there, and not in Geral", async () => {
+    const { core, history, options, storage } = await app();
+    const general = () => renderIn("en", <GeneralSection options={options} />);
+    const write = storage.write.bind(storage);
+    storage.write = diskFull;
+    await history.turn(false);
+    await history.answer(true);
+    expect(render(history)).toContain("could not be turned off");
+    expect(general()).toContain("Start and end sounds");
+    expect(general()).not.toContain('class="warning"');
+
+    storage.write = write;
+    await core.changeSettings({ history: false });
+    storage.write = diskFull;
+    await history.turn(true);
+    expect(render(history)).toContain("could not be turned on");
+    expect(general()).not.toContain('class="warning"');
   });
 });
 

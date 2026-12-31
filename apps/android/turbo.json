@@ -9,6 +9,12 @@
       "cache": false,
       "passThroughEnv": ["ANDROID_*", "GRADLE_*", "JAVA_HOME", "CI"]
     },
+    // The variant for the emulator, with the fake Groq of `tools/fake-groq`.
+    "build:fake": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "passThroughEnv": ["ANDROID_*", "GRADLE_*", "JAVA_HOME", "CI"]
+    },
     "test": {
       // The Android lint runs here too, and only after `build`: two Gradle
       // builds must not write to the same folder at the same time.

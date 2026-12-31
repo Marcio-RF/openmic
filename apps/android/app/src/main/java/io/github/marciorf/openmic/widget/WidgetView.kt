@@ -34,11 +34,7 @@ import io.github.marciorf.openmic.field.RestingFab
 class WidgetView(
     context: Context,
     private val fab: RestingFab,
-    onTouch: () -> Unit,
-    onFinish: () -> Unit,
-    onCancel: () -> Unit,
-    onAct: () -> Unit,
-    onDiscard: () -> Unit,
+    listener: WidgetListener,
 ) : FrameLayout(context) {
     private val fabSize = pixels(R.dimen.fab_size)
     private val buttonSize = pixels(R.dimen.widget_button)
@@ -48,7 +44,7 @@ class WidgetView(
     // `onFinger` calls performClick, but the lint only looks inside the listener.
     @SuppressLint("ClickableViewAccessibility")
     private val circle = CircleView(context).apply {
-        setOnClickListener { onTouch() }
+        setOnClickListener { listener.onTouch() }
         setOnTouchListener { circle, event -> onFinger(circle, event) }
     }
 
@@ -63,16 +59,16 @@ class WidgetView(
      * finger that moves to the side there would close the keyboard.
      */
     private val withoutBackGesture = listOf(Rect(0, 0, fabSize, fabSize))
-    private val cancel = button(R.drawable.ic_cancel, R.color.widget_surface, onCancel)
-    private val finish = button(R.drawable.ic_check, R.color.widget_wave, onFinish).apply {
+    private val cancel = button(R.drawable.ic_cancel, R.color.widget_surface, listener::onCancel)
+    private val finish = button(R.drawable.ic_check, R.color.widget_wave, listener::onFinish).apply {
         setColorFilter(context.getColor(R.color.widget_on_wave))
     }
     private val title = text()
 
     /** A second line, only when there is more to say. */
     private val detail = text()
-    private val act = action(R.color.widget_wave, R.color.widget_on_wave, onAct).apply { typeface = Typeface.DEFAULT_BOLD }
-    private val discard = action(R.color.widget_surface, android.R.color.white, onDiscard)
+    private val act = action(R.color.widget_wave, R.color.widget_on_wave, listener::onAct).apply { typeface = Typeface.DEFAULT_BOLD }
+    private val discard = action(R.color.widget_surface, android.R.color.white, listener::onDiscard)
     private val actions = LinearLayout(context).apply {
         gravity = Gravity.CENTER
         addView(act)

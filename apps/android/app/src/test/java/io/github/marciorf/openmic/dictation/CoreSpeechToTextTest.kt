@@ -8,6 +8,7 @@ import io.github.marciorf.openmic.core.HttpResult
 import io.github.marciorf.openmic.core.Ports
 import io.github.marciorf.openmic.core.StoragePort
 import io.github.marciorf.openmic.core.coreBundle
+import io.github.marciorf.openmic.core.settingsIn
 import io.github.marciorf.openmic.core.wire
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -186,11 +187,11 @@ class CoreSpeechToTextTest {
     @Test
     fun `the core says whether the user wants the sounds, which are on by default`() = test {
         val core = core { answer(it) }
-        assertEquals(true, soundsIn(core.call("settings")))
+        assertEquals(true, settingsIn(core.call("settings")).sounds)
 
         core.call("changeSettings", buildJsonObject { put("sounds", false) })
 
-        assertEquals(false, soundsIn(core.call("settings")))
+        assertEquals(false, settingsIn(core.call("settings")).sounds)
     }
 
     private var open: Core? = null

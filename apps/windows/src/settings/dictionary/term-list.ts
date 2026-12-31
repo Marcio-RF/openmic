@@ -1,4 +1,5 @@
 import type { Core, Term, TermRefusal } from "@openmic/core";
+import { createStore, type Watched } from "../store";
 
 export type TermListPort = Pick<
   Core,
@@ -25,11 +26,7 @@ export interface TermListState {
 }
 
 /** The Dicionário, as the settings show it. */
-export interface TermList {
-  /** The same object until something changes. */
-  state: () => TermListState;
-  /** Returns how to stop. */
-  subscribe: (onChange: () => void) => () => void;
+export interface TermList extends Watched<TermListState> {
   /**
    * For when something else changed the Dicionário. The form stays as it is.
    * Never rejects.
@@ -54,18 +51,16 @@ const EMPTY_FORM = {
 
 /** Reads the Dicionário at once. */
 export function createTermList(core: TermListPort): TermList {
-  let state: TermListState = { terms: "loading", ...EMPTY_FORM, busy: false };
+  const { state, subscribe, change } = createStore<TermListState>({
+    terms: "loading",
+    ...EMPTY_FORM,
+    busy: false,
+  });
   let lastRead = 0;
-  const listeners = new Set<() => void>();
-
-  function change(next: Partial<TermListState>) {
-    state = { ...state, ...next };
-    for (const onChange of listeners) onChange();
-  }
 
   /** One at a time, so that a second click does not repeat the first. */
   async function alone(action: () => Promise<Partial<TermListState>>) {
-    if (state.busy) return;
+    if (state().busy) return;
     change({ busy: true, problem: null });
     let next: Partial<TermListState>;
     try {
@@ -87,20 +82,16 @@ export function createTermList(core: TermListPort): TermList {
   void reload();
 
   return {
-    state: () => state,
-    subscribe(onChange) {
-      listeners.add(onChange);
-      return () => {
-        listeners.delete(onChange);
-      };
-    },
+    state,
+    subscribe,
     reload,
     write(written) {
-      change({ draft: { ...state.draft, ...written } });
+      change({ draft: { ...state().draft, ...written } });
     },
     edit(spelling) {
-      if (typeof state.terms === "string") return;
-      const term = state.terms.find((each) => each.spelling === spelling);
+      const { terms } = state();
+      if (typeof terms === "string") return;
+      const term = terms.find((each) => each.spelling === spelling);
       if (!term) return;
       const heardForms = term.heardForms.join("\n");
       change({
@@ -114,7 +105,7 @@ export function createTermList(core: TermListPort): TermList {
     },
     save: () =>
       alone(async () => {
-        const { draft, editing } = state;
+        const { draft, editing } = state();
         const term = {
           spelling: draft.spelling,
           heardForms: draft.heardForms.split("\n"),
@@ -134,7 +125,7 @@ export function createTermList(core: TermListPort): TermList {
     remove: (spelling) =>
       alone(async () => {
         const terms = await core.removeTerm(spelling);
-        return state.editing === spelling
+        return state().editing === spelling
           ? { terms, ...EMPTY_FORM }
           : { terms };
       }),

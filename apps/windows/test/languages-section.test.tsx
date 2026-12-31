@@ -1,14 +1,6 @@
 import { WHISPER_LANGUAGES } from "@openmic/core";
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
-import { createCore } from "../../../packages/core/src/index.ts";
-import {
-  FakeClock,
-  FakeHttp,
-  FakeStorage,
-  FakeSystem,
-} from "../../../packages/core/test/fakes.ts";
-import { type Language, LanguageContext } from "../src/language.tsx";
+import type { Language } from "../src/language.tsx";
 import { GeneralSection } from "../src/settings/general/GeneralSection.tsx";
 import {
   createOptions,
@@ -22,17 +14,12 @@ import {
   moveUp,
   remove,
 } from "../src/settings/languages/list.ts";
+import { coreOver, FakeStorage, renderIn } from "./sections.tsx";
 
 /** The options of an app that just opened, on a system in Portuguese. */
 async function openedApp(storage = new FakeStorage({})): Promise<Options> {
-  const clock = new FakeClock("2026-01-02T03:04:05.000Z");
   const options = createOptions({
-    core: createCore({
-      http: new FakeHttp([], clock),
-      storage,
-      clock,
-      system: new FakeSystem("pt-BR"),
-    }),
+    core: coreOver(storage),
     applySettings: () => Promise.resolve(true),
     onSettingsChange: () => Promise.resolve(() => undefined),
   });
@@ -45,11 +32,7 @@ function render(
   language: Language = "en",
   Section = LanguagesSection,
 ): string {
-  return renderToStaticMarkup(
-    <LanguageContext value={language}>
-      <Section options={options} />
-    </LanguageContext>,
-  );
+  return renderIn(language, <Section options={options} />);
 }
 
 /** The text of each language of the list, and the buttons that work. */

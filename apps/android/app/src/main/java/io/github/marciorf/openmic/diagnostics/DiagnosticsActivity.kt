@@ -30,7 +30,7 @@ import io.github.marciorf.openmic.field.InsertionPath
 import java.text.DateFormat
 import java.util.Date
 
-/** Shows what the core of the service answers and what the FAB did last. Only the dev variant has it. */
+/** Shows what the core of the service answers and what the FAB did last. Only the dev and fake variants have it. */
 class DiagnosticsActivity : ServiceActivity() {
     @Composable
     override fun Content() {
@@ -39,7 +39,7 @@ class DiagnosticsActivity : ServiceActivity() {
             FieldSection(
                 FieldService.enabled.collectAsState().value,
                 FieldService.fab.collectAsState().value,
-                FieldService.lastAttempt.collectAsState().value,
+                AttemptFollower.last.collectAsState().value,
             )
             CoreSection(diagnostics?.value, startRefused, onCheck = { service?.checkPorts() })
         }
@@ -116,6 +116,7 @@ private val Fab.Reason.label
         Fab.Reason.KEYBOARD_CLOSED -> R.string.diagnostics_fab_keyboard_closed
         Fab.Reason.NO_FIELD -> R.string.diagnostics_fab_no_field
         Fab.Reason.SECRET_FIELD -> R.string.diagnostics_fab_secret_field
+        Fab.Reason.HEIGHT_NOT_READ -> R.string.diagnostics_fab_height_not_read
     }
 
 private val InsertionPath.label

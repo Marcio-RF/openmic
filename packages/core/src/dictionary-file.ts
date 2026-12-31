@@ -1,6 +1,7 @@
 import { commonWordTester } from "./common-words";
 import {
   heardFormRefusal,
+  spellingRefusal,
   takenBy,
   tidy,
   tidyHeardForms,
@@ -137,7 +138,7 @@ function join(
     const key = wordKey(spelling);
     let term = byKey.get(key);
     if (!term) {
-      const refusal = spellingRefusal(spelling, taken.heardForms.get(key));
+      const refusal = spellingRefusal(spelling, taken);
       if (refusal) {
         refuse(spelling, refusal);
         continue;
@@ -179,14 +180,4 @@ function join(
   const inFile = new Set(placed.map(({ term }) => term)).size;
   const unchanged = inFile - added - joined;
   return { terms, added, joined, unchanged, refused };
-}
-
-function spellingRefusal(
-  spelling: string,
-  replacedBy: string | undefined,
-): ImportRefusal["refusal"] | null {
-  if (spelling === "") return { type: "no-spelling" };
-  return replacedBy === undefined
-    ? null
-    : { type: "spelling-is-heard-form", spelling: replacedBy };
 }

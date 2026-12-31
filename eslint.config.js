@@ -35,6 +35,20 @@ export default defineConfig(
     },
   },
   {
+    // What keeps `adb` away from a phone is in one place.
+    files: ["apps/android/{scripts,test}/**/*.ts"],
+    ignores: ["apps/android/scripts/adb.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        ...["node:child_process", "child_process"].map((name) => ({
+          name,
+          message: "Only scripts/adb.ts runs adb.",
+        })),
+      ],
+    },
+  },
+  {
     // The TypeScript `lib` already hides Node and browser globals from the
     // core. `Intl` is part of that lib, but QuickJS does not ship it.
     files: ["packages/core/src/**/*.ts"],

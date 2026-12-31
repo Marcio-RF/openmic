@@ -1,5 +1,6 @@
 package io.github.marciorf.openmic.dictation
 
+import io.github.marciorf.openmic.core.wire
 import io.github.marciorf.openmic.field.Fab
 import io.github.marciorf.openmic.field.Fab.Reason.KEYBOARD_CLOSED
 import io.github.marciorf.openmic.field.Fab.Reason.SECRET_FIELD
@@ -28,6 +29,8 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -272,6 +275,17 @@ class DictationTest {
     }
 
     // The limits of the recording.
+
+    @Test
+    fun `the limits of a Ditado are those of Windows`() {
+        val limits = mapOf(
+            "longestRecordingMs" to LONGEST_RECORDING.inWholeMilliseconds,
+            "countdownMs" to COUNTDOWN.inWholeMilliseconds,
+            "shortestRecordingMs" to SHORTEST_RECORDING.inWholeMilliseconds,
+            "silenceThresholdDb" to SILENCE_THRESHOLD_DB,
+        )
+        assertEquals(wire("dictation-limits.json"), JsonObject(limits.mapValues { JsonPrimitive(it.value) }))
+    }
 
     @Test
     fun `the last 30 seconds of the 5 minutes are counted down, and then the Ditado is processed`() = test { dictation ->

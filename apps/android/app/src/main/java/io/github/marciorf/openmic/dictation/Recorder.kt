@@ -39,6 +39,10 @@ class MicrophoneException(cause: Exception) : Exception(cause)
  * voice ("sim", "ok") 3 to 6, and a sentence 43 or more. So the level does not
  * tell a whisper from a silence, and the core decides by what Groq heard. It
  * cannot do that for a short word, which must not get here as quiet.
+ *
+ * Windows does not have this rule, so it is not in `dictation-limits.json`. It was
+ * measured only on that phone, and it leaves out the touch on the ✓, which a PC does
+ * not have.
  */
 private const val PERIODS_OF_A_VOICE = 3
 

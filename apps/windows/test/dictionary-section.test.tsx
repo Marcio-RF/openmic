@@ -1,14 +1,6 @@
 import type { Core, TermInput, TermRefusal } from "@openmic/core";
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
-import { createCore } from "../../../packages/core/src/index.ts";
-import {
-  FakeClock,
-  FakeHttp,
-  FakeStorage,
-  FakeSystem,
-} from "../../../packages/core/test/fakes.ts";
-import { type Language, LanguageContext } from "../src/language.tsx";
+import type { Language } from "../src/language.tsx";
 import { DictionarySection } from "../src/settings/dictionary/DictionarySection.tsx";
 import type { DictionaryFiles } from "../src/settings/dictionary/files.ts";
 import { dictionaryStrings } from "../src/settings/dictionary/strings.ts";
@@ -16,20 +8,15 @@ import {
   createTermList,
   type TermList,
 } from "../src/settings/dictionary/term-list.ts";
+import { coreOver, FakeStorage, renderIn, settled } from "./sections.tsx";
 
 const kaelith = { spelling: "Kaelith", heardForms: ["caelite", "kai lite"] };
 const openMic = { spelling: "OpenMic", heardForms: [] };
 
 /** The section with the real core, already with these Termos. */
 async function sectionWith(...terms: TermInput[]) {
-  const clock = new FakeClock("2026-01-02T03:04:05.000Z");
   const storage = new FakeStorage({});
-  const core: Core = createCore({
-    http: new FakeHttp([], clock),
-    storage,
-    clock,
-    system: new FakeSystem("pt-BR"),
-  });
+  const core = coreOver(storage);
   for (const term of terms) await core.addTerm(term);
   const list = createTermList(core);
   await settled();
@@ -49,13 +36,10 @@ const noFiles: DictionaryFiles = {
 };
 const idle = { outcome: null, busy: false };
 
-const settled = () => new Promise((resolve) => setTimeout(resolve));
-
 function render(list: TermList, language: Language = "en"): string {
-  return renderToStaticMarkup(
-    <LanguageContext value={language}>
-      <DictionarySection termList={list} dictionaryFiles={noFiles} />
-    </LanguageContext>,
+  return renderIn(
+    language,
+    <DictionarySection termList={list} dictionaryFiles={noFiles} />,
   );
 }
 
@@ -342,10 +326,7 @@ test("an empty Dicionário says so", async () => {
 
 test("a Dicionário that cannot be read has no form, and is not replaced", async () => {
   const storage = new FakeStorage({ dictionary: { version: 99, data: {} } });
-  const clock = new FakeClock("2026-01-02T03:04:05.000Z");
-  const system = new FakeSystem("pt-BR");
-  const http = new FakeHttp([], clock);
-  const list = createTermList(createCore({ http, storage, clock, system }));
+  const list = createTermList(coreOver(storage));
   await settled();
   const html = render(list);
   expect(html).not.toContain("<form");

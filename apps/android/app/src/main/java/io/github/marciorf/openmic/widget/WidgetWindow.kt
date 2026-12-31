@@ -21,17 +21,13 @@ import io.github.marciorf.openmic.inAppLanguage
 class WidgetWindow(
     private val service: AccessibilityService,
     fab: RestingFab,
-    onTouch: () -> Unit,
-    onFinish: () -> Unit,
-    onCancel: () -> Unit,
-    onAct: () -> Unit,
-    onDiscard: () -> Unit,
+    listener: WidgetListener,
 ) {
     private val fabSize = service.resources.getDimensionPixelSize(R.dimen.fab_size)
     private val margin = service.resources.getDimensionPixelSize(R.dimen.fab_margin)
 
     private val windows = service.getSystemService(WindowManager::class.java)
-    private val view = WidgetView(service, fab, onTouch, onFinish, onCancel, onAct, onDiscard)
+    private val view = WidgetView(service, fab, listener)
     private var shown: Widget.Shown? = null
 
     /** The one that [shown] got its place for. */
