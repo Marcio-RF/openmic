@@ -1,5 +1,6 @@
 import type { KeyState } from "@openmic/core";
 import type { KeyError, SavedKey } from "../../native";
+import { createStore, type Watched } from "../store";
 
 /** Credential Manager, as `groq_key.rs` offers it. Rejects with a `KeyError`. */
 export interface Vault {
@@ -38,11 +39,7 @@ export interface GroqKeyState {
 }
 
 /** The Chave Groq of the user, as the settings show it. */
-export interface GroqKey {
-  /** The same object until something changes. */
-  state: () => GroqKeyState;
-  /** Returns how to stop. */
-  subscribe: (onChange: () => void) => () => void;
+export interface GroqKey extends Watched<GroqKeyState> {
   /**
    * Takes the key from the field straight to the vault, then checks it with
    * Groq. The field is empty as soon as this returns. Never rejects.
@@ -54,17 +51,11 @@ export interface GroqKey {
 
 /** Reads the vault at once. It does not ask Groq: only `check` and a save do. */
 export function createGroqKey({ vault, validateKey }: GroqKeyPorts): GroqKey {
-  let state: GroqKeyState = {
+  const { state, subscribe, change } = createStore<GroqKeyState>({
     saved: { type: "loading" },
     saveError: null,
     busy: true,
-  };
-  const listeners = new Set<() => void>();
-
-  function change(next: Partial<GroqKeyState>) {
-    state = { ...state, ...next };
-    for (const onChange of listeners) onChange();
-  }
+  });
 
   async function read(): Promise<Saved> {
     try {
@@ -118,7 +109,7 @@ export function createGroqKey({ vault, validateKey }: GroqKeyPorts): GroqKey {
 
   /** One at a time, so that no answer is about an older key. */
   async function alone(action: () => Promise<void>) {
-    if (state.busy) return;
+    if (state().busy) return;
     change({ busy: true });
     try {
       await action();
@@ -132,17 +123,13 @@ export function createGroqKey({ vault, validateKey }: GroqKeyPorts): GroqKey {
   });
 
   return {
-    state: () => state,
+    state,
+    subscribe,
     saveFrom: (field) => alone(() => save(field)),
     check: () =>
       alone(async () => {
-        if (state.saved.type === "saved") await check(state.saved.last4);
+        const { saved } = state();
+        if (saved.type === "saved") await check(saved.last4);
       }),
-    subscribe(onChange) {
-      listeners.add(onChange);
-      return () => {
-        listeners.delete(onChange);
-      };
-    },
   };
 }
