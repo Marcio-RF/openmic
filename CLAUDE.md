@@ -34,6 +34,15 @@ Nothing automated runs the services or the screens of `apps/android`: JUnit cove
 
 On an emulator: `emulator -avd Medium_Phone_API_37.0 -read-only -no-snapshot` (the name is that of the `.ini` file in `~/.android/avd`, not of the `.avd` folder). Start it when no Gradle build is running and the Gradle daemon is stopped (`node gradle.ts --stop` in `apps/android`), or this PC runs out of memory. Check its network before you test anything that needs it: `adb -s emulator-5554 shell ping -c 1 raw.githubusercontent.com`. When a phone is connected too, pass `-s emulator-5554` to every adb command. A new install and `am force-stop` can turn the Accessibility Service off: turn it on again before you look for the FAB. `uiautomator dump` restarts that service, which cancels a Ditado: during one, look with `exec-out screencap -p` and the log. Never drive the user's phone with adb beyond installing and reading the log.
 
+To see a whole Ditado on the emulator, use the `fake` variant ("OpenMic Fake"), which talks to `tools/fake-groq` on this PC and hears an invented voice, because the emulator only hears silence. It is for the emulator only: elsewhere it refuses to run. Build it with the emulator closed:
+
+1. `pnpm turbo run build:fake --filter=@openmic/android`
+2. `node tools/fake-groq/src/main.ts`, which stays open. `curl "localhost:8123/answer?type=429"` changes what it answers; without a valid type, it lists them.
+3. `adb -s emulator-5554 install -r apps/android/app/build/outputs/apk/fake/app-fake.apk`
+4. In the app, `io.github.marciorf.openmic.fake`, save an invented key.
+
+`test` fails if the dev or the release APK has anything of `src/fake`. What the variants do differently goes in `Outside.kt`, of `src/real` and of `src/fake`.
+
 ## Reports
 
 When you report a ticket as done, list the tests that you never saw fail on an assertion: written after the code, or red only because the code was a stub.

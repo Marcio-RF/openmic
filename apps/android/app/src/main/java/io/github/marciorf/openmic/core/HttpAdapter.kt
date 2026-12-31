@@ -28,12 +28,13 @@ import okhttp3.Response
  * nothing outside that folder can be sent.
  *
  * This is the only place that sends the key of the user, and only in requests
- * to the fixed address of Groq. Only the tests give another [groq] or [base].
+ * to the fixed address of Groq. Only the tests give another [groq]. A [base] that
+ * goes elsewhere is only in the tests and in the `fake` variant.
  */
 class HttpAdapter(
     private val files: File,
     private val readKey: suspend () -> GroqKey?,
-    base: OkHttpClient = OkHttpClient(),
+    base: OkHttpClient,
     private val groq: HttpUrl = GROQ,
 ) : HttpPort {
     // Only the limit of the whole call counts, and each request brings its own.

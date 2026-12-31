@@ -6,8 +6,9 @@
   "type": "module",
   "scripts": {
     "build": "node gradle.ts assembleDebug",
+    "build:fake": "node gradle.ts assembleFake",
     "lint": "eslint .",
-    "test": "node gradle.ts lintDebug testDebugUnitTest",
+    "test": "node gradle.ts lintDebug testDebugUnitTest testFakeUnitTest checkNothingFakeInDebug checkNothingFakeInRelease",
     "test:unit": "node gradle.ts testDebugUnitTest",
     "typecheck": "tsc -p ."
   },

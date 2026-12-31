@@ -9,7 +9,6 @@ import androidx.annotation.MainThread
 import androidx.annotation.StringRes
 import androidx.core.app.ServiceCompat
 import io.github.marciorf.openmic.core.AppLog
-import io.github.marciorf.openmic.dictation.AndroidMicrophone
 import io.github.marciorf.openmic.dictation.Capture
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -59,7 +58,7 @@ class ServiceForeground(
             // It may not be in the foreground yet, as after the phone restarts.
             CoreService.start(service)
             showInForeground()
-            val capture = AndroidMicrophone().open()
+            val capture = microphone().open()
             return object : Capture by capture {
                 override fun close() {
                     capture.close()

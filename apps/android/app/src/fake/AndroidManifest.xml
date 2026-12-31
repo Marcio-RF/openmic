@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application
+        android:appComponentFactory="io.github.marciorf.openmic.fake.OnlyOnEmulator"
+        android:networkSecurityConfig="@xml/fake_groq"
+        tools:replace="android:appComponentFactory">
+        <!-- As in the dev variant. -->
+        <activity
+            android:name=".diagnostics.DiagnosticsActivity"
+            android:exported="true"
+            android:label="@string/diagnostics_title"
+            android:taskAffinity=".diagnostics">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

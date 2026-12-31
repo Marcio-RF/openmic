@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">OpenMic Fake</string>
+    <string name="fake_refused">This app only runs on an emulator: it is for tests with a fake Groq, and would send your key without encryption. Uninstall it.</string>
+</resources>
