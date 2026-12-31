@@ -19,6 +19,7 @@
 //
 // For Kotlin, with the class after `--tests`, or without it for all:
 // "node apps/android/gradle.ts testDebugUnitTest --tests *.CipherKeyTest".
+// For `src/testFake`, it is testFakeUnitTest.
 // The names come from the results that Gradle writes. The reason of each failure
 // is printed too: a timeout or another exception is not an assertion.
 //
@@ -118,10 +119,8 @@ async function sh(command: string, limitMs?: number) {
   return { isGood: status === 0, isHung, output };
 }
 
-const JUNIT_RESULTS = join(
-  copy,
-  "apps/android/app/build/test-results/testDebugUnitTest",
-);
+/** With a folder for each variant. */
+const JUNIT_RESULTS = join(copy, "apps/android/app/build/test-results");
 
 function unescapeXml(text: string): string {
   const named = new Map([
@@ -144,7 +143,9 @@ function junitTests() {
   const passed: string[] = [];
   /** With the reason of each one. */
   const failed = new Map<string, string>();
-  const files = existsSync(JUNIT_RESULTS) ? readdirSync(JUNIT_RESULTS) : [];
+  const files = existsSync(JUNIT_RESULTS)
+    ? readdirSync(JUNIT_RESULTS, { encoding: "utf8", recursive: true })
+    : [];
   for (const file of files.filter((name) => name.endsWith(".xml"))) {
     const text = readFileSync(join(JUNIT_RESULTS, file), "utf8");
     for (const [
