@@ -34,7 +34,7 @@ class FailuresTest {
     @Test
     fun `each text of a service is in the language of the app`() {
         val inServices = sources.filter { (name, code) ->
-            name in listOf("CoreService.kt", "FieldService.kt") || "package io.github.marciorf.openmic.widget" in code
+            name in listOf("CoreService.kt", "FieldService.kt", "ServiceForeground.kt") || "package io.github.marciorf.openmic.widget" in code
         }
         val texts = inServices.flatMap { (name, code) ->
             Regex(""".*\b(?:getString|summary)\(.*""").findAll(code).map { "$name: ${it.value.trim()}" }
