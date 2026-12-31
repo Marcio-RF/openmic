@@ -1,15 +1,12 @@
 import type { Core, HistoryItem } from "@openmic/core";
 import type { copyText } from "../../native";
+import type { Options } from "../general/options";
+import { createStore, type Watched } from "../store";
 
 export interface HistoryPorts {
-  core: Pick<
-    Core,
-    | "settings"
-    | "changeSettings"
-    | "history"
-    | "deleteHistoryItem"
-    | "clearHistory"
-  >;
+  core: Pick<Core, "history" | "deleteHistoryItem" | "clearHistory">;
+  /** They have whether it is on. */
+  options: Pick<Options, "isHistoryOn" | "turnHistory">;
   copyText: typeof copyText;
 }
 
@@ -35,11 +32,7 @@ export interface HistoryState {
  * The Histórico, as the settings show it: always what the core has stored, also
  * after an action that failed. Nothing here rejects.
  */
-export interface History {
-  /** The same object until something changes. */
-  state: () => HistoryState;
-  /** Returns how to stop. */
-  subscribe: (onChange: () => void) => () => void;
+export interface History extends Watched<HistoryState> {
   /**
    * When the app opens, which deletes the Ditados that are too old, and after
    * each Ditado.
@@ -53,31 +46,29 @@ export interface History {
   copy: (item: HistoryItem, text: "text" | "rawText") => Promise<void>;
 }
 
-export function createHistory({ core, copyText }: HistoryPorts): History {
-  let state: HistoryState = {
+export function createHistory({
+  core,
+  options,
+  copyText,
+}: HistoryPorts): History {
+  const { state, subscribe, change } = createStore<HistoryState>({
     isOn: "loading",
     items: "loading",
     question: null,
     failure: null,
     note: null,
-  };
+  });
   let lastReload = 0;
-  const listeners = new Set<() => void>();
-
-  function change(next: Partial<HistoryState>) {
-    state = { ...state, ...next };
-    for (const onChange of listeners) onChange();
-  }
 
   async function reload() {
     const reload = ++lastReload;
-    const [settings, items] = await Promise.all([
-      core.settings().catch(() => null),
+    const [isOn, items] = await Promise.all([
+      options.isHistoryOn().catch(() => "unreadable" as const),
       core.history().catch(() => "unreadable" as const),
     ]);
     // A newer one has what changed meanwhile.
     if (reload !== lastReload) return;
-    change({ isOn: settings?.history ?? "unreadable", items });
+    change({ isOn, items });
   }
 
   async function act(
@@ -95,19 +86,14 @@ export function createHistory({ core, copyText }: HistoryPorts): History {
   }
 
   const turnOn = () =>
-    act(() => core.changeSettings({ history: true }), { failure: "turnOn" });
+    act(() => options.turnHistory(true), { failure: "turnOn" });
   const turnOff = () =>
-    act(() => core.changeSettings({ history: false }), { failure: "turnOff" });
+    act(() => options.turnHistory(false), { failure: "turnOff" });
   const clear = () => act(() => core.clearHistory(), { failure: "clear" });
 
   return {
-    state: () => state,
-    subscribe(onChange) {
-      listeners.add(onChange);
-      return () => {
-        listeners.delete(onChange);
-      };
-    },
+    state,
+    subscribe,
     reload,
     async turn(isOn) {
       if (isOn) await turnOn();
@@ -117,7 +103,7 @@ export function createHistory({ core, copyText }: HistoryPorts): History {
       change({ question: "clear" });
     },
     async answer(isConfirmed) {
-      const { question } = state;
+      const { question } = state();
       change({ question: null });
       if (!isConfirmed || question === null) return;
       await (question === "turnOff" ? turnOff() : clear());

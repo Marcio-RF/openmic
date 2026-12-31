@@ -1,19 +1,12 @@
-import type { Core, SettingsChange } from "@openmic/core";
-import { renderToStaticMarkup } from "react-dom/server";
+import type { SettingsChange } from "@openmic/core";
 import { describe, expect, test } from "vitest";
-import { createCore } from "../../../packages/core/src/index.ts";
-import {
-  FakeClock,
-  FakeHttp,
-  FakeStorage,
-  FakeSystem,
-} from "../../../packages/core/test/fakes.ts";
-import { type Language, LanguageContext } from "../src/language.tsx";
+import type { Language } from "../src/language.tsx";
 import { GeneralSection } from "../src/settings/general/GeneralSection.tsx";
 import {
   createOptions,
   type Options,
 } from "../src/settings/general/options.ts";
+import { coreOver, FakeStorage, renderIn, settled } from "./sections.tsx";
 import { settingsExamples, windowsChanges } from "./wire.ts";
 
 /** The real core, with what the app was told to follow. */
@@ -27,14 +20,8 @@ async function app({
   /** How long Windows takes with the options. */
   wait?: () => Promise<void>;
 } = {}) {
-  const clock = new FakeClock("2026-01-02T03:04:05.000Z");
   const storage = new FakeStorage(documents);
-  const core: Core = createCore({
-    http: new FakeHttp([], clock),
-    storage,
-    clock,
-    system: new FakeSystem("pt-BR"),
-  });
+  const core = coreOver(storage);
   const applied: unknown[] = [];
   let send: (change: SettingsChange) => void = () => undefined;
   const options = createOptions({
@@ -57,17 +44,13 @@ async function app({
     /** From the tray or the FAB. */
     send: async (change: SettingsChange) => {
       send(change);
-      await new Promise((resolve) => setTimeout(resolve));
+      await settled();
     },
   };
 }
 
 function render(options: Options, language: Language = "en"): string {
-  return renderToStaticMarkup(
-    <LanguageContext value={language}>
-      <GeneralSection options={options} />
-    </LanguageContext>,
-  );
+  return renderIn(language, <GeneralSection options={options} />);
 }
 
 /** Each switch, by its label, and whether it is on. */

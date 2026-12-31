@@ -1,5 +1,6 @@
 import type { Core, Settings, SettingsChange } from "@openmic/core";
 import type { applySettings, onSettingsChange } from "../../native";
+import { createStore, type Watched } from "../store";
 
 export interface OptionsPorts {
   /** Keeps the settings. */
@@ -9,27 +10,29 @@ export interface OptionsPorts {
   onSettingsChange: typeof onSettingsChange;
 }
 
+/** Without the Histórico, which `isHistoryOn` reads each time. */
+export type FollowedSettings = Omit<Settings, "history">;
+
 export type OptionsState =
   | { type: "loading" }
   /** The app goes on without them, and they cannot be changed. */
   | { type: "unreadable" }
   | {
       type: "ready";
-      settings: Settings;
+      settings: FollowedSettings;
       /** What Windows has, which may not be what the user chose. */
       startsWithWindows: boolean;
       /** The last change, if it did not work. Each section tells of its own. */
       failed: SettingsChange | null;
     };
 
-type ChangeFrom = (settings: Settings) => SettingsChange;
+type ChangeFrom = (settings: FollowedSettings) => SettingsChange;
 
-/** The options of the user, from any window, the tray or the FAB. */
-export interface Options {
-  /** The same object until something changes. */
-  state: () => OptionsState;
-  /** Returns how to stop. */
-  subscribe: (onChange: () => void) => () => void;
+/**
+ * The only one that reads and changes the settings: the options of the user, from
+ * any window, the tray or the FAB.
+ */
+export interface Options extends Watched<OptionsState> {
   /** Once, when the app opens: it then follows the options. Never rejects. */
   start: () => Promise<void>;
   /**
@@ -38,6 +41,14 @@ export interface Options {
    * it: those on the screen may be older. Never rejects.
    */
   change: (change: SettingsChange | ChangeFrom) => Promise<void>;
+  /** As it is stored now. Rejects when the settings cannot be read. */
+  isHistoryOn: () => Promise<boolean>;
+  /**
+   * Off also deletes all that the Histórico has. The app has nothing to follow in
+   * it, so it waits for no other change and is not in the `state`. Rejects if it
+   * was not stored: the Histórico tells of that, and no other section.
+   */
+  turnHistory: (isOn: boolean) => Promise<void>;
 }
 
 export function createOptions({
@@ -45,13 +56,9 @@ export function createOptions({
   applySettings: apply,
   onSettingsChange: listen,
 }: OptionsPorts): Options {
-  let state: OptionsState = { type: "loading" };
-  const listeners = new Set<() => void>();
-
-  function show(next: OptionsState) {
-    state = next;
-    for (const onChange of listeners) onChange();
-  }
+  const { state, subscribe, show } = createStore<OptionsState>({
+    type: "loading",
+  });
 
   async function follow(settings: Settings) {
     const startsWithWindows = await apply(settings);
@@ -62,7 +69,8 @@ export function createOptions({
     try {
       await follow(await core.changeSettings(change));
     } catch {
-      if (state.type === "ready") show({ ...state, failed: change });
+      const current = state();
+      if (current.type === "ready") show({ ...current, failed: change });
     }
   }
 
@@ -72,19 +80,15 @@ export function createOptions({
 
   const change: Options["change"] = (change) =>
     inTurn(async () => {
+      const current = state();
       if (typeof change !== "function") await store(change);
       // Without the settings, there is nothing to make a change from.
-      else if (state.type === "ready") await store(change(state.settings));
+      else if (current.type === "ready") await store(change(current.settings));
     });
 
   return {
-    state: () => state,
-    subscribe(onChange) {
-      listeners.add(onChange);
-      return () => {
-        listeners.delete(onChange);
-      };
-    },
+    state,
+    subscribe,
     start: () =>
       inTurn(async () => {
         try {
@@ -95,5 +99,9 @@ export function createOptions({
         }
       }),
     change,
+    isHistoryOn: async () => (await core.settings()).history,
+    async turnHistory(isOn) {
+      await core.changeSettings({ history: isOn });
+    },
   };
 }
