@@ -116,7 +116,7 @@ class FieldService : AccessibilityService() {
     /** How many inputs the apps have started. */
     private var inputs = 0
 
-    /** Only in the dev variant. */
+    /** Only in the dev and fake variants. */
     private val follower by lazy { if (resources.getBoolean(R.bool.diagnostics)) AttemptFollower(::focusedAt) else null }
 
     override fun onServiceConnected() {

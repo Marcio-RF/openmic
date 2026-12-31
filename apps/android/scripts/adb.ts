@@ -8,13 +8,26 @@ export type Adb = (args: string[]) => string;
 
 const EMULATOR = /^emulator-\d+$/;
 
-/** The `adb` of one emulator. */
+/** What `ro.hardware` says in an emulator, as in `Emulator.kt` of `src/fake`. */
+const EMULATED = ["ranchu", "goldfish"];
+
+/**
+ * The `adb` of one emulator. The name is not enough: adb gives it to whatever
+ * answers on a local port, which may lead to a phone. So this first asks for the
+ * hardware, which changes nothing.
+ */
 export function connect(serial: string, run: Adb = runAdb): Adb {
   if (!EMULATOR.test(serial))
     throw new Error(
       `"${serial}" is not an emulator, and this never commands anything else.`,
     );
-  return (args) => run(["-s", serial, ...args]);
+  const adb: Adb = (args) => run(["-s", serial, ...args]);
+  const hardware = adb(["shell", "getprop", "ro.hardware"]).trim();
+  if (!EMULATED.includes(hardware))
+    throw new Error(
+      `"${serial}" has the name of an emulator, but its hardware is "${hardware}", and not ${EMULATED.join(" or ")}. It may be a phone, so nothing was changed on it.`,
+    );
+  return adb;
 }
 
 /** The open emulator, from the answer of `adb devices`, which has the phones too. */

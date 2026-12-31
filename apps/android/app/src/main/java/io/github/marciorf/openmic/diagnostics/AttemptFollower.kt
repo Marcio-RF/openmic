@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Follows the field of the last insertion, to show what the app did with the
- * text. Only the dev variant has it.
+ * text. Only the dev and fake variants have it.
  */
 class AttemptFollower(
     /** Null when it lost the focus, or is gone. */

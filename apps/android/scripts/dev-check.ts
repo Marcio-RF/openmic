@@ -68,14 +68,17 @@ async function check(serial: string) {
     return undefined;
   });
 
+  const events = () =>
+    adb(["logcat", "-d", "-b", "events", "-v", "threadtime"]);
+  // Ahead of the install: with the Accessibility Service on, Android may start
+  // the app again right after it, and a crash there counts.
+  const before = events();
+
   say(`Installing the APK on ${serial}.`);
   adb(["install", "-r", apk]);
   // Otherwise the question of Android covers the settings.
   shell("pm", "grant", APP, "android.permission.POST_NOTIFICATIONS");
 
-  const events = () =>
-    adb(["logcat", "-d", "-b", "events", "-v", "threadtime"]);
-  const before = events();
   const failIfCrashed = () => {
     const crashes = newCrashes(before, events(), APP);
     if (crashes.length > 0)
