@@ -18,6 +18,7 @@ import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inputmethod.EditorInfo
 import androidx.annotation.RequiresApi
 import io.github.marciorf.openmic.core.AppLog
+import io.github.marciorf.openmic.diagnostics.AttemptFollower
 import io.github.marciorf.openmic.diagnostics.InsertionAttempt
 import io.github.marciorf.openmic.dictation.AndroidDictation
 import io.github.marciorf.openmic.dictation.AndroidSounds
@@ -25,6 +26,7 @@ import io.github.marciorf.openmic.dictation.Dictation
 import io.github.marciorf.openmic.dictation.OriginField
 import io.github.marciorf.openmic.field.Bounds
 import io.github.marciorf.openmic.field.Fab
+import io.github.marciorf.openmic.field.FocusedField
 import io.github.marciorf.openmic.field.InputFocus
 import io.github.marciorf.openmic.field.NodeField
 import io.github.marciorf.openmic.field.RestingFab
@@ -114,8 +116,8 @@ class FieldService : AccessibilityService() {
     /** How many inputs the apps have started. */
     private var inputs = 0
 
-    /** The field of the last insertion, while the dev variant follows its changes. */
-    private var followed: Pair<AccessibilityNodeInfo, NodeField>? = null
+    /** Only in the dev variant. */
+    private val follower by lazy { if (resources.getBoolean(R.bool.diagnostics)) AttemptFollower(::focusedAt) else null }
 
     override fun onServiceConnected() {
         val resting = RestingFab(
@@ -151,10 +153,8 @@ class FieldService : AccessibilityService() {
         resting = null
         logged = SERVICE_OFF
         fabState.value = SERVICE_OFF
-        followed = null
+        follower?.forget()
         lastFocused = null
-        // It has the text of a field, and nothing follows that field anymore.
-        attemptState.value = null
         enabledState.value = false
         return super.onUnbind(intent)
     }
@@ -168,7 +168,10 @@ class FieldService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
-        if (event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) return follow()
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) {
+            follower?.onTextChanged()
+            return
+        }
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED) lastFocused = event.source
         fieldMayHaveChanged()
     }
@@ -227,6 +230,10 @@ class FieldService : AccessibilityService() {
         // Keeping what it finds saves the search the next time.
         return last ?: focus.focusedFieldInside()?.also { lastFocused = it } ?: focus
     }
+
+    /** What the field of [node] is now. Null when the user is no longer in it. */
+    private fun focusedAt(node: AccessibilityNodeInfo): FocusedField? =
+        if (fieldInFocus() == node && node.refresh()) node.toFocusedField(editorInputType(node)) else null
 
     private fun editorInputType(node: AccessibilityNodeInfo): Int? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
@@ -290,8 +297,7 @@ class FieldService : AccessibilityService() {
 
     /** False when the text did not go in. */
     private suspend fun insertIn(node: AccessibilityNodeInfo, field: NodeField, text: String): Boolean {
-        followed = null
-        attemptState.value = null
+        follower?.forget()
         val result = insert(text, field)
         if (result == null) {
             AppLog.info("The insertion stopped: the field is secret")
@@ -299,26 +305,8 @@ class FieldService : AccessibilityService() {
         }
         val attempt = InsertionAttempt(node.packageName?.toString().orEmpty(), System.currentTimeMillis(), result)
         AppLog.info("$attempt")
-        // It has the text of a field, and only the screen of the dev variant shows it.
-        if (resources.getBoolean(R.bool.diagnostics)) {
-            attemptState.value = attempt
-            followed = node to field
-        }
+        follower?.follow(attempt, node, field)
         return result.wentIn
-    }
-
-    private fun follow() {
-        val (node, field) = followed ?: return
-        val attempt = attemptState.value ?: return
-        val focused = if (fieldInFocus() == node && node.refresh()) node.toFocusedField(editorInputType(node)) else null
-        if (focused?.secret == true) {
-            followed = null
-            attemptState.value = null
-            return
-        }
-        val text = if (focused == null) null else field.read()?.text
-        val next = attempt.follow(focused, text, System.currentTimeMillis())
-        if (next == null) followed = null else attemptState.value = next
     }
 
     companion object {
@@ -331,15 +319,11 @@ class FieldService : AccessibilityService() {
 
         private val enabledState = MutableStateFlow(false)
         private val fabState = MutableStateFlow<Fab>(SERVICE_OFF)
-        private val attemptState = MutableStateFlow<InsertionAttempt?>(null)
 
         /** Whether the user has the Accessibility Service on. */
         val enabled: StateFlow<Boolean> = enabledState.asStateFlow()
 
         /** Whether the FAB, or the Widget in its place, shows now, and why not. */
         val fab: StateFlow<Fab> = fabState.asStateFlow()
-
-        /** The last insertion, in the dev variant. It stays only in memory and while the service is on, because it has the text of a field. */
-        val lastAttempt: StateFlow<InsertionAttempt?> = attemptState.asStateFlow()
     }
 }
