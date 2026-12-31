@@ -128,19 +128,34 @@ export function tidyHeardForms({ spelling, heardForms }: TermInput): string[] {
   return [...forms.values()];
 }
 
+/**
+ * Why the spelling, already tidy, cannot be of a new Termo. Null if it can, or if
+ * another Termo has it, which each caller treats in its own way.
+ */
+export function spellingRefusal(
+  spelling: string,
+  { heardForms }: Taken,
+): Extract<
+  TermRefusal,
+  { type: "no-spelling" | "spelling-is-heard-form" }
+> | null {
+  if (spelling === "") return { type: "no-spelling" };
+  const replacedBy = heardForms.get(wordKey(spelling));
+  return replacedBy === undefined
+    ? null
+    : { type: "spelling-is-heard-form", spelling: replacedBy };
+}
+
 /** The Termo as it is stored, or why it does not go in with the others. */
 function checkTerm(input: TermInput, others: Taken): TermInput | TermRefusal {
   const spelling = tidy(input.spelling);
-  if (spelling === "") return { type: "no-spelling" };
-  const key = wordKey(spelling);
-  const repeated = others.spellings.get(key);
-  if (repeated !== undefined) {
+  const refused = spellingRefusal(spelling, others);
+  const repeated = others.spellings.get(wordKey(spelling));
+  // The Termo that has it may also have it, in another case, as a Forma ouvida.
+  if (repeated !== undefined && refused?.type !== "no-spelling") {
     return { type: "repeated-spelling", spelling: repeated };
   }
-  const replacedBy = others.heardForms.get(key);
-  if (replacedBy !== undefined) {
-    return { type: "spelling-is-heard-form", spelling: replacedBy };
-  }
+  if (refused) return refused;
   const heardForms = tidyHeardForms(input);
   for (const form of heardForms) {
     const refusal = heardFormRefusal(form, others);
