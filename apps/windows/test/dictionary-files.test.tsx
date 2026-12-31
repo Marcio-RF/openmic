@@ -1,14 +1,6 @@
 import type { ImportRefusal, JsonValue, TermInput } from "@openmic/core";
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test, vi } from "vitest";
-import { createCore } from "../../../packages/core/src/index.ts";
-import {
-  FakeClock,
-  FakeHttp,
-  FakeStorage,
-  FakeSystem,
-} from "../../../packages/core/test/fakes.ts";
-import { type Language, LanguageContext } from "../src/language.tsx";
+import type { Language } from "../src/language.tsx";
 import type { OpenedFile, saveDictionaryFile } from "../src/native.ts";
 import { DictionarySection } from "../src/settings/dictionary/DictionarySection.tsx";
 import {
@@ -20,22 +12,15 @@ import {
   createTermList,
   type TermList,
 } from "../src/settings/dictionary/term-list.ts";
+import { coreOver, FakeStorage, renderIn, settled } from "./sections.tsx";
 import { openedFiles } from "./wire.ts";
 
 const kaelith = { spelling: "Kaelith", heardForms: ["caelite"] };
 
-const settled = () => new Promise((resolve) => setTimeout(resolve));
-
 /** The section with the real core, and a user who chooses `opened`. */
 async function sectionWith(opened: OpenedFile | null, ...terms: TermInput[]) {
-  const clock = new FakeClock("2026-01-02T03:04:05.000Z");
   const storage = new FakeStorage({});
-  const core = createCore({
-    http: new FakeHttp([], clock),
-    storage,
-    clock,
-    system: new FakeSystem("pt-BR"),
-  });
+  const core = coreOver(storage);
   for (const term of terms) await core.addTerm(term);
   const list = createTermList(core);
   await settled();
@@ -68,10 +53,9 @@ function render(
   { list, files }: { list: TermList; files: DictionaryFiles },
   language: Language = "en",
 ): string {
-  return renderToStaticMarkup(
-    <LanguageContext value={language}>
-      <DictionarySection termList={list} dictionaryFiles={files} />
-    </LanguageContext>,
+  return renderIn(
+    language,
+    <DictionarySection termList={list} dictionaryFiles={files} />,
   );
 }
 
