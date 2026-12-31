@@ -7,6 +7,7 @@ import io.github.marciorf.openmic.core.HttpResult
 import io.github.marciorf.openmic.core.Ports
 import io.github.marciorf.openmic.core.StoragePort
 import io.github.marciorf.openmic.core.coreBundle
+import io.github.marciorf.openmic.core.settingsIn
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
@@ -30,7 +31,7 @@ class FabHeightTest {
     @Test
     fun `until the user drags the FAB there is no height`() = test { core ->
         val height = height(core)
-        height.onSettings(core.call("settings"))
+        height.onSettings(settingsIn(core.call("settings")))
 
         assertEquals(null, height.current.value)
     }
@@ -47,7 +48,7 @@ class FabHeightTest {
 
         val restarted = height(core)
         val settings = core.call("settings")
-        restarted.onSettings(settings)
+        restarted.onSettings(settingsIn(settings))
         assertEquals(212, restarted.current.value)
         assertEquals(buildJsonObject { put("sounds", false) }["sounds"], (settings as Map<*, *>)["sounds"])
     }
@@ -58,7 +59,7 @@ class FabHeightTest {
         val height = height(core)
 
         height.keep(212)
-        height.onSettings(old)
+        height.onSettings(settingsIn(old))
 
         assertEquals(212, height.current.value)
     }

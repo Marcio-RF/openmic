@@ -2,16 +2,9 @@ package io.github.marciorf.openmic.dictation
 
 import kotlin.math.PI
 import kotlin.math.sin
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.boolean
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 
 /** Of the recording. */
 enum class Sound { RECORDING_STARTED, RECORDING_FINISHED }
-
-/** Whether the user wants them, in the answer of the operation `settings` of the core. */
-fun soundsIn(settings: JsonElement): Boolean = settings.jsonObject.getValue("sounds").jsonPrimitive.boolean
 
 /** Made here, with the notes of `sounds.rs`, so there is no audio file in the app. One channel, 16 bits. */
 fun Sound.samples(sampleRate: Int): ShortArray = when (this) {

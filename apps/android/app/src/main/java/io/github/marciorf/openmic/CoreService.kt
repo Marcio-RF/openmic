@@ -25,6 +25,7 @@ import io.github.marciorf.openmic.core.Ports
 import io.github.marciorf.openmic.core.SystemAdapter
 import io.github.marciorf.openmic.core.keepOpen
 import io.github.marciorf.openmic.core.kinds
+import io.github.marciorf.openmic.core.settingsIn
 import io.github.marciorf.openmic.diagnostics.Diagnostics
 import io.github.marciorf.openmic.diagnostics.PortCheck
 import io.github.marciorf.openmic.diagnostics.summary
@@ -33,7 +34,6 @@ import io.github.marciorf.openmic.dictation.Capture
 import io.github.marciorf.openmic.dictation.CoreSpeechToText
 import io.github.marciorf.openmic.dictation.Recorder
 import io.github.marciorf.openmic.dictation.SpeechToText
-import io.github.marciorf.openmic.dictation.soundsIn
 import io.github.marciorf.openmic.field.FabHeight
 import io.github.marciorf.openmic.groqkey.GroqKeySettings
 import io.github.marciorf.openmic.groqkey.KeyState
@@ -143,8 +143,9 @@ class CoreService : Service() {
         // It deletes the Ditados that are too old.
         inBackground("history", "The Histórico could not be read")
         inBackground("settings", "The settings could not be read") {
-            hasSounds = soundsIn(it)
-            fabHeight.onSettings(it)
+            val settings = settingsIn(it)
+            hasSounds = settings.sounds
+            fabHeight.onSettings(settings)
         }
     }
 
