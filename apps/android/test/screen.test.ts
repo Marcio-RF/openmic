@@ -149,4 +149,6 @@ test("what the edge of the page cuts waits for the next screen, unless no screen
     node({ text: "very long", bounds: "[42,300][500,1100]" }),
   );
   expect(textsOf(wholeOf(long))).toEqual(["very long"]);
+  const other = screen(node({ text: "another screen", bounds: "[0,0][9,9]" }));
+  expect(textsOf(wholeOf(other))).toEqual(["another screen"]);
 });
