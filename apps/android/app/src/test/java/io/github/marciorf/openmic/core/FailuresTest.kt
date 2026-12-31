@@ -115,6 +115,7 @@ class FailuresTest {
             "FieldService.kt: \$attempt",
             "Dictation.kt: \$audio.durationMs",
             "Dictation.kt: \$audio.loudnessDb",
+            "Dictation.kt: \$audio.voicePeriods",
             "Dictation.kt: \$result",
             "Dictation.kt: \$problem",
             "Dictation.kt: \$now.problem",

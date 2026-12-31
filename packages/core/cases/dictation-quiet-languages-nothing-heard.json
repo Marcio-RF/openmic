@@ -1,0 +1,16 @@
+{
+  "base": "dictation-languages-nothing-heard",
+  "description": "A text invented in a language that the user did not declare is not transcribed again",
+  "add": {
+    "call.input.quiet": true,
+    "http.0.body.segments": [
+      {
+        "avg_logprob": -0.89,
+        "no_speech_prob": 0
+      }
+    ]
+  },
+  "change": {
+    "http.0.body.text": " Diolch."
+  }
+}

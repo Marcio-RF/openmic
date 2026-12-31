@@ -87,6 +87,27 @@ class CoreSpeechToTextTest {
     }
 
     @Test
+    fun `of a quiet recording, a text that Groq invented is no text, and is not in the Histórico`() = test {
+        val invented = "e aí"
+        for ((audio, expected) in listOf(audio to invented, quietAudio to "")) {
+            open?.close()
+            documents.clear()
+
+            // There is no Limpeza, so that the text is the one that was heard.
+            val result = withCore { request ->
+                if (request.body is HttpBody.Multipart) {
+                    response("""{"text":" $invented","segments":[{"avg_logprob":-0.89}]}""")
+                } else {
+                    HttpResult.NetworkError
+                }
+            }.process(audio)
+
+            assertEquals(expected, (result as DictationResult.Text).text)
+            assertEquals(if (expected.isEmpty()) 0 else 1, history().size)
+        }
+    }
+
+    @Test
     fun `a Ditado cancelled while Groq transcribes asks nothing more and leaves nothing in the Histórico`() = test {
         val asked = CompletableDeferred<Unit>()
         val transcribed = CompletableDeferred<Unit>()
@@ -215,7 +236,8 @@ class CoreSpeechToTextTest {
     }
 
     private companion object {
-        val audio = Audio(File("recording-7"), 4_200, loudnessDb = -30)
+        val audio = Audio(File("recording-7"), 4_200, loudnessDb = -30, voicePeriods = 30)
+        val quietAudio = Audio(File("recording-8"), 4_200, loudnessDb = -33, voicePeriods = 9)
         const val SAID = "hum a reunião é na quinta"
         const val CLEANED = "A reunião é na quinta."
     }

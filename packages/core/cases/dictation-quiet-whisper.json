@@ -1,0 +1,17 @@
+{
+  "base": "dictation-transcribed",
+  "description": "A quiet recording with as much text as a speech has is a whisper, and its text goes on",
+  "add": {
+    "call.input.quiet": true,
+    "http.0.body.segments": [
+      {
+        "avg_logprob": -0.47,
+        "no_speech_prob": 0
+      }
+    ],
+    "expect.requests.0.body.parts.2": {
+      "name": "response_format",
+      "value": "verbose_json"
+    }
+  }
+}

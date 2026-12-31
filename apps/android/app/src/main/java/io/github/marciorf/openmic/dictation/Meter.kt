@@ -6,7 +6,8 @@ import kotlin.math.sqrt
 
 /**
  * How loud the user is speaking, for the wave of the Widget and to tell a
- * voice from silence. The numbers are those of `level.rs`, of the Windows app.
+ * voice from silence. The numbers are those of `level.rs`, of the Windows app,
+ * which has no [voicePeriods].
  */
 class Meter(
     /** Whether the app makes its sound when the recording starts, which the microphone may hear. */
@@ -27,6 +28,13 @@ class Meter(
     /** How loud the voice got in all that was heard, in dBFS. */
     val loudnessDb: Int get() = decibels(loudest.last()).roundToInt()
 
+    /** Whether each of the last periods is as loud as a normal voice. The touch that ends the recording may be in them. */
+    private val newest = ArrayDeque<Boolean>()
+
+    /** How many periods are as loud as a normal voice, without the sound of the start and the last [PERIODS_WITH_TOUCH]. */
+    var voicePeriods = 0
+        private set
+
     /** Takes the first [count] samples, and gives the level of each period that they complete, from 0 (silence) to 1 (loud). */
     fun push(samples: ShortArray, count: Int, onLevel: (Float) -> Unit) {
         for (index in 0 until count) {
@@ -35,13 +43,13 @@ class Meter(
             if (++heard < PERIOD) continue
             val rms = sqrt(sumOfSquares / PERIOD)
             onLevel(level(rms))
-            keepIfLoud(rms)
+            take(rms)
             heard = 0
             sumOfSquares = 0.0
         }
     }
 
-    private fun keepIfLoud(rms: Double) {
+    private fun take(rms: Double) {
         var rest = rms
         if (withSound > 0) {
             withSound--
@@ -49,6 +57,8 @@ class Meter(
             rest = setAside.swapWithQuieter(rest)
         }
         loudest.swapWithQuieter(rest)
+        newest.addLast(decibels(rest).roundToInt() >= NORMAL_VOICE_DB)
+        if (newest.size > PERIODS_WITH_TOUCH && newest.removeFirst()) voicePeriods++
     }
 
     /** Puts [value] in its place, from the loudest on, and gives the one that no longer fits. */
@@ -70,6 +80,12 @@ class Meter(
 
         /** The microphone hears the sound this early in the recording, in periods. */
         const val PERIODS_WITH_SOUND = 10
+
+        /** The touch on the ✓ was in the last 6 periods, on a Galaxy S23+. */
+        const val PERIODS_WITH_TOUCH = 8
+
+        /** In dBFS, rounded. A silence on a Galaxy S23+ is at about -51, and only a few of its periods get to this. */
+        const val NORMAL_VOICE_DB = -36
 
         /** In dBFS, and only for the wave: a quiet room is about the first, and a voice near the microphone about the second. */
         const val SILENCE_DB = -55.0

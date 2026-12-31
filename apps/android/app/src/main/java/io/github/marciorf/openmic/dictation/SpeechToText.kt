@@ -39,6 +39,7 @@ class CoreSpeechToText(
             val recording = buildJsonObject {
                 put("audioRef", audio.reference)
                 put("durationMs", audio.durationMs)
+                put("quiet", audio.isQuiet)
             }
             json.decodeFromJsonElement<DictationResult>(call("processDictation", recording, isCancelled::get))
         }
