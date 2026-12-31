@@ -61,6 +61,21 @@ export const pageOf = (nodes: Node[]): Node | undefined =>
 export const closedSectionOf = (nodes: Node[]): Node | undefined =>
   nodes.find(({ tag }) => tag === CLOSED);
 
+/**
+ * Without what the edge of the page cuts: of a line that is cut, the tree has only
+ * some texts. Another screen has it whole, if they are half a page apart, except
+ * for what is longer than that.
+ */
+export function wholeOf(nodes: Node[]): Node[] {
+  const page = pageOf(nodes)?.bounds;
+  if (!page) return nodes;
+  return nodes.filter(
+    ({ bounds: { top, bottom } }) =>
+      (top > page.top && bottom < page.bottom) ||
+      bottom - top > (page.bottom - page.top) / 2,
+  );
+}
+
 /** The texts of a page read from the top, with those of the next screen, which begins with some that are already there. */
 export function joined(page: string[], screen: string[]): string[] {
   let again = Math.min(page.length, screen.length);

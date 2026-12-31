@@ -26,6 +26,7 @@ import {
   nodesOf,
   pageOf,
   textsOf,
+  wholeOf,
   type Node,
 } from "./screen.ts";
 
@@ -38,6 +39,8 @@ const TYPED = "493817265049";
 const DELETE = "67";
 /** Each one opens a section or scrolls half a screen. The page of a new install takes far fewer. */
 const MOST_STEPS = 100;
+/** A busy app may lose one. */
+const MOST_TOUCHES = 5;
 const BUILD =
   "With the emulator closed, run: pnpm turbo run build --filter=@openmic/android";
 
@@ -117,6 +120,8 @@ async function check(serial: string) {
   const readPage = async () => {
     let page: string[] = [];
     let before = "";
+    let touched = "";
+    let touches = 0;
     for (let step = 0; step < MOST_STEPS; step++) {
       const nodes = await until(
         30,
@@ -126,19 +131,24 @@ async function check(serial: string) {
       const closed = closedSectionOf(nodes);
       if (closed) {
         const { left, top, right, bottom } = closed.bounds;
+        const place = JSON.stringify(closed.bounds);
+        touches = place === touched ? touches + 1 : 1;
+        touched = place;
+        if (touches > MOST_TOUCHES)
+          throw new Error(
+            `A section does not open. The screen has:\n${textsOf(nodes).join("\n")}`,
+          );
         tap((left + right) / 2, (top + bottom) / 2);
         continue;
       }
-      page = joined(page, textsOf(nodes));
+      page = joined(page, textsOf(wholeOf(nodes)));
       // Also where each one is: a text may be longer than the screen.
       const now = JSON.stringify(nodes);
       if (now === before) return page;
       before = now;
       scrollDown(nodes);
     }
-    throw new Error(
-      `The settings did not end in ${String(MOST_STEPS)} steps: does a section not open?`,
-    );
+    throw new Error(`The settings did not end in ${String(MOST_STEPS)} steps.`);
   };
   const tap = (x: number, y: number) =>
     shell("input", "tap", ...[x, y].map((at) => String(Math.round(at))));

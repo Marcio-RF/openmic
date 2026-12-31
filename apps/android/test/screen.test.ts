@@ -6,6 +6,7 @@ import {
   nodesOf,
   pageOf,
   textsOf,
+  wholeOf,
 } from "../scripts/screen.ts";
 
 const APP = "io.github.marciorf.openmic.dev";
@@ -133,4 +134,19 @@ test.each([
   ],
 ])("the texts of a page go on with %s", (_, page, next, all) => {
   expect(joined(page, next)).toEqual(all);
+});
+
+test("what the edge of the page cuts waits for the next screen, unless no screen has all of it", () => {
+  const nodes = screen(
+    node({ "resource-id": "settings-page", bounds: "[0,100][1080,1100]" }),
+    node({ text: "cut above", bounds: "[42,100][500,130]" }),
+    node({ text: "whole", bounds: "[42,200][500,260]" }),
+    node({ text: "cut below", bounds: "[42,1080][500,1100]" }),
+  );
+  expect(textsOf(wholeOf(nodes))).toEqual(["whole"]);
+  const long = screen(
+    node({ "resource-id": "settings-page", bounds: "[0,100][1080,1100]" }),
+    node({ text: "very long", bounds: "[42,300][500,1100]" }),
+  );
+  expect(textsOf(wholeOf(long))).toEqual(["very long"]);
 });
