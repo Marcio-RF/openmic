@@ -19,9 +19,10 @@ const TRANSCRIPTION_TIMEOUT_MS = 15_000;
  * `avg_logprob`: -0.46 to -0.97 of a silence, -0.27 to -0.47 of a whisper, -0.13
  * to -0.21 of a normal voice. The `no_speech_prob` was 0 in all of them.
  *
- * Not measured: a single word said clearly, such as "sim". It is quiet and sparse
- * too, so only the second number keeps it. Nor a language that writes a word in
- * one or two characters, such as Chinese, whose whispers may be sparse.
+ * A single short word, such as "sim", may be below both too, so the platform must
+ * not call a recording quiet when it has one in a normal voice. Not measured: a
+ * language that writes a word in one or two characters, such as Chinese, whose
+ * whispers may be sparse.
  */
 const SPARSE_CHARACTERS_PER_SECOND = 5;
 const UNSURE_LOGPROB = -0.4;

@@ -237,7 +237,7 @@ class CoreSpeechToTextTest {
 
     private companion object {
         val audio = Audio(File("recording-7"), 4_200, loudnessDb = -30, voicePeriods = 30)
-        val quietAudio = Audio(File("recording-8"), 4_200, loudnessDb = -33, voicePeriods = 9)
+        val quietAudio = Audio(File("recording-8"), 4_200, loudnessDb = -33, voicePeriods = 2)
         const val SAID = "hum a reunião é na quinta"
         const val CLEANED = "A reunião é na quinta."
     }

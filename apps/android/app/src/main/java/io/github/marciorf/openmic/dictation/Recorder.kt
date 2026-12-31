@@ -35,11 +35,12 @@ class MicrophoneException(cause: Exception) : Exception(cause)
 
 /**
  * A recording with fewer periods of a voice than this may be a silence. On a
- * Galaxy S23+, in recordings of 5 to 8 s, a silence had up to 9, a whisper up to
- * 13 and a normal voice about 60. So the level does not tell a whisper from a
- * silence, and the core decides by what Groq heard.
+ * Galaxy S23+, most silences and whispers had none, a short word in a normal
+ * voice ("sim", "ok") 3 to 6, and a sentence 43 or more. So the level does not
+ * tell a whisper from a silence, and the core decides by what Groq heard. It
+ * cannot do that for a short word, which must not get here as quiet.
  */
-private const val PERIODS_OF_A_VOICE = 20
+private const val PERIODS_OF_A_VOICE = 3
 
 /** A finished recording: a WAV file, which closing deletes. */
 class Audio(

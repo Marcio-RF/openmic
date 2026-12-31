@@ -172,8 +172,8 @@ class RecorderTest {
     }
 
     @Test
-    fun `a recording with less than a second of a voice is quiet`() = test {
-        for ((voicePeriods, isQuiet) in listOf(0 to true, 19 to true, 20 to false, 60 to false)) {
+    fun `a recording without even a short word in a normal voice is quiet`() = test {
+        for ((voicePeriods, isQuiet) in listOf(0 to true, 2 to true, 3 to false, 60 to false)) {
             // At -20 dBFS, and then the silence of the last 8 periods.
             val microphone = FakeMicrophone(ShortArray(voicePeriods * 800) { 3_277 } + ShortArray(8 * 800))
 
