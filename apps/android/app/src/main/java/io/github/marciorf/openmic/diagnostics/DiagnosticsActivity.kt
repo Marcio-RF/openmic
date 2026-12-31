@@ -116,6 +116,7 @@ private val Fab.Reason.label
         Fab.Reason.KEYBOARD_CLOSED -> R.string.diagnostics_fab_keyboard_closed
         Fab.Reason.NO_FIELD -> R.string.diagnostics_fab_no_field
         Fab.Reason.SECRET_FIELD -> R.string.diagnostics_fab_secret_field
+        Fab.Reason.HEIGHT_NOT_READ -> R.string.diagnostics_fab_height_not_read
     }
 
 private val InsertionPath.label

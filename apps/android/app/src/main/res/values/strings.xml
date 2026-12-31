@@ -95,6 +95,7 @@
     <string name="diagnostics_fab_keyboard_closed">the keyboard is closed</string>
     <string name="diagnostics_fab_no_field">no field that can be read has the focus</string>
     <string name="diagnostics_fab_secret_field">the field is a password or sensitive</string>
+    <string name="diagnostics_fab_height_not_read">the stored height was not read yet</string>
     <string name="diagnostics_open_accessibility">Open the Accessibility settings</string>
     <string name="diagnostics_attempt">Last insertion</string>
     <string name="diagnostics_attempt_none">None yet. Open the keyboard in another app and touch the FAB.</string>

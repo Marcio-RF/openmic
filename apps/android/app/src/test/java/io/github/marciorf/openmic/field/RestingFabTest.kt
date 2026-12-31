@@ -1,6 +1,9 @@
 package io.github.marciorf.openmic.field
 
+import io.github.marciorf.openmic.field.Fab.Reason.HEIGHT_NOT_READ
 import io.github.marciorf.openmic.field.Fab.Reason.KEYBOARD_CLOSED
+import io.github.marciorf.openmic.field.Fab.Reason.SECRET_FIELD
+import io.github.marciorf.openmic.field.RestingHeight.Dragged
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -10,7 +13,10 @@ import org.junit.Test
 class RestingFabTest {
     private val places = mutableListOf<Fab>()
     private val kept = mutableListOf<Int>()
-    private val fab = RestingFab(size = 147, margin = 32, slop = 21, density = 2.625f, places::add, kept::add)
+    private val fab = RestingFab(size = 147, margin = 32, slop = 21, density = 2.625f, places::add, kept::add).apply {
+        onHeight(RestingHeight.Default)
+        places.clear()
+    }
 
     @Test
     fun `a FAB that was never dragged is just above the keyboard`() {
@@ -21,9 +27,53 @@ class RestingFabTest {
     }
 
     @Test
+    fun `while the stored height was not read, the FAB is hidden, and the first place where it shows is the stored one`() {
+        val fab = notRead()
+        fab.keyboardAt(2362)
+        fab.keyboardAt(OPEN)
+        fab.onHeight(RestingHeight.NotRead)
+
+        assertEquals(Fab.Hidden(HEIGHT_NOT_READ), fab.place)
+        fab.onHeight(Dragged(200))
+        assertEquals(listOf(at(1517 - 525 - 147)), places.filterIsInstance<Fab.Shown>())
+        assertEquals(fab.place, places.last())
+    }
+
+    @Test
+    fun `a FAB that turns out to have no stored height shows just above the keyboard`() {
+        val fab = notRead()
+        fab.keyboardAt(OPEN)
+        assertEquals(Fab.Hidden(HEIGHT_NOT_READ), fab.place)
+
+        fab.onHeight(RestingHeight.Default)
+
+        assertEquals(at(1338), fab.place)
+        assertEquals(at(1338), places.last())
+    }
+
+    @Test
+    fun `a FAB that waits for its height takes no finger`() {
+        val fab = notRead()
+        fab.keyboardAt(OPEN)
+
+        assertFalse("the FAB took a finger", fab.onDown(975f, 1411f))
+    }
+
+    /** `Dictation` starts no Ditado over a secret field, and knows it by the reason. */
+    @Test
+    fun `while the height was not read, what hides the FAB anyway is still the reason`() {
+        val fab = notRead()
+
+        fab.update(null, null, TOP)
+        assertEquals(Fab.Hidden(KEYBOARD_CLOSED), fab.place)
+        fab.update(Bounds(0, OPEN, 1080, 2400), FIELD.copy(password = true), TOP)
+        assertEquals(Fab.Hidden(SECRET_FIELD), fab.place)
+    }
+
+    @Test
     fun `the stored height, in dp, is that of the FAB from then on, also when it comes after the keyboard`() {
         fab.keyboardAt(OPEN)
-        fab.onHeight(200)
+        fab.onHeight(Dragged(200))
 
         assertEquals(at(1517 - 525 - 147), fab.place)
         assertEquals(fab.place, places.last())
@@ -82,7 +132,7 @@ class RestingFabTest {
 
         val restarted = RestingFab(147, 32, 21, 2.625f, {}, {})
         restarted.keyboardAt(OPEN)
-        restarted.onHeight(kept.single())
+        restarted.onHeight(Dragged(kept.single()))
 
         assertEquals(fab.place, restarted.place)
     }
@@ -150,7 +200,7 @@ class RestingFabTest {
 
     @Test
     fun `a stored height that does not fit in landscape shows at the limit, and is there again in portrait`() {
-        fab.onHeight(400)
+        fab.onHeight(Dragged(400))
         fab.keyboardAt(OPEN)
         assertEquals(at(1517 - 1050 - 147), fab.place)
 
@@ -167,7 +217,7 @@ class RestingFabTest {
 
     @Test
     fun `a drag from the limit starts where the FAB shows, and not at the stored height`() {
-        fab.onHeight(400)
+        fab.onHeight(Dragged(400))
         fab.update(LANDSCAPE, FIELD, top = TOP)
 
         fab.onDown(2300f, 130f)
@@ -233,10 +283,13 @@ class RestingFabTest {
         fab.onDown(975f, 1411f)
         fab.onMove(975f, 1311f)
 
-        fab.onHeight(300)
+        fab.onHeight(Dragged(300))
 
         assertEquals(at(1238), fab.place)
     }
+
+    /** As the service makes it, before the core answers. */
+    private fun notRead() = RestingFab(147, 32, 21, 2.625f, places::add, kept::add)
 
     private fun RestingFab.keyboardAt(top: Int) = update(Bounds(0, top, 1080, 2400), FIELD, TOP)
 

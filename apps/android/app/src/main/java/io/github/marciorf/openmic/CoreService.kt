@@ -128,7 +128,7 @@ class CoreService : Service() {
         inBackground("refreshModels", "The models file could not be read")
         // It deletes the Ditados that are too old.
         inBackground("history", "The Histórico could not be read")
-        inBackground("settings", "The settings could not be read") {
+        inBackground("settings", "The settings could not be read", onFailure = fabHeight::onReadFailed) {
             val settings = settingsIn(it)
             hasSounds = settings.sounds
             fabHeight.onSettings(settings)
@@ -193,7 +193,13 @@ class CoreService : Service() {
     fun show(state: WidgetState) = foreground.show(state.title)
 
     /** For each start of the service. The core takes other calls meanwhile. */
-    private fun inBackground(operation: String, failed: String, onAnswer: (JsonElement) -> Unit = {}) {
+    private fun inBackground(
+        operation: String,
+        failed: String,
+        onFailure: () -> Unit = {},
+        /** If it throws, the call has failed too. */
+        onAnswer: (JsonElement) -> Unit = {},
+    ) {
         scope.launch {
             try {
                 onAnswer(call(operation))
@@ -201,6 +207,7 @@ class CoreService : Service() {
                 throw error
             } catch (error: Exception) {
                 AppLog.error(failed, error)
+                onFailure()
             }
         }
     }
