@@ -9,6 +9,34 @@
     <string name="settings_title">Configurações</string>
     <string name="settings_section_open">Aberta</string>
     <string name="settings_section_closed">Fechada</string>
+    <!-- De mais de uma seção. -->
+    <string name="settings_loading">Carregando…</string>
+    <string name="settings_unreadable">Não foi possível ler</string>
+    <string name="settings_cancel">Cancelar</string>
+    <!-- A etiqueta do idioma deste arquivo, para as datas e os nomes dos idiomas. -->
+    <string name="language_of_the_texts">pt-BR</string>
+
+    <!-- Geral -->
+    <string name="general_title">Geral</string>
+    <string name="general_sounds">Sons de início e fim</string>
+    <string name="general_unreadable">Não foi possível ler as suas opções, então elas não podem ser mudadas agora.</string>
+    <string name="general_failed">Não foi possível mudar a opção. Tente de novo.</string>
+    <string name="general_summary_sounds_on">Sons ligados</string>
+    <string name="general_summary_sounds_off">Sons desligados</string>
+    <string name="general_summary_allowed">Permissões prontas</string>
+    <string name="general_summary_missing">Falta permitir: %1$s</string>
+    <string name="permissions_title">Permissões</string>
+    <string name="permissions_on">Ativada</string>
+    <string name="permissions_off">Desativada</string>
+    <string name="permissions_allow">Permitir</string>
+    <string name="permissions_open">Abrir</string>
+    <string name="permissions_not_opened">Este aparelho não abriu a tela desta permissão. Procure o OpenMic nas configurações do Android.</string>
+    <string name="permissions_microphone">Microfone</string>
+    <string name="permissions_microphone_hint">Para gravar a sua fala.</string>
+    <string name="permissions_overlay">Aparecer sobre outros apps</string>
+    <string name="permissions_overlay_hint">Opcional: o FAB aparece sem ela.</string>
+    <string name="permissions_accessibility">Serviço de Acessibilidade</string>
+    <string name="permissions_accessibility_hint">Para mostrar o FAB sobre o teclado e escrever o texto no campo.</string>
 
     <string name="groq_key_title">Chave Groq</string>
     <string name="groq_key_field">Chave da Groq</string>
@@ -37,6 +65,54 @@
     <string name="groq_key_summary_refused">Inválida, com final %1$s</string>
     <string name="groq_key_summary_not_checked">Não verificada, com final %1$s</string>
     <string name="groq_key_summary_unreadable">Não foi possível ler a chave salva</string>
+
+    <!-- Idiomas -->
+    <string name="languages_title">Idiomas</string>
+    <string name="languages_hint">Os idiomas em que você dita, em ordem de preferência. Isso não muda o idioma do aplicativo.</string>
+    <string name="languages_one">Com um só idioma, a transcrição é mais precisa e mais rápida.</string>
+    <string name="languages_many">O idioma de cada Ditado é detectado. Se ele não estiver na lista, vale o principal.</string>
+    <string name="languages_main">principal</string>
+    <string name="languages_not_verified">não verificado</string>
+    <string name="languages_not_verified_hint">“Não verificado” é um idioma com que o OpenMic ainda não foi testado.</string>
+    <string name="languages_move_up">Subir: %1$s</string>
+    <string name="languages_remove">Remover: %1$s</string>
+    <string name="languages_add">Adicionar um idioma</string>
+    <string name="languages_choose">Escolha um idioma</string>
+    <string name="languages_unreadable">Não foi possível ler os seus idiomas, então eles não podem ser mudados agora. Os Ditados usam o idioma do aparelho.</string>
+    <string name="languages_failed">Não foi possível mudar os idiomas. Tente de novo.</string>
+
+    <!-- Histórico -->
+    <string name="history_title">Histórico</string>
+    <string name="history_keep">Guardar os Ditados no Histórico</string>
+    <string name="history_keep_hint">Os últimos 50, por até 7 dias, só neste aparelho. O áudio não é guardado.</string>
+    <string name="history_turn_off_question">Desligar o Histórico apaga agora todos os Ditados que ele guarda. Não dá para desfazer.</string>
+    <string name="history_turn_off_confirm">Desligar e apagar</string>
+    <string name="history_clear_question">Apagar todos os Ditados do Histórico? Não dá para desfazer.</string>
+    <string name="history_clear">Apagar tudo</string>
+    <string name="history_empty">Nenhum Ditado nos últimos 7 dias.</string>
+    <string name="history_off">O Histórico está desligado e não guarda nenhum Ditado.</string>
+    <string name="history_settings_unreadable">Não foi possível ler as suas opções, então o Histórico não guarda novos Ditados.</string>
+    <string name="history_unreadable">Não foi possível ler o Histórico, então ele não guarda novos Ditados. Para recomeçar, apague tudo.</string>
+    <string name="history_turn_on_failed">Não foi possível ligar o Histórico. Tente de novo.</string>
+    <string name="history_turn_off_failed">Não foi possível desligar o Histórico, que continua ligado. Tente de novo.</string>
+    <string name="history_clear_failed">Não foi possível apagar o Histórico. Tente de novo.</string>
+    <string name="history_item_open">Aberto</string>
+    <string name="history_item_closed">Fechado</string>
+    <string name="history_without_cleanup">Sem Limpeza</string>
+    <string name="history_raw_text">Texto cru</string>
+    <string name="history_copy">Copiar</string>
+    <string name="history_copy_raw">Copiar texto cru</string>
+    <string name="history_delete">Apagar</string>
+    <string name="history_copied">Texto copiado</string>
+    <string name="history_not_copied">Não foi possível copiar. Tente de novo.</string>
+    <string name="history_not_deleted">Não foi possível apagar. Tente de novo.</string>
+    <string name="history_summary_off">Desligado</string>
+    <string name="history_summary_empty">Ligado, nenhum Ditado</string>
+    <plurals name="history_summary_on">
+        <item quantity="one">Ligado, %1$d Ditado</item>
+        <item quantity="many">Ligado, %1$d Ditados</item>
+        <item quantity="other">Ligado, %1$d Ditados</item>
+    </plurals>
 
     <string name="field_service_summary">Mostra o FAB sobre o teclado</string>
     <string name="field_service_description">O OpenMic usa a Acessibilidade para saber quando o teclado está aberto, mostrar o FAB acima dele, e escrever no campo em que você está e ler o texto dele. Não faz nada em campos de senha. O que ele lê fica neste aparelho.</string>

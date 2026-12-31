@@ -10,6 +10,10 @@ import kotlinx.serialization.json.decodeFromJsonElement
 data class Settings(
     /** Short sounds when a recording begins and ends. */
     val sounds: Boolean,
+    /** The Idiomas do usuário: Whisper codes, never empty. The first is the Idioma principal. */
+    val languages: List<String>,
+    /** Whether the Histórico keeps the Ditados. */
+    val history: Boolean,
     val android: Android,
 ) {
     @Serializable
@@ -19,7 +23,8 @@ data class Settings(
     )
 }
 
-/** In the answer of the operation `settings` of the core. */
-fun settingsIn(answer: JsonElement): Settings = json.decodeFromJsonElement(answer)
+/** In the answer of the operations `settings` and `changeSettings` of the core. */
+fun settingsIn(answer: JsonElement): Settings = coreJson.decodeFromJsonElement(answer)
 
-private val json = Json { ignoreUnknownKeys = true }
+/** For the answers of the core, which may have more than the app uses. */
+internal val coreJson = Json { ignoreUnknownKeys = true }

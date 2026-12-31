@@ -11,6 +11,34 @@
     <string name="settings_title">Settings</string>
     <string name="settings_section_open">Open</string>
     <string name="settings_section_closed">Closed</string>
+    <!-- Of more than one section. -->
+    <string name="settings_loading">Loading…</string>
+    <string name="settings_unreadable">Could not be read</string>
+    <string name="settings_cancel">Cancel</string>
+    <!-- The tag of the language of this file, for dates and for the names of languages. -->
+    <string name="language_of_the_texts">en</string>
+
+    <!-- General -->
+    <string name="general_title">General</string>
+    <string name="general_sounds">Start and end sounds</string>
+    <string name="general_unreadable">Your options could not be read, so they cannot be changed now.</string>
+    <string name="general_failed">The option could not be changed. Try again.</string>
+    <string name="general_summary_sounds_on">Sounds on</string>
+    <string name="general_summary_sounds_off">Sounds off</string>
+    <string name="general_summary_allowed">Permissions ready</string>
+    <string name="general_summary_missing">Still needs: %1$s</string>
+    <string name="permissions_title">Permissions</string>
+    <string name="permissions_on">On</string>
+    <string name="permissions_off">Off</string>
+    <string name="permissions_allow">Allow</string>
+    <string name="permissions_open">Open</string>
+    <string name="permissions_not_opened">This phone did not open the screen of this permission. Look for OpenMic in the settings of Android.</string>
+    <string name="permissions_microphone">Microphone</string>
+    <string name="permissions_microphone_hint">To record your speech.</string>
+    <string name="permissions_overlay">Appear on top of other apps</string>
+    <string name="permissions_overlay_hint">Optional: the FAB appears without it.</string>
+    <string name="permissions_accessibility">Accessibility Service</string>
+    <string name="permissions_accessibility_hint">To show the FAB over the keyboard and write the text in the field.</string>
 
     <string name="groq_key_title">Groq key</string>
     <string name="groq_key_field">Groq key</string>
@@ -39,6 +67,53 @@
     <string name="groq_key_summary_refused">Invalid, ending in %1$s</string>
     <string name="groq_key_summary_not_checked">Not checked, ending in %1$s</string>
     <string name="groq_key_summary_unreadable">The saved key could not be read</string>
+
+    <!-- Languages -->
+    <string name="languages_title">Languages</string>
+    <string name="languages_hint">The languages that you dictate in, in order of preference. This does not change the language of the app.</string>
+    <string name="languages_one">With only one language, the transcription is more accurate and faster.</string>
+    <string name="languages_many">The language of each dictation is detected. If it is not in the list, the main one is used.</string>
+    <string name="languages_main">main</string>
+    <string name="languages_not_verified">not verified</string>
+    <string name="languages_not_verified_hint">“Not verified” is a language that OpenMic was not tested with yet.</string>
+    <string name="languages_move_up">Move up: %1$s</string>
+    <string name="languages_remove">Remove: %1$s</string>
+    <string name="languages_add">Add a language</string>
+    <string name="languages_choose">Choose a language</string>
+    <string name="languages_unreadable">Your languages could not be read, so they cannot be changed now. Dictations use the language of the phone.</string>
+    <string name="languages_failed">The languages could not be changed. Try again.</string>
+
+    <!-- History -->
+    <string name="history_title">History</string>
+    <string name="history_keep">Keep dictations in the history</string>
+    <string name="history_keep_hint">The last 50, for up to 7 days, only on this device. The audio is not kept.</string>
+    <string name="history_turn_off_question">Turning the history off deletes all the dictations in it now. This cannot be undone.</string>
+    <string name="history_turn_off_confirm">Turn off and delete</string>
+    <string name="history_clear_question">Delete all the dictations in the history? This cannot be undone.</string>
+    <string name="history_clear">Delete all</string>
+    <string name="history_empty">No dictations in the last 7 days.</string>
+    <string name="history_off">The history is off and keeps no dictations.</string>
+    <string name="history_settings_unreadable">Your options could not be read, so the history keeps no new dictations.</string>
+    <string name="history_unreadable">The history could not be read, so it keeps no new dictations. To start over, delete all.</string>
+    <string name="history_turn_on_failed">The history could not be turned on. Try again.</string>
+    <string name="history_turn_off_failed">The history could not be turned off, and it is still on. Try again.</string>
+    <string name="history_clear_failed">The history could not be deleted. Try again.</string>
+    <string name="history_item_open">Open</string>
+    <string name="history_item_closed">Closed</string>
+    <string name="history_without_cleanup">Without cleanup</string>
+    <string name="history_raw_text">Raw text</string>
+    <string name="history_copy">Copy</string>
+    <string name="history_copy_raw">Copy raw text</string>
+    <string name="history_delete">Delete</string>
+    <string name="history_copied">Text copied</string>
+    <string name="history_not_copied">The text could not be copied. Try again.</string>
+    <string name="history_not_deleted">The dictation could not be deleted. Try again.</string>
+    <string name="history_summary_off">Off</string>
+    <string name="history_summary_empty">On, no dictations</string>
+    <plurals name="history_summary_on">
+        <item quantity="one">On, %1$d dictation</item>
+        <item quantity="other">On, %1$d dictations</item>
+    </plurals>
 
     <string name="field_service_summary">Shows the FAB over the keyboard</string>
     <string name="field_service_description">OpenMic uses Accessibility to know when the keyboard is open, to show the FAB above it, and to write in the field you are in and read it. It does nothing in password fields. What it reads stays on this device.</string>
