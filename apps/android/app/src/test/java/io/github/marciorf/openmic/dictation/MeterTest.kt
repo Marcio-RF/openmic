@@ -57,6 +57,32 @@ class MeterTest {
     }
 
     @Test
+    fun `the periods of a voice are those at -36 dBFS or more, without the last 8, of the touch that ends the recording`() {
+        val touch = List(8) { 3_277 }
+
+        assertEquals(0, voicePeriods(emptyList()))
+        assertEquals(0, voicePeriods(List(100) { QUIET } + touch))
+        assertEquals(1, voicePeriods(List(100) { QUIET } + 3_277 + touch))
+        assertEquals(0, voicePeriods(touch))
+        assertEquals(25, voicePeriods(List(25) { 520 } + List(8) { QUIET }))
+        // At -37 dBFS.
+        assertEquals(0, voicePeriods(List(25) { 463 } + List(8) { QUIET }))
+        // They are not all together.
+        assertEquals(20, voicePeriods(List(20) { listOf(520, QUIET) }.flatten() + touch))
+    }
+
+    @Test
+    fun `the sound of the start is not in the periods of a voice, but what is said around it is`() {
+        val quiet = List(20) { QUIET }
+
+        assertEquals(0, voicePeriods(List(4) { 3_277 } + quiet, hasSound = true))
+        assertEquals(4, voicePeriods(List(4) { 3_277 } + quiet, hasSound = false))
+        assertEquals(6, voicePeriods(List(10) { 3_277 } + quiet, hasSound = true))
+        // The microphone no longer hears the sound.
+        assertEquals(4, voicePeriods(List(10) { QUIET } + List(4) { 3_277 } + quiet, hasSound = true))
+    }
+
+    @Test
     fun `each sound is short, quiet, begins and ends in silence, and is not the other one`() {
         for (sound in Sound.entries) {
             val samples = sound.samples(16_000)
@@ -73,6 +99,13 @@ class MeterTest {
         val meter = Meter(hasSound)
         for (amplitude in amplitudes) meter.push(period(amplitude), PERIOD) {}
         return meter.loudnessDb
+    }
+
+    /** With one period of each amplitude. */
+    private fun voicePeriods(amplitudes: List<Int>, hasSound: Boolean = false): Int {
+        val meter = Meter(hasSound)
+        for (amplitude in amplitudes) meter.push(period(amplitude), PERIOD) {}
+        return meter.voicePeriods
     }
 
     private fun loudnessWith(sound: Sound, afterMs: Int, hasSound: Boolean): Int {

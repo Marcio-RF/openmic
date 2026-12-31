@@ -33,17 +33,30 @@ interface Capture : AutoCloseable {
 /** The microphone did not open. */
 class MicrophoneException(cause: Exception) : Exception(cause)
 
+/**
+ * A recording with fewer periods of a voice than this may be a silence. On a
+ * Galaxy S23+, in recordings of 5 to 8 s, a silence had up to 9, a whisper up to
+ * 13 and a normal voice about 60. So the level does not tell a whisper from a
+ * silence, and the core decides by what Groq heard.
+ */
+private const val PERIODS_OF_A_VOICE = 20
+
 /** A finished recording: a WAV file, which closing deletes. */
 class Audio(
     private val file: File,
     val durationMs: Long,
     /** How loud the voice got, in dBFS. */
     val loudnessDb: Int,
+    /** How many periods of the recording are as loud as a normal voice: see [Meter.voicePeriods]. */
+    val voicePeriods: Int,
     /** Why the recording has no end, if it broke before that. */
     val cutBy: Exception? = null,
 ) : AutoCloseable {
     /** What the core calls it. The HTTP adapter finds the file by it. */
     val reference: String get() = file.name
+
+    /** Whether it may have no voice. */
+    val isQuiet: Boolean get() = voicePeriods < PERIODS_OF_A_VOICE
 
     override fun close() {
         file.delete()
@@ -79,7 +92,7 @@ class Recorder(private val folder: File, private val microphone: Microphone) : S
             val (samples, cutBy) = withContext(Dispatchers.IO) {
                 write(file, stop, onStarted) { samples, count -> meter.push(samples, count, onLevel) }
             }
-            return Audio(file, samples * 1000 / SAMPLE_RATE, meter.loudnessDb, cutBy)
+            return Audio(file, samples * 1000 / SAMPLE_RATE, meter.loudnessDb, meter.voicePeriods, cutBy)
         } catch (error: Throwable) {
             // Also when it is cancelled after the last sample.
             file.delete()

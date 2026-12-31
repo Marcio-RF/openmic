@@ -9,6 +9,7 @@ class FakeRecorder(private val folder: File) : SpeechRecorder {
 
     var durationMs = 2_000L
     var loudnessDb = -30
+    var voicePeriods = 30
     var cutBy: Exception? = null
 
     /** What happens before the microphone is open. */
@@ -41,7 +42,7 @@ class FakeRecorder(private val folder: File) : SpeechRecorder {
             recording()
             if (cutBy == null) stop.join()
             ending()
-            return Audio(file, durationMs, loudnessDb, cutBy)
+            return Audio(file, durationMs, loudnessDb, voicePeriods, cutBy)
         } catch (error: Throwable) {
             file.delete()
             throw error

@@ -50,7 +50,8 @@ private val SHORTEST_RECORDING = 500.milliseconds
 /**
  * A recording that is not even this loud, in dBFS, is taken as silence. It is
  * the value of `session.rs`, of the Windows app, which says when to change it.
- * It was never measured on a phone: the log has how loud each recording was.
+ * A silence on a Galaxy S23+ measured -27 to -38, with the touch on the ✓ in it, so
+ * this only finds a microphone that hears nothing. The rest is for [Audio.isQuiet].
  */
 private const val SILENCE_THRESHOLD_DB = -55
 
@@ -310,7 +311,7 @@ class Dictation(
             log("The Ditado did not record: ${error.kinds()}")
             return failed(if (error is MicrophoneException) Problem.Microphone else Problem.RecordingFailed)
         }
-        log("The Ditado recorded ${audio.durationMs} ms, at ${audio.loudnessDb} dB")
+        log("The Ditado recorded ${audio.durationMs} ms, at ${audio.loudnessDb} dB, with ${audio.voicePeriods} periods of a voice")
         audio.cutBy?.let { log("The recording broke before its end: ${it.kinds()}") }
         if (audio.durationMs.milliseconds < SHORTEST_RECORDING || audio.loudnessDb < SILENCE_THRESHOLD_DB) {
             audio.close()

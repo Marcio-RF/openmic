@@ -171,6 +171,19 @@ class RecorderTest {
         assertEquals(-20, audio.loudnessDb)
     }
 
+    @Test
+    fun `a recording with less than a second of a voice is quiet`() = test {
+        for ((voicePeriods, isQuiet) in listOf(0 to true, 19 to true, 20 to false, 60 to false)) {
+            // At -20 dBFS, and then the silence of the last 8 periods.
+            val microphone = FakeMicrophone(ShortArray(voicePeriods * 800) { 3_277 } + ShortArray(8 * 800))
+
+            val audio = Recorder(folder, microphone).record(microphone.allHeard)
+
+            assertEquals(voicePeriods, audio.voicePeriods)
+            assertEquals("$voicePeriods", isQuiet, audio.isQuiet)
+        }
+    }
+
     /** Its read only returns after [Capture.stop]. */
     private class StuckMicrophone : Microphone {
         val reading = CompletableDeferred<Unit>()
