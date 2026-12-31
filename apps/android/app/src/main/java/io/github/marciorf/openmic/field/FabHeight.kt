@@ -1,5 +1,6 @@
 package io.github.marciorf.openmic.field
 
+import io.github.marciorf.openmic.core.Settings
 import io.github.marciorf.openmic.core.kinds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -8,11 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.int
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
@@ -33,11 +30,10 @@ class FabHeight(
     /** In dp, from the top of the keyboard. Null until the user drags the FAB, or while the settings were not read. */
     val current: StateFlow<Int?> = state.asStateFlow()
 
-    /** Takes the answer of the operation `settings`, which may come after the user already dragged the FAB. */
-    fun onSettings(settings: JsonElement) {
+    /** Takes what the core has stored, which may come after the user already dragged the FAB. */
+    fun onSettings(settings: Settings) {
         if (isChosen) return
-        val height = settings.jsonObject.getValue("android").jsonObject.getValue("fabHeight")
-        state.value = if (height == JsonNull) null else height.jsonPrimitive.int
+        state.value = settings.android.fabHeight
     }
 
     /** It is the height at once, also when it cannot be stored. */

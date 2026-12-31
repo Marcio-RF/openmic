@@ -7,7 +7,8 @@
     <dimen name="widget_button">48dp</dimen>
     <dimen name="widget_button_edge">4dp</dimen>
     <dimen name="widget_button_padding">13dp</dimen>
-    <!-- With the room for the pulse around the circle, of 64dp. -->
+    <!-- The circle during a Ditado, and the same with the room for the pulse around it. -->
+    <dimen name="widget_disc">64dp</dimen>
     <dimen name="widget_circle">80dp</dimen>
     <dimen name="widget_balloon_width">264dp</dimen>
     <dimen name="widget_balloon_gap">8dp</dimen>

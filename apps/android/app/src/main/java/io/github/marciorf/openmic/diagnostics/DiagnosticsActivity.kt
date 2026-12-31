@@ -39,7 +39,7 @@ class DiagnosticsActivity : ServiceActivity() {
             FieldSection(
                 FieldService.enabled.collectAsState().value,
                 FieldService.fab.collectAsState().value,
-                FieldService.lastAttempt.collectAsState().value,
+                AttemptFollower.last.collectAsState().value,
             )
             CoreSection(diagnostics?.value, startRefused, onCheck = { service?.checkPorts() })
         }

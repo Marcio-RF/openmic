@@ -7,7 +7,6 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ServiceInfo
 import android.content.res.Resources
 import android.graphics.drawable.Icon
 import android.os.Binder
@@ -16,7 +15,6 @@ import android.os.IBinder
 import android.os.SystemClock
 import androidx.annotation.MainThread
 import androidx.annotation.StringRes
-import androidx.core.app.ServiceCompat
 import io.github.marciorf.openmic.core.AppLog
 import io.github.marciorf.openmic.core.Core
 import io.github.marciorf.openmic.core.DocumentFolder
@@ -25,15 +23,13 @@ import io.github.marciorf.openmic.core.Ports
 import io.github.marciorf.openmic.core.SystemAdapter
 import io.github.marciorf.openmic.core.keepOpen
 import io.github.marciorf.openmic.core.kinds
+import io.github.marciorf.openmic.core.settingsIn
 import io.github.marciorf.openmic.diagnostics.Diagnostics
 import io.github.marciorf.openmic.diagnostics.PortCheck
 import io.github.marciorf.openmic.diagnostics.summary
-import io.github.marciorf.openmic.dictation.AndroidMicrophone
-import io.github.marciorf.openmic.dictation.Capture
 import io.github.marciorf.openmic.dictation.CoreSpeechToText
 import io.github.marciorf.openmic.dictation.Recorder
 import io.github.marciorf.openmic.dictation.SpeechToText
-import io.github.marciorf.openmic.dictation.soundsIn
 import io.github.marciorf.openmic.field.FabHeight
 import io.github.marciorf.openmic.groqkey.GroqKeySettings
 import io.github.marciorf.openmic.groqkey.KeyState
@@ -42,7 +38,6 @@ import io.github.marciorf.openmic.groqkey.KeystoreCipher
 import io.github.marciorf.openmic.settings.SettingsActivity
 import io.github.marciorf.openmic.widget.WidgetState
 import java.io.File
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -63,9 +58,9 @@ import kotlinx.serialization.json.decodeFromJsonElement
 /**
  * The foreground service with all that the app has only one of: the core, the
  * vault of the Chave Groq and what the settings show of it, the recorder, and
- * the settings that a Ditado and the FAB use. It has the type of the microphone
- * while one is open, and its notification tells what the Ditado does. It runs
- * with or without a screen: the screens and [FieldService] get to these through it.
+ * the settings that a Ditado and the FAB use. Its notification, which
+ * [ServiceForeground] keeps, tells what the Ditado does. It runs with or without
+ * a screen: the screens and [FieldService] get to these through it.
  */
 class CoreService : Service() {
     private val startedAt = SystemClock.elapsedRealtime()
@@ -76,6 +71,8 @@ class CoreService : Service() {
     /** The key itself goes only to the HTTP adapter, and its last 4 characters to the settings. */
     private lateinit var keyVault: KeyVault
 
+    private val foreground = ServiceForeground(this, ::notification)
+
     /** Records in the foreground, with the notification that Android asks for. */
     lateinit var recorder: Recorder
         private set
@@ -83,23 +80,12 @@ class CoreService : Service() {
     lateinit var speechToText: SpeechToText
         private set
 
-    /**
-     * How many recordings have the microphone. The one of a Ditado that was
-     * cancelled may close it after the next one opens it. The recorder changes
-     * this from its own threads.
-     */
-    private val openMicrophones = AtomicInteger()
-
     /** Whether the user wants the sounds of a Ditado, which are on by default. Only the main thread uses it. */
     var hasSounds = true
         private set
 
     /** Only the main thread uses it. */
     val fabHeight = FabHeight(scope, { AppLog.error(it) }) { call("changeSettings", it) }
-
-    /** What the notification says. Only the main thread changes it. */
-    @Volatile
-    private var title = R.string.service_running
 
     /** What the settings show and do about the Chave Groq. Only the main thread uses it. */
     lateinit var groqKey: GroqKeySettings
@@ -127,7 +113,7 @@ class CoreService : Service() {
         // Not in the cache, which Android may empty: the audio of a Ditado that
         // failed stays there. This folder is in no backup.
         val audio = File(noBackupFilesDir, "audio")
-        recorder = Recorder(audio, ::openMicrophone)
+        recorder = Recorder(audio, foreground::openMicrophone)
         // Before any touch on the FAB, which could start a new one. An error does not outlive the app, so nothing would use its audio.
         recorder.deleteLeftBehind()
         core = scope.keepOpen(Dispatchers.IO) {
@@ -143,14 +129,15 @@ class CoreService : Service() {
         // It deletes the Ditados that are too old.
         inBackground("history", "The Histórico could not be read")
         inBackground("settings", "The settings could not be read") {
-            hasSounds = soundsIn(it)
-            fabHeight.onSettings(it)
+            val settings = settingsIn(it)
+            hasSounds = settings.sounds
+            fabHeight.onSettings(settings)
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         try {
-            showInForeground()
+            foreground.showInForeground()
         } catch (error: IllegalStateException) {
             // Android can refuse it when nothing of the app is on the screen.
             AppLog.warning("The service could not start in the foreground", error)
@@ -168,7 +155,7 @@ class CoreService : Service() {
         // It also closes the core, and stops a check before it shows a notification.
         scope.cancel()
         // One from a check after Android refused the foreground would stay behind.
-        getSystemService(NotificationManager::class.java).cancel(NOTIFICATION)
+        foreground.removeNotification()
         super.onDestroy()
     }
 
@@ -197,62 +184,13 @@ class CoreService : Service() {
             // Back in the main thread, where a service that was destroyed does not get.
             state.update { it.copy(lastCheck = result) }
             AppLog.info("${state.value}")
-            getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification())
+            foreground.refresh()
         }
     }
 
     /** Keeps the notification up to date with the Ditado. */
     @MainThread
-    @Synchronized
-    fun show(state: WidgetState) {
-        if (state.title == title) return
-        title = state.title
-        getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification())
-    }
-
-    /**
-     * Android gives the microphone to an app without a screen only while it has
-     * a service in the foreground for that. It lets one start here because the
-     * FAB, which the user has just touched, is a window of the app.
-     */
-    private fun openMicrophone(): Capture {
-        openMicrophones.incrementAndGet()
-        try {
-            // It may not be in the foreground yet, as after the phone restarts.
-            start(this)
-            showInForeground()
-            val capture = AndroidMicrophone().open()
-            return object : Capture by capture {
-                override fun close() {
-                    capture.close()
-                    microphoneClosed()
-                }
-            }
-        } catch (error: Exception) {
-            microphoneClosed()
-            throw error
-        }
-    }
-
-    private fun microphoneClosed() {
-        openMicrophones.decrementAndGet()
-        try {
-            showInForeground()
-        } catch (error: IllegalStateException) {
-            AppLog.warning("The service left the foreground", error)
-        }
-    }
-
-    /** With the type of what it does now: the one of the microphone needs its permission. */
-    @Synchronized
-    private fun showInForeground() {
-        var type = 0
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) type = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-        if (openMicrophones.get() > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-        }
-        ServiceCompat.startForeground(this, NOTIFICATION, notification(), type)
-    }
+    fun show(state: WidgetState) = foreground.show(state.title)
 
     /** For each start of the service. The core takes other calls meanwhile. */
     private fun inBackground(operation: String, failed: String, onAnswer: (JsonElement) -> Unit = {}) {
@@ -291,7 +229,7 @@ class CoreService : Service() {
         Diagnostics.Check.Failed(error.kinds())
     }
 
-    private fun notification(): Notification {
+    private fun notification(@StringRes title: Int): Notification {
         val texts = inAppLanguage()
         val open = PendingIntent.getActivity(
             this,
@@ -340,7 +278,6 @@ class CoreService : Service() {
 
     companion object {
         private const val CHANNEL = "service"
-        private const val NOTIFICATION = 1
         private const val CHECK = "io.github.marciorf.openmic.CHECK"
 
         /** Android refuses it from the background, without a screen or a window of the app. */

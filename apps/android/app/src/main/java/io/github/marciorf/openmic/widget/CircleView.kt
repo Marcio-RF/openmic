@@ -9,6 +9,7 @@ import android.graphics.drawable.Drawable
 import android.os.SystemClock
 import android.view.View
 import androidx.annotation.ColorRes
+import androidx.annotation.DimenRes
 import androidx.annotation.DrawableRes
 import io.github.marciorf.openmic.R
 import java.util.Locale
@@ -32,6 +33,13 @@ class CircleView(context: Context) : View(context) {
     private val info = icon(R.drawable.ic_info)
     private val lock = icon(R.drawable.ic_lock)
 
+    /** All the radiuses are in pixels. */
+    private val fabRadius get() = radius(R.dimen.fab_size)
+    private val discRadius get() = radius(R.dimen.widget_disc)
+
+    /** Of the pulse, with the loudest voice. */
+    private val pulseRadius get() = radius(R.dimen.widget_circle)
+
     /** False when the user turned the animations of the device off. */
     private val moves get() = ValueAnimator.areAnimatorsEnabled()
 
@@ -48,36 +56,37 @@ class CircleView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         when (val state = state) {
             WidgetState.Fab -> {
-                canvas.drawCircle(28f, R.color.widget_surface)
+                canvas.drawCircle(fabRadius, R.color.widget_surface)
                 canvas.drawIcon(mic, 28f, R.color.widget_wave)
             }
             WidgetState.Recording -> {
                 val settled = followWave()
-                canvas.drawDisc(34f + drawn[0] * 6, R.color.widget_pulse)
-                canvas.drawCircle(32f, R.color.widget_surface)
+                val quiet = discRadius + dp(2f)
+                canvas.drawDisc(quiet + drawn[0] * (pulseRadius - quiet), R.color.widget_pulse)
+                canvas.drawCircle(discRadius, R.color.widget_surface)
                 canvas.drawWave()
                 if (!settled) postInvalidateOnAnimation()
             }
             is WidgetState.Ending -> {
-                canvas.drawCircle(32f, R.color.widget_surface, R.color.widget_ending, edgeWidth = 2f)
+                canvas.drawCircle(discRadius, R.color.widget_surface, R.color.widget_ending, edgeWidth = 2f)
                 canvas.drawCountdown(state.secondsLeft)
             }
             is WidgetState.Processing -> {
-                canvas.drawCircle(32f, R.color.widget_surface)
+                canvas.drawCircle(discRadius, R.color.widget_surface)
                 canvas.drawIcon(mic, 28f, android.R.color.white)
                 canvas.drawSpinner()
                 postInvalidateOnAnimation()
             }
             WidgetState.Done -> {
-                canvas.drawCircle(32f, R.color.widget_done)
+                canvas.drawCircle(discRadius, R.color.widget_done)
                 canvas.drawIcon(check, 30f, android.R.color.white)
             }
             is WidgetState.Told -> {
-                canvas.drawCircle(23f, R.color.widget_surface)
+                canvas.drawCircle(dp(23f), R.color.widget_surface)
                 canvas.drawIcon(state.notice.icon, 24f, android.R.color.white)
             }
             is WidgetState.Failed -> {
-                canvas.drawCircle(23f, R.color.widget_error)
+                canvas.drawCircle(dp(23f), R.color.widget_error)
                 canvas.drawText("!", 22f, android.R.color.white)
             }
         }
@@ -139,16 +148,16 @@ class CircleView(context: Context) : View(context) {
     private fun Canvas.drawDisc(radius: Float, @ColorRes color: Int) {
         paint.style = Paint.Style.FILL
         paint.color = context.getColor(color)
-        drawCircle(width / 2f, height / 2f, dp(radius), paint)
+        drawCircle(width / 2f, height / 2f, radius, paint)
     }
 
-    /** The edge is inside of the [radius]. All sizes are in dp. */
+    /** The edge is inside of the [radius]. Its width is in dp. */
     private fun Canvas.drawCircle(radius: Float, @ColorRes color: Int, @ColorRes edge: Int = R.color.widget_edge, edgeWidth: Float = 1f) {
         drawDisc(radius, color)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = dp(edgeWidth)
         paint.color = context.getColor(edge)
-        drawCircle(width / 2f, height / 2f, dp(radius - edgeWidth / 2), paint)
+        drawCircle(width / 2f, height / 2f, radius - dp(edgeWidth) / 2, paint)
     }
 
     private fun Canvas.drawIcon(icon: Drawable, size: Float, @ColorRes color: Int) {
@@ -167,6 +176,8 @@ class CircleView(context: Context) : View(context) {
         }
 
     private fun icon(@DrawableRes icon: Int): Drawable = checkNotNull(context.getDrawable(icon)).mutate()
+
+    private fun radius(@DimenRes size: Int) = resources.getDimension(size) / 2
 
     private fun dp(size: Float) = size * resources.displayMetrics.density
 }
