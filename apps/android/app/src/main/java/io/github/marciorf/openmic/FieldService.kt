@@ -34,6 +34,7 @@ import io.github.marciorf.openmic.field.insert
 import io.github.marciorf.openmic.field.isFocusedField
 import io.github.marciorf.openmic.field.toFocusedField
 import io.github.marciorf.openmic.widget.Widget
+import io.github.marciorf.openmic.widget.WidgetListener
 import io.github.marciorf.openmic.widget.WidgetState
 import io.github.marciorf.openmic.widget.WidgetWindow
 import kotlin.time.Duration.Companion.milliseconds
@@ -82,6 +83,31 @@ class FieldService : AccessibilityService() {
         override fun onServiceDisconnected(name: ComponentName) = Unit
     }
 
+    /** What the user does before there is a [dictation] is lost. */
+    private val toDictation = object : WidgetListener {
+        override fun onTouch() {
+            // The field can have changed since the FAB showed up.
+            refreshFab()
+            dictation?.onTouch()
+        }
+
+        override fun onFinish() {
+            dictation?.onFinish()
+        }
+
+        override fun onCancel() {
+            dictation?.onCancel()
+        }
+
+        override fun onAct() {
+            dictation?.onAct()
+        }
+
+        override fun onDiscard() {
+            dictation?.onDiscard()
+        }
+    }
+
     /** The last one that said it got the focus, or that a search found with it. */
     private var lastFocused: AccessibilityNodeInfo? = null
 
@@ -101,19 +127,7 @@ class FieldService : AccessibilityService() {
             keep = { core?.fabHeight?.keep(it) },
         )
         this.resting = resting
-        window = WidgetWindow(
-            this,
-            resting,
-            onTouch = {
-                // The field can have changed since the FAB showed up.
-                refreshFab()
-                dictation?.onTouch()
-            },
-            onFinish = { dictation?.onFinish() },
-            onCancel = { dictation?.onCancel() },
-            onAct = { dictation?.onAct() },
-            onDiscard = { dictation?.onDiscard() },
-        )
+        window = WidgetWindow(this, resting, toDictation)
         enabledState.value = true
         AppLog.info("The Accessibility Service started")
         bindService(Intent(this, CoreService::class.java), connection, Context.BIND_AUTO_CREATE)
