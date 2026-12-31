@@ -1,9 +1,10 @@
 {
-  // Node runs the script directly, by stripping the types.
+  // Tests and scripts. Node runs the scripts directly, by stripping the types.
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "types": ["node"],
+    "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true
   },
-  "include": ["gradle.ts"]
+  "include": ["gradle.ts", "scripts", "test"]
 }
