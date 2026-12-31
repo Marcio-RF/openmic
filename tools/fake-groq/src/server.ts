@@ -34,7 +34,7 @@ interface State {
 
 export const CHOICES = `The answers: ${TYPES.join(", ")}.
   type=text&text=<what was said>
-  type=slow&seconds=<5 unless given>
+  type=slow&seconds=<5 unless given; the app gives up after 15>
   type=429&retry-after=<130 seconds unless given>`;
 
 /** Null if there is no such answer. */
