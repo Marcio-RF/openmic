@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   bundleOf,
   checkSample,
@@ -21,6 +21,10 @@ import { FakeClock, FakeHttp, FakeStorage, FakeSystem } from "./fakes";
 
 // The command that makes the samples of `released/`. What the samples are for is
 // in `released.test.ts`.
+
+// Each test makes bundles, which took more than the usual 5 s beside Gradle and
+// cargo.
+vi.setConfig({ testTimeout: 30_000 });
 
 let folder: string;
 beforeEach(() => {
