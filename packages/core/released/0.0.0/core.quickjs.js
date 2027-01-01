@@ -1673,6 +1673,10 @@ ${preferred(spellings)}`;
     // the settings without a version: `expect` of the cases, `test/settings.test.ts`
     // here, and `wire/settings.json` of `apps/windows`. Then run the tests of the
     // core and of both apps, and `check:rust`.
+    //
+    // Never do that in `packages/core/released`, which has what each released
+    // version stored: if `test/released.test.ts` fails, the migration is missing or
+    // wrong.
     migrations: [
       // There were no Idiomas do usuário.
       (data) => isJsonObject(data) ? { ...data, languages: null } : data,

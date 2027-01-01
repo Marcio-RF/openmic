@@ -113,6 +113,7 @@ function folderOf(directory: string, version: string): string {
  * folder of the checkout nor its line endings change the bundle: a test says so.
  * Git gives these files with LF on every system (`.gitattributes`). Another
  * version of esbuild may write another bundle, and the lockfile fixes which one.
+ * The bundle keeps some comments of the sources, so one that changes counts too.
  */
 async function filesOfNow(): Promise<Map<string, string>> {
   const bundle = bundleOf();

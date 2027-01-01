@@ -246,8 +246,8 @@ pnpm --filter @openmic/core released create 0.1.0
 pnpm --filter @openmic/core released check 0.1.0
 ```
 
-If `check` fails because the code changed before the release, delete the folder
-and create it again. Once the version is published, never do that. `0.0.0` was
+If `check` fails because the code of the core changed before the release, even
+only in a comment, which the bundle keeps, delete the folder and create it again. Once the version is published, never do that. `0.0.0` was
 never released: it holds the place until the first release, and can go then.
 
 `packages/core/test/released.test.ts` runs the code and the files of now against
