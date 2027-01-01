@@ -101,7 +101,9 @@ interface DictationPlatform {
  * change the file and both apps. These are different on purpose, and stay out of it:
  * - The keyboard, the place of the FAB and the way to the settings and back are of
  *   Android; the gestures, Esc and the tray, of Windows. Here the error that waits
- *   comes back when the user does. There the Widget stays at rest.
+ *   comes back when the user does. There the Widget stays at rest after the error of the
+ *   key, and after the one of the microphone it shows at once the error of an older
+ *   audio, if one is kept.
  * - After a notice, if an audio is still kept, the Widget goes back to the error, and
  *   so does a Ditado that starts from there and is cancelled: nothing else leads to
  *   that audio. Windows goes to rest, because its tray has "Tentar de novo".

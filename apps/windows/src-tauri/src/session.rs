@@ -11,7 +11,9 @@
 //! it:
 //! - The gestures, Esc and the tray are of Windows; the keyboard, the place of the
 //!   FAB and the way to the settings and back, of Android. There, the error that
-//!   waits comes back when the user does. Here the Widget stays at rest.
+//!   waits comes back when the user does. Here the Widget stays at rest after the
+//!   error of the key, and after the one of the microphone it shows at once the
+//!   error of an older audio, if one is kept.
 //! - After a notice, if an audio is still kept, the Widget goes to rest, and so
 //!   does a Ditado that starts from there and is cancelled: the tray has "Tentar de
 //!   novo". Android has no tray, so it goes back to the error.
@@ -675,17 +677,25 @@ impl Session {
         let Phase::Failed(problem) = self.phase else {
             return vec![];
         };
-        let settings = match problem {
-            Problem::KeyRefused => Effect::OpenKeySettings,
-            Problem::Microphone => Effect::OpenMicrophoneSettings,
-            Problem::RecordingFailed => return vec![],
+        match problem {
+            Problem::KeyRefused => {
+                self.phase = Phase::Idle;
+                vec![Effect::OpenKeySettings]
+            }
+            Problem::Microphone => {
+                self.phase = Phase::Idle;
+                // The kept audio, if any, is of another error, which still waits.
+                [Effect::OpenMicrophoneSettings]
+                    .into_iter()
+                    .chain(self.show_kept())
+                    .collect()
+            }
+            Problem::RecordingFailed => vec![],
             Problem::NoConnection
             | Problem::RateLimited { .. }
             | Problem::Unavailable
-            | Problem::TextLost => return self.on_retry(),
-        };
-        self.phase = Phase::Idle;
-        vec![settings]
+            | Problem::TextLost => self.on_retry(),
+        }
     }
 
     /// The other button of the error.
@@ -2900,8 +2910,17 @@ mod tests {
             assert_eq!(session.widget(), error(Problem::Microphone));
             assert_eq!(session.on_origin(2, Err(Refusal::Password)), []);
             assert_eq!(session.on_error_action(), [Effect::OpenMicrophoneSettings]);
-            assert_eq!(session.widget(), WidgetState::Fab);
+            // The audio of before still waits.
+            assert_eq!(session.widget(), error(Problem::NoConnection));
+            assert_eq!(session.on_error_action(), [ask(3, 1, DURATION)]);
         }
+
+        let mut session = Session::default();
+        session.on_settings(true, true);
+        session.gesture(STARTED);
+        session.on_recording_failed(1);
+        assert_eq!(session.on_error_action(), [Effect::OpenMicrophoneSettings]);
+        assert_eq!(session.widget(), WidgetState::Fab);
     }
 
     #[test]
