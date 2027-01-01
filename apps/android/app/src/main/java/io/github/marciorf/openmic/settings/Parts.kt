@@ -52,5 +52,5 @@ fun Warning(text: String) = Text(text, color = MaterialTheme.colorScheme.error)
 
 /** A screen reader says what comes up in it. It has to be there before. */
 @Composable
-fun Status(content: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, content = content)
+fun Status(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
+    Column(modifier.semantics { liveRegion = LiveRegionMode.Polite }, content = content)

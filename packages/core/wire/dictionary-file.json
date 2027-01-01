@@ -1,0 +1,21 @@
+{
+  "format": "openmic-dictionary",
+  "version": 1,
+  "terms": [
+    {
+      "spelling": "Kaelith Conceição",
+      "heardForms": ["caelite conceição", "“kai” lite"],
+      "origin": "manual"
+    },
+    {
+      "spelling": "OpenMic",
+      "heardForms": [],
+      "origin": "learned"
+    },
+    {
+      "spelling": "C:\\Vortana \"7\" 🎤",
+      "heardForms": ["vortena, sete"],
+      "origin": "manual"
+    }
+  ]
+}

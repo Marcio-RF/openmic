@@ -29,6 +29,8 @@ class SettingsActivity : ServiceActivity() {
     /** This phone has no screen for this permission. */
     private var notOpened by mutableStateOf<Permission?>(null)
 
+    private val dictionaryPicker = DictionaryPicker(this)
+
     override val asksForNotifications get() = intent.action != MICROPHONE
 
     private val requestMicrophone = registerForActivityResult(RequestPermission()) { granted ->
@@ -57,6 +59,7 @@ class SettingsActivity : ServiceActivity() {
     /** What changed without this screen: a Ditado, or the language of the phone. */
     override fun onService(service: CoreService) {
         service.options.reload()
+        service.dictionary.reload()
         service.history.reload()
     }
 
@@ -112,6 +115,7 @@ class SettingsActivity : ServiceActivity() {
                 Section(SectionId.LANGUAGES, stringResource(R.string.languages_title), languagesSummary(options)) {
                     LanguagesSection(options, service?.languages?.collectAsState()?.value) { service?.options?.changeLanguages(it) }
                 },
+                dictionarySection(service?.dictionary, service?.dictionaryFiles, dictionaryPicker),
                 Section(SectionId.HISTORY, stringResource(R.string.history_title), historySummary(options, history)) {
                     HistorySection(options, history, historyActions)
                 },

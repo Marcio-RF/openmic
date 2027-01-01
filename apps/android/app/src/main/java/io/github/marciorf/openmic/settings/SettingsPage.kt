@@ -34,7 +34,7 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import io.github.marciorf.openmic.R
 
-enum class SectionId { GENERAL, GROQ_KEY, LANGUAGES, HISTORY }
+enum class SectionId { GENERAL, GROQ_KEY, LANGUAGES, DICTIONARY, HISTORY }
 
 /** The [summary] shows in the title, also while the section is closed. */
 class Section(val id: SectionId, val title: String, val summary: String, val content: @Composable () -> Unit)

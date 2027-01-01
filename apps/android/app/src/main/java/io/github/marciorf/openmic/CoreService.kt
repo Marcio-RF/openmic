@@ -29,6 +29,8 @@ import io.github.marciorf.openmic.diagnostics.summary
 import io.github.marciorf.openmic.dictation.CoreSpeechToText
 import io.github.marciorf.openmic.dictation.Recorder
 import io.github.marciorf.openmic.dictation.SpeechToText
+import io.github.marciorf.openmic.dictionary.DictionaryFiles
+import io.github.marciorf.openmic.dictionary.TermList
 import io.github.marciorf.openmic.field.FabHeight
 import io.github.marciorf.openmic.field.TextClipboard
 import io.github.marciorf.openmic.groqkey.GroqKeySettings
@@ -110,6 +112,17 @@ class CoreService : Service() {
     lateinit var groqKey: GroqKeySettings
         private set
 
+    /**
+     * What the settings show and do about the Dicionário. Call its `reload` when
+     * something else changes a Termo. Only the main thread uses it.
+     */
+    lateinit var dictionary: TermList
+        private set
+
+    /** The export and the import of the Dicionário. Only the main thread uses it. */
+    lateinit var dictionaryFiles: DictionaryFiles
+        private set
+
     /** The last check of the ports. Only the main thread uses it. */
     private var check: Job? = null
 
@@ -143,6 +156,8 @@ class CoreService : Service() {
             Core.load(bundle, Ports(http, storage, System::currentTimeMillis, system))
         }
         speechToText = CoreSpeechToText(scope, { AppLog.error(it) }, ::call)
+        dictionary = TermList(scope, ::call) { AppLog.error(it) }
+        dictionaryFiles = DictionaryFiles(scope, ::call, dictionary) { AppLog.info(it) }
         if (resources.getBoolean(R.bool.diagnostics)) checkPorts()
         inBackground("refreshModels", "The models file could not be read")
         // It deletes the Ditados that are too old.

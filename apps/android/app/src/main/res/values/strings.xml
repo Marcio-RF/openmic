@@ -81,6 +81,84 @@
     <string name="languages_unreadable">Your languages could not be read, so they cannot be changed now. Dictations use the language of the phone.</string>
     <string name="languages_failed">The languages could not be changed. Try again.</string>
 
+    <!-- Dicionário -->
+    <string name="dictionary_title">Dictionary</string>
+    <string name="dictionary_loading">Reading your dictionary…</string>
+    <string name="dictionary_summary_none">No terms</string>
+    <plurals name="dictionary_summary_terms">
+        <item quantity="one">%1$d term</item>
+        <item quantity="other">%1$d terms</item>
+    </plurals>
+    <plurals name="dictionary_summary_learned">
+        <item quantity="one">%1$d recently learned</item>
+        <item quantity="other">%1$d recently learned</item>
+    </plurals>
+    <string name="dictionary_summary_both">%1$s · %2$s</string>
+    <string name="dictionary_summary_unreadable">Your dictionary could not be read</string>
+    <string name="dictionary_intro">Names and terms that dictation should write your way. They count from the next dictation on.</string>
+    <string name="dictionary_new_term">New term</string>
+    <string name="dictionary_edit_term">Edit “%1$s”</string>
+    <string name="dictionary_spelling">Correct spelling</string>
+    <string name="dictionary_heard_forms">Misheard forms (optional, one per line)</string>
+    <string name="dictionary_heard_forms_hint">Wrong spellings that dictation tends to write. They are always replaced by the correct one.</string>
+    <string name="dictionary_add">Add</string>
+    <string name="dictionary_save">Save changes</string>
+    <string name="dictionary_learned">Recently learned</string>
+    <string name="dictionary_learned_hint">When you correct a word that you just dictated, right in the field, the new spelling comes here.</string>
+    <string name="dictionary_all">All terms</string>
+    <string name="dictionary_empty">No terms yet.</string>
+    <string name="dictionary_heard_forms_of">Misheard forms: %1$s</string>
+    <string name="dictionary_edit_one">Edit %1$s</string>
+    <string name="dictionary_remove_one">Remove %1$s</string>
+    <string name="dictionary_unreadable">Your dictionary could not be read, so it cannot be changed now. Dictation goes on without it.</string>
+    <string name="dictionary_failed">The change could not be saved. Try again.</string>
+    <string name="dictionary_no_spelling">Write the correct spelling of the term.</string>
+    <string name="dictionary_repeated_spelling">“%1$s” is already in the dictionary. Edit that term.</string>
+    <string name="dictionary_spelling_is_heard_form">This spelling is a misheard form of “%1$s” and would always be replaced. Remove it from there first.</string>
+    <string name="dictionary_common_word">“%1$s” is a common word or a number. As a misheard form, it would also be replaced when you meant to say it.</string>
+    <string name="dictionary_heard_form_taken">“%1$s” already belongs to the term “%2$s”. A misheard form can only be of one term.</string>
+    <string name="dictionary_not_found">This term is no longer in the dictionary. Add it again if you want.</string>
+    <string name="dictionary_files">Export and import</string>
+    <string name="dictionary_files_intro">Take the dictionary to another device or keep a copy. The file only has the terms, their misheard forms and where each one came from. An import adds to what is already here.</string>
+    <string name="dictionary_file_name">OpenMic dictionary.json</string>
+    <string name="dictionary_export">Export…</string>
+    <string name="dictionary_import">Import…</string>
+    <string name="dictionary_exporting">Exporting…</string>
+    <string name="dictionary_importing">Importing… A large file may take a while, and a dictation waits for it to end.</string>
+    <string name="dictionary_finish_edit">To import, first save or cancel the edit of the term.</string>
+    <string name="dictionary_exported">Dictionary exported.</string>
+    <string name="dictionary_not_exported">The file could not be saved. Try again or choose another folder.</string>
+    <string name="dictionary_not_opened">The file could not be opened. Nothing was imported.</string>
+    <string name="dictionary_not_imported">What came in the file could not be saved. The dictionary is as it was.</string>
+    <string name="dictionary_file_invalid">This file is not an OpenMic dictionary or is damaged. Nothing was imported.</string>
+    <string name="dictionary_file_newer">This file is from a newer version of OpenMic. Update OpenMic on this device to import it. Nothing was imported.</string>
+    <string name="dictionary_file_too_large">This file is too large for a dictionary. Nothing was imported.</string>
+    <string name="dictionary_added_none">No new terms.</string>
+    <plurals name="dictionary_added">
+        <item quantity="one">%1$d new term was added.</item>
+        <item quantity="other">%1$d new terms were added.</item>
+    </plurals>
+    <plurals name="dictionary_joined">
+        <item quantity="one">%1$d term that was already here got misheard forms.</item>
+        <item quantity="other">%1$d terms that were already here got misheard forms.</item>
+    </plurals>
+    <plurals name="dictionary_unchanged">
+        <item quantity="one">%1$d term was already here and did not change.</item>
+        <item quantity="other">%1$d terms were already here and did not change.</item>
+    </plurals>
+    <plurals name="dictionary_refused">
+        <item quantity="one">%1$d item of the file was left out:</item>
+        <item quantity="other">%1$d items of the file were left out:</item>
+    </plurals>
+    <plurals name="dictionary_refused_more">
+        <item quantity="one">and %1$d more.</item>
+        <item quantity="other">and %1$d more.</item>
+    </plurals>
+    <string name="dictionary_refused_no_spelling">A term without its correct spelling.</string>
+    <string name="dictionary_refused_spelling_is_heard_form">The term “%1$s”: it is a misheard form of “%2$s” and would always be replaced.</string>
+    <string name="dictionary_refused_common_word">“%1$s”, a misheard form of “%2$s”: it is a common word or a number.</string>
+    <string name="dictionary_refused_heard_form_taken">“%1$s”, a misheard form of “%2$s”: it already belongs to the term “%3$s”.</string>
+
     <!-- History -->
     <string name="history_title">History</string>
     <string name="history_keep">Keep dictations in the history</string>

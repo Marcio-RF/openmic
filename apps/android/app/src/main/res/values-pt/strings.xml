@@ -79,6 +79,91 @@
     <string name="languages_unreadable">Não foi possível ler os seus idiomas, então eles não podem ser mudados agora. Os Ditados usam o idioma do aparelho.</string>
     <string name="languages_failed">Não foi possível mudar os idiomas. Tente de novo.</string>
 
+    <!-- Dicionário -->
+    <string name="dictionary_title">Dicionário</string>
+    <string name="dictionary_loading">Lendo o seu Dicionário…</string>
+    <string name="dictionary_summary_none">Nenhum Termo</string>
+    <plurals name="dictionary_summary_terms">
+        <item quantity="one">%1$d Termo</item>
+        <item quantity="many">%1$d Termos</item>
+        <item quantity="other">%1$d Termos</item>
+    </plurals>
+    <plurals name="dictionary_summary_learned">
+        <item quantity="one">%1$d aprendido recentemente</item>
+        <item quantity="many">%1$d aprendidos recentemente</item>
+        <item quantity="other">%1$d aprendidos recentemente</item>
+    </plurals>
+    <string name="dictionary_summary_both">%1$s · %2$s</string>
+    <string name="dictionary_summary_unreadable">Não foi possível ler o Dicionário</string>
+    <string name="dictionary_intro">Nomes e termos que o Ditado deve escrever do seu jeito. Valem já no próximo Ditado.</string>
+    <string name="dictionary_new_term">Novo Termo</string>
+    <string name="dictionary_edit_term">Editar “%1$s”</string>
+    <string name="dictionary_spelling">Grafia correta</string>
+    <string name="dictionary_heard_forms">Formas ouvidas (opcional, uma por linha)</string>
+    <string name="dictionary_heard_forms_hint">Grafias erradas que o Ditado costuma escrever. Elas são sempre trocadas pela correta.</string>
+    <string name="dictionary_add">Adicionar</string>
+    <string name="dictionary_save">Salvar alterações</string>
+    <string name="dictionary_learned">Aprendidos recentemente</string>
+    <string name="dictionary_learned_hint">Quando você corrige, no próprio campo, uma palavra que acabou de ditar, a nova grafia entra aqui.</string>
+    <string name="dictionary_all">Todos os Termos</string>
+    <string name="dictionary_empty">Nenhum Termo ainda.</string>
+    <string name="dictionary_heard_forms_of">Formas ouvidas: %1$s</string>
+    <string name="dictionary_edit_one">Editar %1$s</string>
+    <string name="dictionary_remove_one">Remover %1$s</string>
+    <string name="dictionary_unreadable">Não foi possível ler o seu Dicionário, então ele não pode ser mudado agora. O Ditado continua sem ele.</string>
+    <string name="dictionary_failed">Não foi possível salvar a mudança. Tente de novo.</string>
+    <string name="dictionary_no_spelling">Escreva a grafia correta do Termo.</string>
+    <string name="dictionary_repeated_spelling">“%1$s” já está no Dicionário. Edite esse Termo.</string>
+    <string name="dictionary_spelling_is_heard_form">Essa grafia é uma Forma ouvida de “%1$s” e seria sempre trocada. Tire-a de lá antes.</string>
+    <string name="dictionary_common_word">“%1$s” é uma palavra comum ou um número. Como Forma ouvida, ela seria trocada também quando você quisesse dizê-la.</string>
+    <string name="dictionary_heard_form_taken">“%1$s” já é do Termo “%2$s”. Uma Forma ouvida só pode ser de um Termo.</string>
+    <string name="dictionary_not_found">Esse Termo não está mais no Dicionário. Adicione-o de novo, se quiser.</string>
+    <string name="dictionary_files">Exportar e importar</string>
+    <string name="dictionary_files_intro">Leve o Dicionário para outro aparelho ou guarde uma cópia. O arquivo tem só os Termos, suas Formas ouvidas e a origem de cada um. Importar soma ao que já está aqui.</string>
+    <string name="dictionary_file_name">Dicionário do OpenMic.json</string>
+    <string name="dictionary_export">Exportar…</string>
+    <string name="dictionary_import">Importar…</string>
+    <string name="dictionary_exporting">Exportando…</string>
+    <string name="dictionary_importing">Importando… Um arquivo grande pode demorar, e um Ditado espera ele terminar.</string>
+    <string name="dictionary_finish_edit">Para importar, salve ou cancele antes a edição do Termo.</string>
+    <string name="dictionary_exported">Dicionário exportado.</string>
+    <string name="dictionary_not_exported">Não foi possível salvar o arquivo. Tente de novo ou escolha outra pasta.</string>
+    <string name="dictionary_not_opened">Não foi possível abrir o arquivo. Nada foi importado.</string>
+    <string name="dictionary_not_imported">Não foi possível salvar o que veio do arquivo. O Dicionário continua como estava.</string>
+    <string name="dictionary_file_invalid">Esse arquivo não é um Dicionário do OpenMic ou está danificado. Nada foi importado.</string>
+    <string name="dictionary_file_newer">Esse arquivo é de uma versão mais nova do OpenMic. Atualize o OpenMic neste aparelho para importá-lo. Nada foi importado.</string>
+    <string name="dictionary_file_too_large">Esse arquivo é grande demais para um Dicionário. Nada foi importado.</string>
+    <string name="dictionary_added_none">Nenhum Termo novo.</string>
+    <plurals name="dictionary_added">
+        <item quantity="one">%1$d Termo novo entrou.</item>
+        <item quantity="many">%1$d Termos novos entraram.</item>
+        <item quantity="other">%1$d Termos novos entraram.</item>
+    </plurals>
+    <plurals name="dictionary_joined">
+        <item quantity="one">%1$d Termo que já existia ganhou Formas ouvidas.</item>
+        <item quantity="many">%1$d Termos que já existiam ganharam Formas ouvidas.</item>
+        <item quantity="other">%1$d Termos que já existiam ganharam Formas ouvidas.</item>
+    </plurals>
+    <plurals name="dictionary_unchanged">
+        <item quantity="one">%1$d Termo já existia e não mudou.</item>
+        <item quantity="many">%1$d Termos já existiam e não mudaram.</item>
+        <item quantity="other">%1$d Termos já existiam e não mudaram.</item>
+    </plurals>
+    <plurals name="dictionary_refused">
+        <item quantity="one">%1$d item do arquivo ficou de fora:</item>
+        <item quantity="many">%1$d itens do arquivo ficaram de fora:</item>
+        <item quantity="other">%1$d itens do arquivo ficaram de fora:</item>
+    </plurals>
+    <plurals name="dictionary_refused_more">
+        <item quantity="one">e mais %1$d.</item>
+        <item quantity="many">e mais %1$d.</item>
+        <item quantity="other">e mais %1$d.</item>
+    </plurals>
+    <string name="dictionary_refused_no_spelling">Um Termo sem a grafia correta.</string>
+    <string name="dictionary_refused_spelling_is_heard_form">O Termo “%1$s”: é uma Forma ouvida de “%2$s” e seria sempre trocado.</string>
+    <string name="dictionary_refused_common_word">“%1$s”, Forma ouvida de “%2$s”: é uma palavra comum ou um número.</string>
+    <string name="dictionary_refused_heard_form_taken">“%1$s”, Forma ouvida de “%2$s”: já é do Termo “%3$s”.</string>
+
     <!-- Histórico -->
     <string name="history_title">Histórico</string>
     <string name="history_keep">Guardar os Ditados no Histórico</string>

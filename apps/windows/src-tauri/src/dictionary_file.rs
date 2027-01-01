@@ -167,6 +167,21 @@ mod tests {
         assert_eq!(folder.names(), ["Dicionário.json"]);
     }
 
+    /// The core and Android test the same file, so each app reads what the other wrote.
+    #[test]
+    fn the_file_that_the_two_apps_exchange_is_opened_and_saved_as_it_is() {
+        let shared = include_str!("../../../../packages/core/wire/dictionary-file.json");
+        let folder = Folder::new("shared");
+        let path = folder.0.join("a.json");
+        fs::write(&path, shared).unwrap();
+        let OpenedFile::Opened { content } = read(&path).unwrap() else {
+            panic!("not opened");
+        };
+        assert_eq!(content["terms"][0]["spelling"], "Kaelith Conceição");
+        write(&path, &content).unwrap();
+        assert_eq!(read(&path).unwrap(), OpenedFile::Opened { content });
+    }
+
     #[test]
     fn a_dicionario_larger_than_any_user_has_is_opened_again() {
         let folder = Folder::new("large");

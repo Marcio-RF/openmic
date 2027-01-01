@@ -2,6 +2,8 @@ package io.github.marciorf.openmic.core
 
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
@@ -28,11 +30,15 @@ class Documents : StoragePort {
 const val NOW = 1_767_323_045_000
 
 /** Runs the [test] with the core that goes in the app, on a phone in Portuguese and without a network. */
-fun withRealCore(documents: Documents, test: suspend CoroutineScope.(Core) -> Unit) = runBlocking {
+fun withRealCore(
+    documents: Documents,
+    limit: Duration = 10.seconds,
+    test: suspend CoroutineScope.(Core) -> Unit,
+) = runBlocking {
     val http = object : HttpPort {
         override suspend fun send(request: HttpRequest) = HttpResult.NetworkError
     }
     Core.load(coreBundle, Ports(http, documents, { NOW }, { "pt-BR" })).use { core ->
-        withTimeout(10_000) { coroutineScope { test(core) } }
+        withTimeout(limit) { coroutineScope { test(core) } }
     }
 }

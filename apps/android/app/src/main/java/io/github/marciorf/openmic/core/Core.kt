@@ -43,7 +43,9 @@ class Core private constructor(private val quickJs: QuickJs) : AutoCloseable {
     private val serving = CoroutineScope(job + Dispatchers.Default).launch(start = CoroutineStart.LAZY) { serve() }
 
     /**
-     * Calls an operation of `Core` in `packages/core/src/index.ts`, `checkPorts`, or `languages`: see [HOST].
+     * Calls an operation of `Core` in `packages/core/src/index.ts`, `checkPorts`,
+     * `languages`, or `importDictionaryText`, which is `importDictionary` with the
+     * text of a file: see [HOST].
      *
      * The core asks [isCancelled] while it works, from any thread. Then it is
      * the core that ends the call, with an answer or an error. To cancel the
@@ -181,13 +183,25 @@ private const val HOST = """
     clock: { now: () => openMicNow() },
     system: { language: () => openMicLanguage() },
   };
+  const core = OpenMicCore.createCore(ports);
   const operations = {
-    ...OpenMicCore.createCore(ports),
+    ...core,
     checkPorts: () => OpenMicCore.checkPorts(ports),
     languages: () => ({
       all: OpenMicCore.WHISPER_LANGUAGES,
       verified: OpenMicCore.VERIFIED_LANGUAGES,
     }),
+    // The parser of Kotlin takes some texts that are not JSON, which would then
+    // break the call. What is not JSON is not a file of a Dicionário either.
+    importDictionaryText: (text) => {
+      let file;
+      try {
+        file = JSON.parse(text);
+      } catch {
+        return { type: "invalid" };
+      }
+      return core.importDictionary(file);
+    },
   };
   // JavaScript can throw any value, and not only an `Error`.
   const describe = (error) => {

@@ -115,7 +115,7 @@ class FabHeightTest {
 
     private suspend fun CoroutineScope.saved() = this.coroutineContext.job.children.toList().joinAll()
 
-    private fun test(block: suspend CoroutineScope.(Core) -> Unit) = withRealCore(Documents(), block)
+    private fun test(block: suspend CoroutineScope.(Core) -> Unit) = withRealCore(Documents(), test = block)
 
     private companion object {
         val DRAGGED = Settings(sounds = true, languages = listOf("pt"), history = true, Settings.Android(fabHeight = 212))

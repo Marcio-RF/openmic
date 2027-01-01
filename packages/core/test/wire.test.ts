@@ -9,6 +9,7 @@ import {
   type Recording,
 } from "../src/index";
 import dictationResult from "../wire/dictation-result.json";
+import dictionaryFile from "../wire/dictionary-file.json";
 import httpError from "../wire/http-error.json";
 import httpRequest from "../wire/http-request.json";
 import httpResult from "../wire/http-result.json";
@@ -188,3 +189,12 @@ test.each(Object.entries(answers))(
     );
   },
 );
+
+test("the apps are tested with a file of the Dicionário that the core makes and takes", async () => {
+  const core = coreWith(() => Promise.reject(new Error("no network")));
+  expect(await core.importDictionary(dictionaryFile)).toMatchObject({
+    added: 3,
+    refused: [],
+  });
+  expect(await core.exportDictionary()).toEqual(dictionaryFile);
+});
