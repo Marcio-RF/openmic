@@ -3,6 +3,7 @@ import {
   closedSectionOf,
   joined,
   judgeKey,
+  nextOf,
   nodesOf,
   pageOf,
   textsOf,
@@ -151,4 +152,21 @@ test("what the edge of the page cuts waits for the next screen, unless no screen
   expect(textsOf(wholeOf(long))).toEqual(["very long"]);
   const other = screen(node({ text: "another screen", bounds: "[0,0][9,9]" }));
   expect(textsOf(wholeOf(other))).toEqual(["another screen"]);
+});
+
+test("the button of the first use, and whether it goes on", () => {
+  const page = node({ "resource-id": "first-use-page" });
+  const button = (enabled: string) =>
+    node({ "resource-id": "first-use-next", enabled, bounds: "[1,2][3,4]" });
+
+  expect(nextOf(screen(page, node({}), button("true")))).toMatchObject({
+    isEnabled: true,
+    bounds: { left: 1, top: 2, right: 3, bottom: 4 },
+  });
+  expect(nextOf(screen(page, button("false")))?.isEnabled).toBe(false);
+  // Another screen of the app.
+  expect(
+    nextOf(screen(node({ "resource-id": "settings-page" }))),
+  ).toBeUndefined();
+  expect(nextOf(screen(button("true")))).toBeUndefined();
 });
