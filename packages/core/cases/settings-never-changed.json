@@ -16,7 +16,8 @@
         "fabPosition": null
       },
       "android": {
-        "fabHeight": null
+        "fabHeight": null,
+        "firstUseDone": false
       }
     },
     "expect.requests": []

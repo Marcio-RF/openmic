@@ -71,6 +71,8 @@ android {
             it.inputs.file(coreBundle).withPropertyName("coreBundle").withPathSensitivity(PathSensitivity.NONE)
             // `FailuresTest` reads the sources of every variant, and those of `src/fake` are not compiled into the dev one.
             it.inputs.dir("src/fake/java").withPropertyName("fakeSources").withPathSensitivity(PathSensitivity.RELATIVE)
+            // `FieldServiceFlagsTest` reads it.
+            it.inputs.file("src/main/res/xml/field_service.xml").withPropertyName("fieldService").withPathSensitivity(PathSensitivity.NONE)
             it.systemProperty("openmic.core", core.asFile.path)
         }
     }

@@ -127,7 +127,7 @@ class OptionsTest {
         options.change(buildJsonObject { put("history", false) })
         options.change(buildJsonObject { putJsonObject("android") { put("fabHeight", 212) } })
 
-        val settings = INITIAL.copy(history = false, android = Settings.Android(212))
+        val settings = INITIAL.copy(history = false, android = INITIAL.android.copy(fabHeight = 212))
         assertEquals(OptionsState.Ready(settings, failed = Option.SOUNDS), options.state.value)
     }
 
@@ -142,12 +142,38 @@ class OptionsTest {
         assertEquals(OptionsState.Ready(INITIAL), options.state.value)
     }
 
+    @Test
+    fun `the end of the first use is stored, and leaves the rest as it was`() = withRealCore(documents) { core ->
+        val options = options(core)
+        options.reload().join()
+        options.changeLanguages { it.with("en") }.join()
+
+        options.finishFirstUse().join()
+
+        val settings = INITIAL.copy(languages = listOf("pt", "en"), android = INITIAL.android.copy(firstUseDone = true))
+        assertEquals(OptionsState.Ready(settings), options.state.value)
+        assertEquals(settings, settingsIn(core.call("settings")))
+    }
+
+    @Test
+    fun `an end of the first use that is not stored goes to the log, and ends nothing`() = withRealCore(documents) { core ->
+        val options = options(core)
+        options.reload().join()
+        documents.isFull = true
+
+        options.finishFirstUse().join()
+
+        assertEquals(OptionsState.Ready(INITIAL), options.state.value)
+        assertEquals(1, logged.size)
+        assertFalse("$logged", "Olá" in logged.single())
+    }
+
     private fun languages(options: Options) = (options.state.value as? OptionsState.Ready)?.settings?.languages
 
     private fun CoroutineScope.options(core: Core) =
         Options(this, logged::add, { core.call("settings") }) { core.call("changeSettings", it) }
 
     private companion object {
-        val INITIAL = Settings(sounds = true, languages = listOf("pt"), history = true, Settings.Android(null))
+        val INITIAL = Settings(sounds = true, languages = listOf("pt"), history = true, Settings.Android(fabHeight = null, firstUseDone = false))
     }
 }

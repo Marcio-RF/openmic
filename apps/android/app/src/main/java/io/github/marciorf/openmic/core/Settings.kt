@@ -20,6 +20,8 @@ data class Settings(
     data class Android(
         /** In dp, from the top of the keyboard. Null if the user never dragged the FAB. */
         val fabHeight: Int?,
+        /** The user got to the end of the first use, which then no longer opens by itself. */
+        val firstUseDone: Boolean,
     )
 }
 

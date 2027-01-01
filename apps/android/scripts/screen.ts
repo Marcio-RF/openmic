@@ -7,9 +7,11 @@ export interface Node {
   app: string;
   isPassword: boolean;
   isFocused: boolean;
+  /** Whether a touch does something, for a button. */
+  isEnabled: boolean;
   /** Without what is outside of the screen. */
   bounds: Bounds;
-  /** As the app names it, only for the title of a section and for the page. */
+  /** As the app names it, only for what `dev-check` looks for. */
   tag: string;
 }
 
@@ -23,6 +25,9 @@ export interface Bounds {
 /** As `SettingsPage.kt` has them. */
 const PAGE = "settings-page";
 const CLOSED = "section-closed";
+/** As `FirstUsePage.kt` has them. */
+const FIRST_USE = "first-use-page";
+const NEXT = "first-use-next";
 
 /** In English and in Portuguese, as in the `strings.xml` files. */
 const SAVED_KEY = /(ending in|com final) [^\s.]{4}/g;
@@ -39,6 +44,7 @@ export function nodesOf(answer: string): Node[] | undefined {
       app: attribute("package"),
       isPassword: attribute("password") === "true",
       isFocused: attribute("focused") === "true",
+      isEnabled: attribute("enabled") === "true",
       bounds: boundsOf(attribute("bounds")),
       tag: attribute("resource-id"),
     };
@@ -85,6 +91,12 @@ export function joined(page: string[], screen: string[]): string[] {
     again--;
   return [...page, ...screen.slice(again)];
 }
+
+/** The button that goes on in the first use. Nothing if the screen is another one. */
+export const nextOf = (nodes: Node[]): Node | undefined =>
+  nodes.some(({ tag }) => tag === FIRST_USE)
+    ? nodes.find(({ tag }) => tag === NEXT)
+    : undefined;
 
 /** What to print, without the end of a saved key. */
 export const textsOf = (nodes: Node[]) =>

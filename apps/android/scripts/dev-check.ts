@@ -2,8 +2,12 @@
 // settings, prints their texts, and types an invented key in the field of the key:
 //   pnpm --filter @openmic/android dev-check [emulator-5554]
 //
+// Then it opens the app by its icon, as in a new install, and looks at the first
+// two steps of the first use. The others wait for a key that works.
+//
 // It fails if the app crashes or stops responding, or if the accessibility tree,
-// which every accessibility service gets, has what was typed.
+// which every accessibility service gets, has what was typed, or if the first use
+// does not open or goes on without a key.
 //
 // It only commands an emulator: see `adb.ts`. It neither builds the APK nor
 // opens the emulator, because this PC has no memory for Gradle and an emulator
@@ -12,7 +16,8 @@
 // It finds the sections by themselves, with no list of them: `SettingsPage.kt`
 // marks each one, and whether it is open. It touches nothing else in them.
 //
-// The key is never saved, and the field is empty again at the end.
+// The key is never saved, and the field is empty again at the end. The options of
+// the app on that emulator go back to those of a new install.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -23,6 +28,7 @@ import {
   closedSectionOf,
   joined,
   judgeKey,
+  nextOf,
   nodesOf,
   pageOf,
   textsOf,
@@ -34,9 +40,13 @@ const APP = "io.github.marciorf.openmic.dev";
 const SETTINGS = `${APP}/io.github.marciorf.openmic.settings.SettingsActivity`;
 /** As `SettingsActivity` has it: opens the settings on the field of the key. */
 const ON_THE_KEY = "io.github.marciorf.openmic.GROQ_KEY";
+/** Where the app keeps whether the first use is done. */
+const OPTIONS = "files/documents/settings.json";
 /** Not a key, and only digits: see `judgeKey`. */
 const TYPED = "493817265049";
 const DELETE = "67";
+const LAUNCHER = "android.intent.category.LAUNCHER";
+const NOWHERE = { left: 0, top: 0, right: 0, bottom: 0 };
 /** Each one opens a section or scrolls half a screen. The page of a new install takes far fewer. */
 const MOST_STEPS = 100;
 /** A busy app may lose one. */
@@ -92,6 +102,8 @@ async function check(serial: string) {
 
   say(`Installing the APK on ${serial}.`);
   adb(["install", "-r", apk]);
+  // Otherwise the first use would not open by itself again.
+  shell("run-as", APP, "rm", "-f", OPTIONS);
   // Otherwise the question of Android covers the settings.
   shell("pm", "grant", APP, "android.permission.POST_NOTIFICATIONS");
 
@@ -107,14 +119,15 @@ async function check(serial: string) {
    * Service, which cancels it. There, look with `screencap` and the log. The
    * install has just ended any Ditado, and nothing here starts one.
    */
-  const readSettings = (): Node[] | undefined => {
+  const readScreen = (isOpen: (nodes: Node[]) => unknown) => {
     failIfCrashed();
     const nodes = nodesOf(adb(["exec-out", "uiautomator", "dump", "/dev/tty"]));
-    const isOpen = nodes?.some((node) => node.app === APP) && pageOf(nodes);
-    if (nodes && !isOpen)
-      say(`Waiting for the settings: the screen is of ${nodes[0]?.app ?? ""}.`);
-    return isOpen ? nodes : undefined;
+    if (nodes?.some((node) => node.app === APP) && isOpen(nodes)) return nodes;
+    if (nodes)
+      say(`Waiting for the app: the screen is of ${nodes[0]?.app ?? ""}.`);
+    return undefined;
   };
+  const readSettings = (): Node[] | undefined => readScreen(pageOf);
 
   /** From the top. A section that is closed is opened before its screen counts. */
   const readPage = async () => {
@@ -211,6 +224,28 @@ async function check(serial: string) {
     empty();
   }
   say("The accessibility tree does not have the key that was typed.");
+
+  // As the icon of the app does. Any other intent opens the settings, as above.
+  const icon = ["-a", "android.intent.action.MAIN", "-c", LAUNCHER];
+  shell("am", "start", "-W", "--activity-clear-task", "-n", SETTINGS, ...icon);
+  /** A step of the first use, once its button to go on is as expected. */
+  const readStep = (name: string, goesOn: boolean) =>
+    until(
+      60,
+      `The ${name} step of the first use did not come as it should`,
+      () => {
+        const nodes = readScreen(nextOf);
+        return nodes && nextOf(nodes)?.isEnabled === goesOn ? nodes : undefined;
+      },
+    );
+  const welcome = await readStep("first", true);
+  console.log(`\n=== first use ===\n${textsOf(welcome).join("\n")}\n`);
+  const { left, top, right, bottom } = nextOf(welcome)?.bounds ?? NOWHERE;
+  tap((left + right) / 2, (top + bottom) / 2);
+  // With a key that works, saved on that emulator before, it would go on.
+  const key = await readStep("key", false);
+  console.log(`${textsOf(key).join("\n")}\n`);
+  say("The first use opens by itself, and does not go on without a key.");
   failIfCrashed();
   say("The app did not crash.");
 }

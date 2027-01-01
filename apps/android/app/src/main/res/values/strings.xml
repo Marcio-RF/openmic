@@ -23,6 +23,7 @@
     <string name="general_sounds">Start and end sounds</string>
     <string name="general_unreadable">Your options could not be read, so they cannot be changed now.</string>
     <string name="general_failed">The option could not be changed. Try again.</string>
+    <string name="general_first_use">See the first steps again</string>
     <string name="general_summary_sounds_on">Sounds on</string>
     <string name="general_summary_sounds_off">Sounds off</string>
     <string name="general_summary_allowed">Permissions ready</string>
@@ -190,6 +191,38 @@
         <item quantity="one">On, %1$d dictation</item>
         <item quantity="other">On, %1$d dictations</item>
     </plurals>
+
+    <!-- First use -->
+    <string name="first_use_step">Step %1$d of %2$d</string>
+    <string name="first_use_back">Back</string>
+    <string name="first_use_next">Continue</string>
+    <string name="first_use_close">Close</string>
+    <string name="first_use_welcome_title">Speak instead of typing</string>
+    <string name="first_use_welcome">OpenMic puts a button over the keyboard, the FAB. Touch it, speak, and the text goes into the field that you are using.</string>
+    <string name="first_use_welcome_free">A few steps take you to your first dictation. The app is free and open source, with no account and no server of ours.</string>
+    <string name="first_use_key">OpenMic uses your own Groq key, which is free.</string>
+    <string name="first_use_key_needed">To continue, Groq has to confirm that the key works. This uses the internet.</string>
+    <string name="first_use_microphone">To record your speech. OpenMic only records during a dictation.</string>
+    <string name="first_use_microphone_allow">Allow the microphone</string>
+    <string name="first_use_microphone_from_error">Go back to the app where you were and touch the FAB again. If the microphone is still unavailable, check whether another app is recording, or whether the access to the microphone is off in the settings of Android.</string>
+    <string name="first_use_granted">Permission granted</string>
+    <string name="first_use_accessibility">To show the FAB over the keyboard and write the text in the field. It does nothing in password fields.</string>
+    <string name="first_use_accessibility_open">Open Accessibility</string>
+    <string name="first_use_accessibility_where">On the Accessibility screen, look for OpenMic in “Installed apps” or “Downloaded apps” and turn it on.</string>
+    <string name="first_use_accessibility_off">The Accessibility Service is still off.</string>
+    <string name="first_use_restricted">If Android did not let you turn it on:\n1. Touch “App info”.\n2. Touch ⋮, in the top corner.\n3. Choose “Allow restricted settings”.\n4. Come back here and touch “Try again”.</string>
+    <string name="first_use_app_info">App info</string>
+    <string name="first_use_try_again">Try again</string>
+    <string name="first_use_banks_title">Bank apps</string>
+    <string name="first_use_banks">Some bank apps may not open while this service is on. If that happens, turn it off: the FAB stays hidden until you turn it on again.</string>
+    <string name="first_use_shortcut_title">Turn on and off with the volume keys</string>
+    <string name="first_use_shortcut">In the Accessibility settings, open the page of OpenMic, touch “OpenMic shortcut” and choose the volume keys. Then hold both volume keys for a few seconds, either to turn the service off or to turn it on. The names of the menus vary with the phone.</string>
+    <string name="first_use_language_and_history_title">Language and history</string>
+    <string name="first_use_main_language">Main language</string>
+    <string name="first_use_main_language_hint">At first, it is the language of the phone. To change it or add others, open Languages in the settings.</string>
+    <string name="first_use_history">Your recent dictations stay in the history, so that you can get a text back. You can turn it off here or, later, in the settings.</string>
+    <string name="first_use_done_title">All set</string>
+    <string name="first_use_done">Open any app, touch a text field and then the FAB, over the keyboard. When you finish speaking, touch it again.</string>
 
     <string name="field_service_summary">Shows the FAB over the keyboard</string>
     <string name="field_service_description">OpenMic uses Accessibility to know when the keyboard is open, to show the FAB above it, and to write in the field you are in and read it. It does nothing in password fields. What it reads stays on this device.</string>

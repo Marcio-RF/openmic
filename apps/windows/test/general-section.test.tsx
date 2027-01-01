@@ -84,7 +84,7 @@ describe("the options", () => {
     await options.change({ windows: windowsChanges.fabPosition });
     expect(applied.at(-1)).toEqual(settingsExamples.changed);
     expect(storage.written.settings).toEqual({
-      version: 4,
+      version: 5,
       data: settingsExamples.changed,
     });
     expect(switches(render(options))).toEqual({
