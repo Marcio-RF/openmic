@@ -1,0 +1,10 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      // What it reads is outside the package, so Turborepo would not see a
+      // change there. It takes less than a second.
+      "cache": false
+    }
+  }
+}
