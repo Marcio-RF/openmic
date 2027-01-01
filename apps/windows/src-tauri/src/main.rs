@@ -31,6 +31,8 @@ mod recorder;
 mod resampler;
 mod screens;
 mod session;
+#[cfg(test)]
+mod session_cases;
 mod settings;
 mod single_instance;
 mod sounds;

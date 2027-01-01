@@ -88,8 +88,9 @@ dictation goes on without it if it can, or ends in an error, and the next one ca
 start. A text whose insertion is stuck is left in the clipboard. The exception is
 an insertion stuck because an app does not hand over what it has in the clipboard:
 nobody else can use the clipboard then, so the dictation ends in an error, with
-its audio kept. That insertion may still go in later, so look at the field before
-you try again, or the text may be there twice.
+its audio and its text kept. Another try only delivers that text. The stuck
+insertion may still go in later, so look at the field before you try again, or the
+text may be there twice.
 
 The log file tells, with the date and time, when a dictation fails or gives up
 waiting for something, when its text could not be cleaned or may not be in the
@@ -238,6 +239,45 @@ both models of a step are offline, the core reads the file again, at most once
 an hour, and tells the user that there is no cleanup, at most once a day
 (`cleanup-notice`). On Windows, each document is a JSON file in
 `%LOCALAPPDATA%\<identifier of the app>\documents`.
+
+#### The released formats
+
+`packages/core/released` has a folder for each released version, with what that
+version left on the devices of the users:
+
+| File                   | What it is                                                                                                      |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `core.quickjs.js`      | The bundle of the core of that version: what really reads the files in the apps that are installed              |
+| `documents.json`       | The settings, the dictionary and the history that it stored, for an invented user who changed almost everything |
+| `dictionary-file.json` | The dictionary that it exports                                                                                  |
+
+A sample is made once, for each release and before its tag, and goes in by a pull
+request. Nobody edits it after that: ESLint and Prettier skip the folder, and no
+app packs it. `create` refuses a version that already has a sample. `check`
+changes nothing, and fails if the sample is missing or is not what the code makes:
+
+```sh
+pnpm --filter @openmic/core released create 0.1.0
+pnpm --filter @openmic/core released check 0.1.0
+```
+
+If `check` fails because the code of the core changed before the release, even
+only in a comment, which the bundle keeps, delete the folder and create it
+again. Once the version is published, never do that. `0.0.0` was never released:
+it holds the place until the first release, and can go then.
+
+`packages/core/test/released.test.ts` runs the code and the files of now against
+every sample. When it fails, the sample is right, and the change would break the
+apps that are installed:
+
+| What fails                                         | What to do                                                                                                                                                |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The code of now reads its documents                | Write a migration, in the `migrations` of the document (`settings.ts`, `dictionary.ts` or `history.ts`), or fix the one that loses a field                |
+| A change to its documents loses nothing else       | Fix the change: it has to keep what it does not change                                                                                                    |
+| The code of now imports its file of the Dicionário | Keep reading that version of the file, next to the new one (`dictionary-file.ts`)                                                                         |
+| It accepts the `models.v1.json` of the repository  | Leave `models.v1.json` as it was, and put the change in a new `models.v2.json` ([ADR 0004](docs/adr/0004-modelos-e-prompts-em-arquivo-no-repositorio.md)) |
+| It has an answer for a Dicionário exported now     | Raise the version of the file of the dictionary (`VERSION` in `dictionary-file.ts`), and keep reading the older ones                                      |
+| There is a released version to test against        | Bring the folder back: without a sample, nothing is tested                                                                                                |
 
 ### The Groq risk check
 

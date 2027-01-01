@@ -208,9 +208,9 @@ class HttpAdapterTest {
             server.enqueue(redirect(target))
 
             // Following it would find no answer.
-            val result = send(request().copy(url = groqUrl, timeoutMs = 1000))
+            val result = send(request().copy(url = groqUrl))
 
-            assertEquals(target, 302, (result as? HttpResult.Response)?.status)
+            assertEquals("$target: $result", 302, (result as? HttpResult.Response)?.status)
         }
         assertEquals(2, server.requestCount)
     }
