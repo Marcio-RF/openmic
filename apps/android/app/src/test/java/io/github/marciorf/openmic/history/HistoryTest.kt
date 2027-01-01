@@ -171,6 +171,16 @@ class HistoryTest {
     }
 
     @Test
+    fun `the log has no text that comes in an error, of a read or of a change`() = withRealCore(documents) {
+        val history = History(this, logged::add, { _, _ -> error("unexpected: Olá") }, {}, {})
+
+        history.delete(1).join()
+
+        assertEquals(2, logged.size)
+        assertFalse("$logged", logged.any { "Olá" in it })
+    }
+
+    @Test
     fun `a state in a log would not have what was said`() {
         val item = HistoryItem(1, NOW, "Olá.", "olá", "pt", cleaned = true)
 
