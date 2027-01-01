@@ -127,6 +127,13 @@ class FailuresTest {
             "Dictation.kt: \$problem",
             "Dictation.kt: \$now.problem",
             "Dictation.kt: \$touched.elapsedNow().inWholeMilliseconds",
+            // How an observation ended, and the numbers of a comparison.
+            "Learning.kt: \$end",
+            "Learning.kt: \$observed.outcome",
+            "Learning.kt: \$inserted",
+            "Learning.kt: \$inField",
+            "Learning.kt: \$asked.elapsedNow().inWholeMilliseconds",
+            "Learning.kt: \$learned",
         )
     }
 }

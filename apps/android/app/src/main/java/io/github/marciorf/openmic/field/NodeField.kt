@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
+import android.view.inputmethod.EditorInfo
 import androidx.annotation.RequiresApi
 
 /** The field in focus, through Accessibility. [connection] exists only from Android 13 on. */
@@ -22,14 +23,7 @@ class NodeField(
     }
 
     override fun read(): FieldText? {
-        if (!node.refresh()) return null
-        return fieldText(
-            node.text?.toString(),
-            node.hintText?.toString(),
-            node.isShowingHintText,
-            node.textSelectionStart,
-            node.textSelectionEnd,
-        )
+        return if (node.refresh()) node.fieldText() else null
     }
 
     override fun insertAtCursor(text: String): Boolean =
@@ -67,14 +61,19 @@ class NodeField(
     override fun inFocus(): Boolean = node.refresh() && hasFocus()
 }
 
-/** [editorInputType] is what the app told the keyboard about this field, when Android tells it. */
-fun AccessibilityNodeInfo.toFocusedField(editorInputType: Int?) = FocusedField(
+/** What the field showed when this node was made or refreshed. */
+fun AccessibilityNodeInfo.fieldText(): FieldText? =
+    fieldText(text?.toString(), hintText?.toString(), isShowingHintText, textSelectionStart, textSelectionEnd)
+
+/** [editorInputType] and [editorImeOptions] are what the app told the keyboard about this field, when Android tells it. */
+fun AccessibilityNodeInfo.toFocusedField(editorInputType: Int?, editorImeOptions: Int? = null) = FocusedField(
     app = packageName?.toString().orEmpty(),
     password = isPassword,
     sensitive = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && isAccessibilityDataSensitive,
     editable = isEditable,
     inputType = inputType,
     editorInputType = editorInputType,
+    noLearning = (editorImeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0,
 )
 
 fun AccessibilityNodeInfo.isFocusedField(): Boolean = isFocused && isEditable

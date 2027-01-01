@@ -35,6 +35,8 @@ import io.github.marciorf.openmic.field.focusedFieldInside
 import io.github.marciorf.openmic.field.insert
 import io.github.marciorf.openmic.field.isFocusedField
 import io.github.marciorf.openmic.field.toFocusedField
+import io.github.marciorf.openmic.observation.Learning
+import io.github.marciorf.openmic.observation.NodeObservation
 import io.github.marciorf.openmic.widget.Widget
 import io.github.marciorf.openmic.widget.WidgetListener
 import io.github.marciorf.openmic.widget.WidgetState
@@ -55,9 +57,9 @@ import kotlinx.coroutines.launch
 
 /**
  * The Accessibility Service: it shows the FAB while the keyboard is open, and
- * puts the text of a Ditado in the field in focus. The decisions are in the
- * packages `field`, `dictation` and `widget`; this class only connects them to
- * Android.
+ * puts the text of a Ditado in the field in focus, where it then looks for a
+ * Termo aprendido. The decisions are in the packages `field`, `dictation`,
+ * `observation` and `widget`; this class only connects them to Android.
  */
 class FieldService : AccessibilityService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -74,6 +76,9 @@ class FieldService : AccessibilityService() {
     /** Null until [CoreService] is there. It ends with this service, and a Ditado in progress is then cancelled. */
     private var dictation: Dictation? = null
     private var core: CoreService? = null
+
+    /** Null until [CoreService] is there. */
+    private var learning: Learning? = null
     private val clipboard by lazy { TextClipboard(this) }
 
     /** Keeps the core loaded also without a screen, and after the phone restarts. */
@@ -144,8 +149,10 @@ class FieldService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         dictation?.close()
+        learning?.close()
         scope.cancel()
         dictation = null
+        learning = null
         core = null
         unbindService(connection)
         window?.show(Widget.Hidden(Fab.Reason.SERVICE_OFF))
@@ -170,6 +177,7 @@ class FieldService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) {
             follower?.onTextChanged()
+            learning?.onChange()
             return
         }
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED) lastFocused = event.source
@@ -202,6 +210,7 @@ class FieldService : AccessibilityService() {
         val node = if (keyboard == null) null else fieldInFocus()
         app = node?.packageName
         resting?.update(keyboard, node?.toFocusedField(editorInputType(node)), window.screen().top)
+        learning?.onChange()
     }
 
     private fun onFab(now: Fab) {
@@ -235,9 +244,11 @@ class FieldService : AccessibilityService() {
     private fun focusedAt(node: AccessibilityNodeInfo): FocusedField? =
         if (fieldInFocus() == node && node.refresh()) node.toFocusedField(editorInputType(node)) else null
 
-    private fun editorInputType(node: AccessibilityNodeInfo): Int? {
+    private fun editorInputType(node: AccessibilityNodeInfo): Int? = editorInfo(node)?.inputType
+
+    private fun editorInfo(node: AccessibilityNodeInfo): EditorInfo? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
-        return editor(node)?.currentInputEditorInfo?.inputType
+        return editor(node)?.currentInputEditorInfo
     }
 
     /** The input of the app of [node], and not one that another app left behind. */
@@ -248,10 +259,17 @@ class FieldService : AccessibilityService() {
 
     private fun connectDictation(core: CoreService) {
         val sounds = AndroidSounds(scope) { AppLog.warning(it) }
-        val platform = AndroidDictation(this, core::hasKey, core.groqKey::onRefused, ::originField, clipboard, core.options::hasSounds, sounds)
+        val learning = Learning(scope, SinceBoot, { operation, input -> core.call(operation, input) }, { core.dictionary.reload() }) { AppLog.info(it) }
+        val findField = {
+            // A Ditado starts, and its text may go to the same field.
+            learning.onDitado()
+            originField()
+        }
+        val platform = AndroidDictation(this, core::hasKey, core.groqKey::onRefused, findField, clipboard, core.options::hasSounds, sounds)
         val dictation = Dictation(scope, platform, core.recorder, core.speechToText, SinceBoot) { AppLog.info(it) }
         this.dictation = dictation
         this.core = core
+        this.learning = learning
         refreshFab()
         scope.launch { core.fabHeight.current.collect { resting?.onHeight(it) } }
         scope.launch {
@@ -277,10 +295,11 @@ class FieldService : AccessibilityService() {
     private fun originField(): OriginField? {
         val node = fieldInFocus() ?: return null
         val origin = inputFocus(node)
+        val hasFocus = { fieldInFocus()?.let(::inputFocus)?.isStillIn(origin) == true }
         val field = NodeField(
             node,
             clipboard,
-            hasFocus = { fieldInFocus()?.let(::inputFocus)?.isStillIn(origin) == true },
+            hasFocus,
             editorInputType = { editorInputType(node) },
         ) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) null else editor(node)?.currentInputConnection
@@ -288,7 +307,13 @@ class FieldService : AccessibilityService() {
         return object : OriginField {
             override fun isSecret() = field.secret()
 
-            override suspend fun insert(text: String) = insertIn(node, field, text)
+            override suspend fun insert(text: String): Boolean {
+                // Also another try of an older Ditado, which starts without looking for the field.
+                learning?.onDitado()
+                val isIn = insertIn(node, field, text)
+                if (isIn) learning?.start(text, NodeObservation(node, hasFocus) { editorInfo(node) })
+                return isIn
+            }
         }
     }
 

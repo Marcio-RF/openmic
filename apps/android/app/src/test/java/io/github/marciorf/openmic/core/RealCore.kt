@@ -29,14 +29,15 @@ class Documents : StoragePort {
 /** 2026-01-02 03:04:05 UTC. */
 const val NOW = 1_767_323_045_000
 
-/** Runs the [test] with the core that goes in the app, on a phone in Portuguese and without a network. */
+/** Runs the [test] with the core that goes in the app, on a phone in Portuguese and without a network, unless [send] answers. */
 fun withRealCore(
     documents: Documents,
     limit: Duration = 10.seconds,
+    send: (HttpRequest) -> HttpResult = { HttpResult.NetworkError },
     test: suspend CoroutineScope.(Core) -> Unit,
 ) = runBlocking {
     val http = object : HttpPort {
-        override suspend fun send(request: HttpRequest) = HttpResult.NetworkError
+        override suspend fun send(request: HttpRequest) = send(request)
     }
     Core.load(coreBundle, Ports(http, documents, { NOW }, { "pt-BR" })).use { core ->
         withTimeout(limit) { coroutineScope { test(core) } }
