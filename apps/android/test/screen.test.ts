@@ -5,6 +5,7 @@ import {
   judgeKey,
   nextOf,
   nodesOf,
+  ownerOf,
   pageOf,
   textsOf,
   wholeOf,
@@ -50,6 +51,18 @@ test.each([
   ["Chave salva, com final 9Xk2.", "Chave salva, com final ****."],
 ])("the end of a saved key is hidden: %s", (text, hidden) => {
   expect(textsOf(screen(node({ text })))).toEqual([hidden]);
+});
+
+test("a dialog of Android says what it is, and another app only its name", () => {
+  const dialog = [
+    node({ package: "android", text: "System UI isn't responding" }),
+    node({ package: "android", text: "Wait" }),
+  ];
+  expect(ownerOf(screen(...dialog))).toBe(
+    "android, with: System UI isn't responding | Wait",
+  );
+  const other = node({ package: "com.example.notes", text: "private" });
+  expect(ownerOf(screen(other))).toBe("com.example.notes");
 });
 
 test.each([
@@ -108,6 +121,14 @@ test("the page and the first closed section are found by their tags, in any lang
     bottom: 2337,
   });
   expect(closedSectionOf(nodes)?.bounds.top).toBe(500);
+});
+
+test("a closed section that the edge of the page cuts waits for the next screen", () => {
+  const nodes = screen(
+    node({ "resource-id": "settings-page", bounds: "[0,100][1080,1100]" }),
+    node({ "resource-id": "section-closed", bounds: "[42,1090][1038,1100]" }),
+  );
+  expect(closedSectionOf(wholeOf(nodes))).toBeUndefined();
 });
 
 test("without a closed section, there is none to open", () => {

@@ -106,12 +106,24 @@ export const textsOf = (nodes: Node[]) =>
     .map((text) => text.replace(SAVED_KEY, "$1 ****"));
 
 /**
+ * Who has the screen, for when it is not the app. A dialog of Android, such as the
+ * one about another app that does not respond, covers the app: only its texts
+ * tell which one it is.
+ */
+export function ownerOf(nodes: Node[]): string {
+  const owner = nodes[0]?.app ?? "";
+  if (owner !== "android") return owner;
+  return `${owner}, with: ${textsOf(nodes).join(" | ")}`;
+}
+
+/**
  * Whether the tree gives away what was typed in the field of the key.
  *
  * `not typed`: the field does not have as many characters as were typed, so
  * nothing can be said. `adb shell input text` loses some when the app is slow.
  *
- * `typed` has only digits, because no text of the app has four of them in a row.
+ * `typed` has only digits, because the only four in a row that the app shows are
+ * the year of a Ditado in the Histórico, which `typed` does not have.
  */
 export function judgeKey(
   nodes: Node[],

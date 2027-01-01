@@ -1,13 +1,16 @@
-// Installs the dev APK on the emulator that is open, opens every section of the
-// settings, prints their texts, and types an invented key in the field of the key:
+// Installs the dev APK on the emulator that is open, stores invented documents in
+// it, opens every section of the settings, prints their texts, and types an
+// invented key in the field of the key:
 //   pnpm --filter @openmic/android dev-check [emulator-5554]
 //
-// Then it opens the app by its icon, as in a new install, and looks at the first
-// two steps of the first use. The others wait for a key that works.
+// Then it deletes the documents and opens the app by its icon, as in a new
+// install, and looks at the first two steps of the first use. The others wait for
+// a key that works.
 //
-// It fails if the app crashes or stops responding, or if the accessibility tree,
-// which every accessibility service gets, has what was typed, or if the first use
-// does not open or goes on without a key.
+// It fails if the app crashes or stops responding, if the settings do not show
+// what is in the documents, if the accessibility tree, which every accessibility
+// service gets, has what was typed, or if the first use does not open or goes on
+// without a key.
 //
 // It only commands an emulator: see `adb.ts`. It neither builds the APK nor
 // opens the emulator, because this PC has no memory for Gradle and an emulator
@@ -16,20 +19,25 @@
 // It finds the sections by themselves, with no list of them: `SettingsPage.kt`
 // marks each one, and whether it is open. It touches nothing else in them.
 //
-// The key is never saved, and the field is empty again at the end. The options of
-// the app on that emulator go back to those of a new install.
+// The key is never saved, and the field is empty again at the end. The app on that
+// emulator loses its options, Histórico and Dicionário. Stopping it also turns its
+// Accessibility Service off. The dialogs of Android about apps that crash or do
+// not respond stay hidden there: they would cover the app, and the log has it all.
 import { existsSync } from "node:fs";
+import { freemem } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { connect, openEmulator } from "./adb.ts";
 import { newerThan } from "./apk.ts";
-import { newCrashes } from "./crashes.ts";
+import { isNoResponse, newCrashes } from "./crashes.ts";
+import { inventedDocuments, notShown } from "./documents.ts";
 import {
   closedSectionOf,
   joined,
   judgeKey,
   nextOf,
   nodesOf,
+  ownerOf,
   pageOf,
   textsOf,
   wholeOf,
@@ -40,8 +48,8 @@ const APP = "io.github.marciorf.openmic.dev";
 const SETTINGS = `${APP}/io.github.marciorf.openmic.settings.SettingsActivity`;
 /** As `SettingsActivity` has it: opens the settings on the field of the key. */
 const ON_THE_KEY = "io.github.marciorf.openmic.GROQ_KEY";
-/** Where the app keeps whether the first use is done. */
-const OPTIONS = "files/documents/settings.json";
+/** Where the app keeps its documents, as `CoreService.kt` has it. */
+const DOCUMENTS = "files/documents";
 /** Not a key, and only digits: see `judgeKey`. */
 const TYPED = "493817265049";
 const DELETE = "67";
@@ -81,12 +89,19 @@ async function check(serial: string) {
   const adb = connect(serial);
   const shell = (...args: string[]) => adb(["shell", ...args]);
 
-  // While it is busy after its start, Android says that apps do not respond.
+  const loadNow = () => parseFloat(shell("cat", "/proc/loadavg"));
+  await until(
+    600,
+    "The emulator did not start",
+    () => shell("getprop", "sys.boot_completed").trim() === "1" || undefined,
+  );
+  // While it is busy after its start, Android says that apps do not respond, even
+  // its own. An app that does not respond still gets to the log, which is read.
+  shell("settings", "put", "global", "hide_error_dialogs", "1");
   let tries = 0;
-  await until(600, "The emulator was not ready", () => {
-    const hasStarted = shell("getprop", "sys.boot_completed").trim() === "1";
-    const load = parseFloat(shell("cat", "/proc/loadavg"));
-    if (hasStarted && load < 7) return true;
+  await until(1_200, "The load of the emulator did not fall", () => {
+    const load = loadNow();
+    if (load < 7) return true;
     if (tries++ % 15 === 0)
       say(
         `Waiting for the emulator, whose load has to fall to 7: ${String(load)}.`,
@@ -102,17 +117,31 @@ async function check(serial: string) {
 
   say(`Installing the APK on ${serial}.`);
   adb(["install", "-r", apk]);
-  // Otherwise the first use would not open by itself again.
-  shell("run-as", APP, "rm", "-f", OPTIONS);
+  // By the clock of the emulator, which may not be that of this PC.
+  const documents = inventedDocuments(
+    Number(shell("date", "+%s").trim()) * 1_000,
+  );
+  // The app is not stopped, which would turn its Accessibility Service off, and a
+  // crash of that service counts. It reads the documents when a screen opens.
+  shell("run-as", APP, "mkdir", "-p", DOCUMENTS);
+  for (const [name, document] of Object.entries(documents)) {
+    // No shell on the way changes base64.
+    const content = Buffer.from(JSON.stringify(document)).toString("base64");
+    const store = `echo ${content} | base64 -d > ${DOCUMENTS}/${name}.json`;
+    shell("run-as", APP, "sh", "-c", `'${store}'`);
+  }
   // Otherwise the question of Android covers the settings.
   shell("pm", "grant", APP, "android.permission.POST_NOTIFICATIONS");
 
   const failIfCrashed = () => {
     const crashes = newCrashes(before, events(), APP);
-    if (crashes.length > 0)
-      throw new Error(
-        `The app crashed or stopped responding:\n${crashes.join("\n")}`,
+    if (crashes.length === 0) return;
+    const lines = [`The app crashed or stopped responding:`, ...crashes];
+    if (crashes.some(isNoResponse))
+      lines.push(
+        `The load of the emulator is ${String(loadNow())}, and this PC has ${String(Math.round(freemem() / 1024 ** 2))} MB of free memory. If it is busy, that may be the cause: try again.`,
       );
+    throw new Error(lines.join("\n"));
   };
   /**
    * Never during a Ditado: `uiautomator dump` restarts the Accessibility
@@ -123,8 +152,7 @@ async function check(serial: string) {
     failIfCrashed();
     const nodes = nodesOf(adb(["exec-out", "uiautomator", "dump", "/dev/tty"]));
     if (nodes?.some((node) => node.app === APP) && isOpen(nodes)) return nodes;
-    if (nodes)
-      say(`Waiting for the app: the screen is of ${nodes[0]?.app ?? ""}.`);
+    if (nodes) say(`Waiting for the app: the screen is of ${ownerOf(nodes)}.`);
     return undefined;
   };
   const readSettings = (): Node[] | undefined => readScreen(pageOf);
@@ -141,7 +169,8 @@ async function check(serial: string) {
         "The settings could not be read",
         readSettings,
       );
-      const closed = closedSectionOf(nodes);
+      // Where the edge of the page cuts its title, a touch may not get to it.
+      const closed = closedSectionOf(wholeOf(nodes));
       if (closed) {
         const { left, top, right, bottom } = closed.bounds;
         const place = JSON.stringify(closed.bounds);
@@ -191,6 +220,11 @@ async function check(serial: string) {
   });
   const page = await readPage();
   console.log(`\n=== settings ===\n${page.join("\n")}\n`);
+  const missing = notShown(page, documents);
+  if (missing.length > 0)
+    throw new Error(
+      `The settings do not show what is stored:\n${missing.join("\n")}`,
+    );
 
   // The keyboard and what opens with it may cover some texts, so only now.
   shell("am", "start", "-W", "-n", SETTINGS, "-a", ON_THE_KEY);
@@ -224,6 +258,10 @@ async function check(serial: string) {
     empty();
   }
   say("The accessibility tree does not have the key that was typed.");
+
+  // As in a new install. Stopped, because it also has the options in memory.
+  shell("am", "force-stop", APP);
+  shell("run-as", APP, "rm", "-rf", DOCUMENTS);
 
   // As the icon of the app does. Any other intent opens the settings, as above.
   const icon = ["-a", "android.intent.action.MAIN", "-c", LAUNCHER];

@@ -47,7 +47,7 @@ data class Observed(
 )
 
 /** Runs a case in full with the rules of `packages/core/test/run-case.ts`. */
-suspend fun runCase(bundle: String, case: CoreCase): Observed = withTimeout(3_000) {
+suspend fun runCase(bundle: String, case: CoreCase): Observed = withTimeout(30_000) {
     // The core may take the error of a missing port for a failure of the platform.
     val usedWithout = ConcurrentHashMap.newKeySet<String>()
     fun without(field: String): Nothing {

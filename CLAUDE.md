@@ -34,7 +34,7 @@ JUnit covers plain Kotlin only. After changing a screen or a service of `apps/an
 
 1. With the emulator closed, build the dev APK: `pnpm turbo run build --filter=@openmic/android`.
 2. Open the emulator, as below.
-3. `pnpm --filter @openmic/android dev-check` installs that APK, prints the texts of the settings and of the start of the first use, and fails if the app crashes, if the accessibility tree has the key that it types, or if the first use does not open or lets you past the key step without a key. It deletes the options of the dev app. It only commands an emulator, also with a phone connected.
+3. `pnpm --filter @openmic/android dev-check` installs that APK, stores an invented Histórico, Dicionário and options in it, prints the texts of the settings and of the start of the first use, and fails if the app crashes or stops responding, if the settings do not show what is stored, if the accessibility tree has the key that it types, or if the first use does not open or lets you past the key step without a key. It deletes the Histórico, the Dicionário and the options of the dev app, and turns its Accessibility Service off. It only commands an emulator, also with a phone connected.
 
 It does not reach the Accessibility Service, the FAB or a Ditado: look at those yourself, with `adb logcat -s OpenMic`.
 

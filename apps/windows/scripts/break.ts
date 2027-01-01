@@ -30,7 +30,9 @@
 // only prints the names of all the tests with `--reporter=verbose`.
 //
 // A break may take away the end of a loop. One that takes much longer than the
-// first run is stopped, and counts as not caught.
+// first run is stopped, and counts as not caught. So does one that ends the
+// process of the tests, such as by a stack overflow: no test says why it failed.
+// To see it fail on an assertion, run only the test of that rule.
 //
 // It works in a copy, with what is not committed too, and deletes it at the end.
 // The first run has nothing broken and must pass. A break only counts as caught
@@ -207,6 +209,16 @@ function failedTests(output: string): Map<string, string> {
   return failed;
 }
 
+/**
+ * How the process of the tests ended, if it was not by itself: of Gradle and of
+ * cargo, which only says this when it is not the exit of a test that failed.
+ */
+const processEnd = (output: string): string | undefined =>
+  /Process 'Gradle Test Executor \d+' finished with (.+)/.exec(output)?.[1] ??
+  /^error: test failed.*\s+Caused by:\s+process didn't exit successfully: .*` \((.+)\)$/m.exec(
+    output,
+  )?.[1];
+
 function passedTests(output: string): string[] {
   const names = [
     // Without the time that it took.
@@ -281,7 +293,12 @@ try {
     const isCaught = !isGood && failed.size > 0;
     if (!isCaught) missed++;
     for (const test of failed.keys()) neverFailed.delete(test);
-    console.log(`${isCaught ? "Caught" : "NOT CAUGHT"}: ${name}`);
+    const end = isGood || isCaught ? undefined : processEnd(output);
+    console.log(
+      end === undefined
+        ? `${isCaught ? "Caught" : "NOT CAUGHT"}: ${name}`
+        : `ENDED THE TESTS, not caught: ${name}\n  ${end}`,
+    );
     for (const [test, reason] of failed) {
       console.log(`  ${test}`);
       if (reason) console.log(short(reason).replace(/^/gm, "    "));

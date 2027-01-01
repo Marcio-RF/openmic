@@ -94,6 +94,10 @@ const SETTINGS: DocumentDefinition<StoredSettings> = {
   // old version, and change them by hand. They pass without that, through the
   // migration, so no test tells. Keep one case from each old version.
   //   grep -rnE '"?version"?: <old>' packages/core/cases packages/core/wire apps/windows/test
+  // It finds `general-section.test.tsx` of `apps/windows` too. It does not find
+  // the settings without a version: `expect` of the cases, `test/settings.test.ts`
+  // here, and `wire/settings.json` of `apps/windows`. Then run the tests of the
+  // core and of both apps, and `check:rust`.
   migrations: [
     // There were no Idiomas do usuário.
     (data) =>

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { newCrashes } from "../scripts/crashes.ts";
+import { isNoResponse, newCrashes } from "../scripts/crashes.ts";
 
 const APP = "io.github.marciorf.openmic.dev";
 const crash = (time: string, process: string) =>
@@ -16,6 +16,11 @@ test("a crash of the app in this run counts", () => {
 
 test("the app not responding counts", () => {
   expect(newCrashes(log(), log(anr(APP)), APP)).toEqual([anr(APP)]);
+});
+
+test("only the line of an app that does not respond is one", () => {
+  expect(isNoResponse(anr(APP))).toBe(true);
+  expect(isNoResponse(crash("10:00:02.000", APP))).toBe(false);
 });
 
 test("a crash in another process of the app counts", () => {
