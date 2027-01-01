@@ -15,7 +15,8 @@
     "build": "node build.ts",
     "lint": "eslint .",
     "typecheck": "tsc -p src && tsc -p .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "released": "node scripts/released.ts"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
