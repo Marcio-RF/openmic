@@ -4,21 +4,182 @@ OpenMic is a free, open source dictation app for Windows and Android. You speak,
 and the text appears in the field you were in. It uses your own Groq API key:
 there is no OpenMic server, no account and no telemetry.
 
-**Status:** early development. There is nothing to install yet.
+- On Windows, tap Ctrl+Win to start and again to finish, or hold it while you
+  speak.
+- On Android, touch the FAB, a round button that shows above the keyboard, in
+  any app.
+- The text comes with punctuation, and without hesitations and repetitions. It
+  is never translated.
+- A dictionary keeps your names and terms. It also learns when you correct a
+  word that you just dictated.
+- If something fails, your speech is kept, to try again.
+
+OpenMic is in its first versions, `0.x`, which are for testing. If the
+[Releases page](https://github.com/Marcio-RF/openmic/releases) is empty, the
+first one is not out yet. The app is in Brazilian Portuguese and in English, and
+follows the language of the system.
+
+## Install
+
+Get the files only from the
+[Releases page](https://github.com/Marcio-RF/openmic/releases). Each release has
+the full steps, in English and in Portuguese, also for the warnings below and
+for updates. They are in [`docs/install-notes.md`](docs/install-notes.md) too.
+
+### On Windows
+
+You need Windows 10 22H2 or newer, or Windows 11, on a 64-bit Intel or AMD PC.
+
+1. Download the `.exe` file and open it. It installs only for your user, without
+   an administrator.
+2. The app has no paid code signature, so Windows may say that it protected your
+   PC. Click "More info" and then "Run anyway".
+3. Click the icon of OpenMic near the clock, paste
+   [your Groq key](#create-your-groq-key) and choose **Save and check**.
+4. Put the cursor in a text field, tap Ctrl+Win, speak, and tap again.
+
+### On Android
+
+You need Android 8 or newer.
+
+1. Download the `.apk` file with the browser of the phone, and open it.
+2. Play Protect may block it, because OpenMic uses Accessibility and does not
+   come from Google Play. The
+   [install notes](docs/install-notes.md#if-play-protect-blocks-the-apk) say how
+   to go on, and to turn the scan on again after that.
+3. Open OpenMic and follow its six steps: your Groq key, the microphone, the
+   Accessibility Service, the main language and the history.
+4. Touch a text field, touch the FAB, speak, and touch it again.
+
+### To uninstall
+
+On Android, this deletes everything that the app stored. On Windows, the
+uninstaller asks whether to delete the application data, and your key stays in
+Credential Manager, under "Windows Credentials", as
+`groq-api-key.io.github.marciorf.openmic`: remove it there. To cancel a key for
+good, delete it in [your Groq account](https://console.groq.com/keys).
+
+## Create your Groq key
+
+Groq is the company that turns your speech into text. Its
+[free tier](https://console.groq.com/docs/billing-faqs) is enough to start.
+
+1. Open [console.groq.com/keys](https://console.groq.com/keys), and sign in or
+   create an account.
+2. Choose "Create API Key" and give it a name, such as OpenMic.
+3. Copy the whole key before you close that window: Groq may not show it again.
+4. Paste it in OpenMic and choose **Save and check**. It has to say **The key
+   works.**
+
+The key is like a password: do not share it. OpenMic keeps it in Windows
+Credential Manager, or encrypted on the phone, sends it only to Groq, and never
+shows more than its last 4 characters again.
+
+## What Groq does with your audio and text
+
+The app says this next to the field of the key:
+
+> Your audio and your text are sent to Groq with your key. By default Groq does not keep them, but it may retain them for up to 30 days to investigate failures or abuse. You can turn this off in your account.
+
+- You turn it off in [Data Controls](https://console.groq.com/settings/data-controls),
+  with "Zero Data Retention". Groq explains it in
+  [Your Data](https://console.groq.com/docs/your-data), which also says that what
+  it retains is stored in the United States.
+- The audio of each dictation goes to Groq, and then the text that was heard, to
+  be cleaned up. The spellings of the most recent terms of your dictionary go
+  with them.
+- Nothing goes to us. The app also reads a public file of this repository, with
+  the models to use. That request goes to GitHub, without your key.
+- The history stays on the device: the last 50 dictations, for up to 7 days. You
+  can turn it off.
+
+## Verified devices
+
+What people checked by hand until January 2027, with development versions:
+
+| System  | Verified                                  | Not verified                                                        |
+| ------- | ----------------------------------------- | ------------------------------------------------------------------- |
+| Windows | Windows 10 22H2, on one PC                | Windows 11                                                          |
+| Android | Android 17, on one Galaxy S23+ (SM-S916B) | Every other phone, and older versions: the app accepts Android 8 on |
+
+- Windows apps: Chrome, Firefox, WhatsApp, Notepad and VS Code. Word and
+  Windows Terminal are not verified.
+- Android apps: WhatsApp, Chrome, Gmail, Samsung Notes and Instagram.
+- Languages: Brazilian Portuguese and English. You can choose any other
+  language of Whisper, and the app marks it as **not verified**.
+
+"Not verified" means that nobody tried, and not that it fails. If you try one,
+[tell us](https://github.com/Marcio-RF/openmic/issues) how it went.
+
+## Known limitations
+
+### Groq
+
+- OpenMic needs the internet, and Groq has limits of use. One free key that we
+  looked at had 100 requests per day and 10 per minute for each transcription
+  model. Yours may be different: see
+  [your limits](https://console.groq.com/settings/limits). They are
+  [for the whole account](https://console.groq.com/docs/rate-limits), so your PC
+  and your phone share them. A dictation takes one request or more.
+- The cleanup of the text has its own limits. Without it, the text goes in as it
+  was heard, with a notice.
+- Groq can retire a model with little warning. The app then uses a reserve one,
+  and gets the new models from this repository, without an update.
+
+### Dictation
+
+- One language per dictation, and 5 minutes at most.
+- A short word in a low voice may end in **Nothing heard**, and a noise may
+  become a text that nobody said.
+- Only the audio of the last failure is kept, and it is lost if the app closes.
+- OpenMic only learns from your corrections where the app lets the field be
+  read, and not near the end of a very long text.
+
+### Windows
+
+- In windows that run as administrator, Ctrl+Win does nothing. The text goes to
+  the clipboard, for you to paste.
+- Some terminals, such as Git Bash, also get the text only in the clipboard.
+- Smart App Control, in Windows 11, can block the app, and there is no exception
+  for a single app. We do not recommend turning it off for OpenMic.
+- The history is a plain text file. Another program open in your account could
+  read it.
+
+### Android
+
+- Some bank apps may not open while the Accessibility Service of OpenMic is
+  on. We do not know for sure why: it may be that they refuse any service of
+  this kind from outside Google Play. Turn the service off to use them, and the
+  FAB stays hidden until you turn it on again. The volume keys can do both, as
+  the app explains:
+
+  > In the Accessibility settings, open the page of OpenMic, touch “OpenMic shortcut” and choose the volume keys. Then hold both volume keys for a few seconds, either to turn the service off or to turn it on. The names of the menus vary with the phone.
+
+- With [Advanced Protection](https://support.google.com/android/answer/16339980)
+  on, Android does not let you install OpenMic. There is no way around it.
+- During 2027, Google will ask for
+  [verified developers](https://developer.android.com/developer-verification) in
+  apps from outside stores too. The steps to install may change.
+- The FAB does not show in password fields, nor where Android does not say what
+  kind of field it is, as in some games. Before Android 13, this is more common.
+- What you had copied before a dictation may be lost.
 
 ## Repository
 
-| Path                  | What it is                                                 |
-| --------------------- | ---------------------------------------------------------- |
-| `apps/android`        | The Android app: Kotlin, with screens in Jetpack Compose   |
-| `apps/windows`        | The Windows app: Tauri v2, with React in `src`             |
-| `packages/core`       | The product rules, in pure TypeScript, shared by both apps |
-| `models.v1.json`      | The models, prompts and parameters that the apps use       |
-| `tools/fake-groq`     | A fake Groq, for the Android app on an emulator            |
-| `tools/groq-risk`     | A local check of how Groq's transcription behaves          |
-| `tools/limpeza-check` | A local check of the quality of the cleanup of the text    |
-| `docs/adr`            | Architecture decisions (in Portuguese)                     |
-| `GLOSSARY.md`         | The project's vocabulary (in Portuguese)                   |
+| Path                    | What it is                                                                                |
+| ----------------------- | ----------------------------------------------------------------------------------------- |
+| `apps/android`          | The Android app: Kotlin, with screens in Jetpack Compose                                  |
+| `apps/windows`          | The Windows app: Tauri v2, with React in `src`                                            |
+| `packages/core`         | The product rules, in pure TypeScript, shared by both apps                                |
+| `models.v1.json`        | The models, prompts and parameters that the apps use                                      |
+| `tools/fake-groq`       | A fake Groq, for the Android app on an emulator                                           |
+| `tools/groq-risk`       | A local check of how Groq's transcription behaves                                         |
+| `tools/limpeza-check`   | A local check of the quality of the cleanup of the text                                   |
+| `tools/docs-check`      | Tests: the texts of the apps quoted in this file, in the roteiro and in the install notes |
+| `docs/install-notes.md` | The notes in the body of each release, in English and Portuguese                          |
+| `docs/roteiro`          | What a person checks before a release (in Portuguese)                                     |
+| `docs/adr`              | Architecture decisions (in Portuguese)                                                    |
+| `GLOSSARY.md`           | The project's vocabulary (in Portuguese)                                                  |
 
 ## Development
 
