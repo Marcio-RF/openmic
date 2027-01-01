@@ -116,9 +116,21 @@ fun lookAt(field: FocusedField, ownApp: String, read: () -> FieldText?): Look = 
  * which comes at once in a field that was still, and without them it looks
  * only now and then.
  */
-class Observation(private val insertedText: String, private val field: ObservedField, private val clock: TimeSource) {
+class Observation(
+    private val insertedText: String,
+    private val field: ObservedField,
+    private val clock: TimeSource,
+    /** What the field showed before the Ditado, which may have been its hint. Null when it is not known. */
+    private val textBeforeDitado: String? = null,
+) {
     private val changes = Channel<Unit>(Channel.CONFLATED)
     private var texts: Texts? = null
+
+    /** The last one that the field gave. */
+    private var previous: FieldText? = null
+
+    /** The hint of the field, when the app gives it as a text like any other. */
+    private var hint: String? = null
 
     /** The text of the field, or where the user is, may have changed. */
     fun onChange() {
@@ -133,7 +145,8 @@ class Observation(private val insertedText: String, private val field: ObservedF
                 is Look.Over -> return look.end
                 is Look.Text -> {
                     // A chat empties the field when the message goes. What comes next is another one.
-                    if (look.field.text.none(Char::isLetterOrDigit)) return FIELD_EMPTIED
+                    if (look.field.text.none(Char::isLetterOrDigit) || showsHint(look.field)) return FIELD_EMPTIED
+                    previous = look.field
                     val texts = texts ?: Texts(Part.around(insertedText, look.field), look.field.text, clock.markNow()).also { texts = it }
                     // So near the cut, each change takes letters out of the inserted text or puts them back, as a correction would.
                     if (look.field.mayBeCut && texts.reachEnd) return NOT_READABLE
@@ -148,12 +161,32 @@ class Observation(private val insertedText: String, private val field: ObservedF
         }
     }
 
+    /**
+     * Whether the field is empty, and [now] is only its hint. An app can give it as
+     * a text, without saying so: WhatsApp seems to. Two things tell it:
+     * - It was there before the Ditado, which took it away. A text would have stayed.
+     * - The cursor went back to the start, and no word is left of what was there.
+     */
+    private fun showsHint(now: FieldText): Boolean {
+        val previous = previous
+        if (previous == null) {
+            hint = textBeforeDitado?.takeIf { it !in now.text }
+            return false
+        }
+        return now.text == hint ||
+            now.selectionEnd == 0 && previous.selectionEnd != 0 && now.text.words().none(previous.text.words()::contains)
+    }
+
     /** What there is for the core after this [end], which can come from outside. */
     fun endedBy(end: End): Observed = when (end) {
         NOT_READABLE, SECRET_FIELD, NO_LEARNING, OWN_APP, SERVICE_OFF -> Observed(Outcome.DROPPED)
         else -> texts?.observed() ?: Observed(Outcome.UNCHANGED)
     }
 }
+
+private fun String.words() = split(NOT_IN_A_WORD).filter(String::isNotEmpty).toSet()
+
+private val NOT_IN_A_WORD = Regex("[^\\p{L}\\p{N}]+")
 
 /** What was seen in the field. */
 private class Texts(private val part: Part, text: String, now: TimeMark) {

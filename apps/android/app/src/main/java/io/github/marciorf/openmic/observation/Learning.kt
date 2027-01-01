@@ -35,10 +35,10 @@ class Learning(
 
     private var current: Current? = null
 
-    /** The [insertedText] of a Ditado is in the [field] since now. */
-    fun start(insertedText: String, field: ObservedField) {
+    /** The [insertedText] of a Ditado is in the [field] since now. [textBefore] is what the field showed before it, if it is known. */
+    fun start(insertedText: String, textBefore: String?, field: ObservedField) {
         onDitado()
-        val started = Current(insertedText, Observation(insertedText, field, clock))
+        val started = Current(insertedText, Observation(insertedText, field, clock, textBefore))
         current = started
         started.job = scope.launch {
             val end = try {

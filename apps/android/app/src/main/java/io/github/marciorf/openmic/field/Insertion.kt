@@ -54,6 +54,8 @@ data class Insertion(
     val tries: List<Try>,
     /** The text of the field afterwards. Null when it cannot be read. */
     val text: String?,
+    /** What the field showed before. Null when it cannot be read. */
+    val textBefore: String? = null,
 ) {
     /**
      * Whether the text is in the field, as far as can be known. If not, it has
@@ -116,7 +118,7 @@ suspend fun insert(text: String, field: EditableField): Insertion? {
         if (result != Insertion.Result.REFUSED && result != Insertion.Result.NO_EFFECT) break
     }
     if (field.secret()) return null
-    return Insertion(tries, field.read()?.text)
+    return Insertion(tries, field.read()?.text, before?.text)
 }
 
 /** Reads the field until the text shows up in it, because an app can take a moment to apply a change. Null when the field became secret. */

@@ -28,6 +28,7 @@ import io.github.marciorf.openmic.field.Bounds
 import io.github.marciorf.openmic.field.Fab
 import io.github.marciorf.openmic.field.FocusedField
 import io.github.marciorf.openmic.field.InputFocus
+import io.github.marciorf.openmic.field.Insertion
 import io.github.marciorf.openmic.field.NodeField
 import io.github.marciorf.openmic.field.RestingFab
 import io.github.marciorf.openmic.field.TextClipboard
@@ -310,9 +311,9 @@ class FieldService : AccessibilityService() {
             override suspend fun insert(text: String): Boolean {
                 // Also another try of an older Ditado, which starts without looking for the field.
                 learning?.onDitado()
-                val isIn = insertIn(node, field, text)
-                if (isIn) learning?.start(text, NodeObservation(node, packageName, hasFocus) { editorInfo(node) })
-                return isIn
+                val insertion = insertIn(node, field, text) ?: return false
+                learning?.start(text, insertion.textBefore, NodeObservation(node, packageName, hasFocus) { editorInfo(node) })
+                return true
             }
         }
     }
@@ -320,18 +321,18 @@ class FieldService : AccessibilityService() {
     private fun inputFocus(node: AccessibilityNodeInfo) =
         InputFocus(node, node.isEditable, inputs.takeIf { editorInputType(node) != null })
 
-    /** False when the text did not go in. */
-    private suspend fun insertIn(node: AccessibilityNodeInfo, field: NodeField, text: String): Boolean {
+    /** Null when the text did not go in. */
+    private suspend fun insertIn(node: AccessibilityNodeInfo, field: NodeField, text: String): Insertion? {
         follower?.forget()
         val result = insert(text, field)
         if (result == null) {
             AppLog.info("The insertion stopped: the field is secret")
-            return false
+            return null
         }
         val attempt = InsertionAttempt(node.packageName?.toString().orEmpty(), System.currentTimeMillis(), result)
         AppLog.info("$attempt")
         follower?.follow(attempt, field) { focusedAt(node) }
-        return result.wentIn
+        return result.takeIf { it.wentIn }
     }
 
     companion object {

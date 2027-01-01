@@ -36,7 +36,7 @@ class InsertionTest {
         val field = FakeField("Oi, tudo bem", cursor = 3)
 
         assertEquals(
-            Insertion(listOf(Try(AT_CURSOR, WORKED)), "Oi, até já. tudo bem"),
+            Insertion(listOf(Try(AT_CURSOR, WORKED)), "Oi, até já. tudo bem", textBefore = "Oi, tudo bem"),
             insert(" até já.", field),
         )
     }
@@ -48,7 +48,7 @@ class InsertionTest {
         }
 
         assertEquals(
-            Insertion(listOf(Try(AT_CURSOR, REFUSED), Try(REPLACE_TEXT, WORKED)), "Oi, até já. tudo bem"),
+            Insertion(listOf(Try(AT_CURSOR, REFUSED), Try(REPLACE_TEXT, WORKED)), "Oi, até já. tudo bem", textBefore = "Oi, tudo bem"),
             insert(" até já.", field),
         )
         assertEquals("the cursor is after the new text", 11, field.cursor)
@@ -63,7 +63,7 @@ class InsertionTest {
         }
 
         assertEquals(
-            Insertion(listOf(Try(AT_CURSOR, NO_EFFECT), Try(REPLACE_TEXT, NO_EFFECT), Try(PASTE, WORKED)), "Oi. Até já."),
+            Insertion(listOf(Try(AT_CURSOR, NO_EFFECT), Try(REPLACE_TEXT, NO_EFFECT), Try(PASTE, WORKED)), "Oi. Até já.", textBefore = "Oi"),
             insert(". Até já.", field),
         )
     }
@@ -81,7 +81,7 @@ class InsertionTest {
             }
         }
 
-        assertEquals(Insertion(listOf(Try(AT_CURSOR, WORKED)), "Oi. Até já."), insert(". Até já.", field))
+        assertEquals(Insertion(listOf(Try(AT_CURSOR, WORKED)), "Oi. Até já.", textBefore = "Oi"), insert(". Até já.", field))
     }
 
     @Test
@@ -101,7 +101,7 @@ class InsertionTest {
             override fun insertAtCursor(text: String) = type("•••")
         }
 
-        assertEquals(Insertion(listOf(Try(AT_CURSOR, UNCONFIRMED)), "Oi•••"), insert(" Até já.", field))
+        assertEquals(Insertion(listOf(Try(AT_CURSOR, UNCONFIRMED)), "Oi•••", textBefore = "Oi"), insert(" Até já.", field))
     }
 
     @Test
@@ -136,7 +136,7 @@ class InsertionTest {
         }
 
         assertEquals(
-            Insertion(listOf(Try(AT_CURSOR, NO_EFFECT), Try(REPLACE_TEXT, WORKED)), "Até já.Até já."),
+            Insertion(listOf(Try(AT_CURSOR, NO_EFFECT), Try(REPLACE_TEXT, WORKED)), "Até já.Até já.", textBefore = "Até já."),
             insert("Até já.", field),
         )
     }
@@ -175,7 +175,7 @@ class InsertionTest {
             override fun read() = if (reads++ == 0) super.read() else null
         }
 
-        assertEquals(Insertion(listOf(Try(AT_CURSOR, UNCONFIRMED)), null), insert(" Até já.", field))
+        assertEquals(Insertion(listOf(Try(AT_CURSOR, UNCONFIRMED)), null, textBefore = "Oi"), insert(" Até já.", field))
     }
 
     @Test

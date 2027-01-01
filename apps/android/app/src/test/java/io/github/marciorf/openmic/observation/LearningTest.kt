@@ -71,7 +71,7 @@ class LearningTest {
     @Test
     fun `a correction goes to the core when the field is left, and the Dicionário is read again`() = runTest {
         val learning = learning()
-        learning.start("Caelite, tudo", field)
+        learning.start("Caelite, tudo", null, field)
         learning.correct()
         assertEquals(emptyList<JsonElement>(), told)
 
@@ -91,9 +91,23 @@ class LearningTest {
     }
 
     @Test
+    fun `the hint that was in the field before the Ditado does not take the place of the correction`() = runTest {
+        val learning = learning()
+        learning.start("Caelite", "Mensagem", field)
+        learning.correct()
+
+        content = text("Mensagem")
+        learning.onChange()
+        delay(2_000)
+
+        assertEquals(listOf(correction("Caelite")), told)
+        assertEquals("Stopped looking at the field: FIELD_EMPTIED, CORRECTED", log.first())
+    }
+
+    @Test
     fun `another Ditado ends the observation at once, with what it has`() = runTest {
         val learning = learning()
-        learning.start("Caelite", field)
+        learning.start("Caelite", null, field)
         learning.correct()
 
         learning.onDitado()
@@ -110,12 +124,12 @@ class LearningTest {
     fun `a field is not read again after its observation ended, and does not end the next one`() = runTest {
         val learning = learning()
         var looks = 0
-        learning.start("Caelite") { content.also { looks++ } }
+        learning.start("Caelite", null) { content.also { looks++ } }
         delay(5_000)
 
         learning.onDitado()
         val before = looks
-        learning.start("Vortana") { text("Vortana") }
+        learning.start("Vortana", null) { text("Vortana") }
         content = Look.Over(End.FOCUS_LEFT)
         delay(5_000)
 
@@ -126,7 +140,7 @@ class LearningTest {
     @Test
     fun `another Ditado does not wait for a look that gets no answer`() = runTest {
         val learning = learning()
-        learning.start("Caelite") { CompletableDeferred<Look>().await() }
+        learning.start("Caelite", null) { CompletableDeferred<Look>().await() }
 
         learning.onDitado()
 
@@ -136,11 +150,11 @@ class LearningTest {
     @Test
     fun `a new insertion takes the place of the observation before it`() = runTest {
         val learning = learning()
-        learning.start("Caelite", field)
+        learning.start("Caelite", null, field)
         learning.correct()
 
         var looks = 0
-        learning.start("Vortana") { text("Vortana").also { looks++ } }
+        learning.start("Vortana", null) { text("Vortana").also { looks++ } }
         delay(5_000)
 
         assertEquals(listOf(correction("Caelite")), told)
@@ -150,7 +164,7 @@ class LearningTest {
     @Test
     fun `when the service stops, nothing goes to the core`() = runTest {
         val learning = learning()
-        learning.start("Caelite", field)
+        learning.start("Caelite", null, field)
         learning.correct()
 
         learning.close()
@@ -164,7 +178,7 @@ class LearningTest {
     fun `with nothing learned, the Dicionário is not read again`() = runTest {
         answer = { JsonArray(emptyList()) }
         val learning = learning()
-        learning.start("Caelite", field)
+        learning.start("Caelite", null, field)
         learning.correct()
         learning.onDitado()
 
@@ -176,15 +190,15 @@ class LearningTest {
     fun `a failure of the core or of a look does no harm, and the log does not repeat its message`() = runTest {
         answer = { throw IOException("no space for Kaelith") }
         val learning = learning()
-        learning.start("Caelite", field)
+        learning.start("Caelite", null, field)
         learning.correct()
         learning.onDitado()
         assertEquals("The correction could not be learned: IOException", log.last())
 
-        learning.start("Caelite") { throw IllegalStateException("Kaelith") }
+        learning.start("Caelite", null) { throw IllegalStateException("Kaelith") }
         assertEquals("The field could not be observed: IllegalStateException", log.last())
 
-        learning.start("Caelite", field)
+        learning.start("Caelite", null, field)
         learning.onDitado()
         assertTrue("$log", log.last().startsWith("Stopped looking at the field: ANOTHER_DITADO"))
     }
@@ -192,7 +206,7 @@ class LearningTest {
     @Test
     fun `with the real core, the Termo is in the settings as learned, and the log has no word of the text`() = CoreWithTerms.test { scope ->
         val learning = Learning(scope, TimeSource.Monotonic, call, { list.reload() }, log::add)
-        learning.start("Caelite", field)
+        learning.start("Caelite", null, field)
         delay(100)
         learning.correct()
         learning.onDitado()
@@ -222,7 +236,7 @@ class LearningTest {
             val learning = Learning(this, TimeSource.Monotonic, { operation, input -> core.call(operation, input) }, { learned.complete(Unit) }, log::add)
 
             speechToText.process(audio)
-            learning.start("Caelite", field)
+            learning.start("Caelite", null, field)
             delay(100)
             learning.correct()
             learning.onDitado()

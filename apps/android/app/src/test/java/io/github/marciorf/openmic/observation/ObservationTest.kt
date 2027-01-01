@@ -50,8 +50,9 @@ class ObservationTest {
         vararg steps: Pair<Long, Look>,
         sendsEvents: Boolean = true,
         inserted: String = "Caelite",
+        beforeDitado: String? = null,
     ): suspend () -> Pair<Ended, Corrected?> {
-        val observation = Observation(inserted, field, testTimeSource)
+        val observation = Observation(inserted, field, testTimeSource, beforeDitado)
         for ((at, content) in steps) {
             backgroundScope.launch {
                 delay(at)
@@ -69,9 +70,14 @@ class ObservationTest {
 
     private fun TestScope.fieldWith(before: String) = Field(this, text(before))
 
-    private fun observed(vararg steps: Pair<Long, Look>, sendsEvents: Boolean = true, before: String = BEFORE): Ended {
+    private fun observed(
+        vararg steps: Pair<Long, Look>,
+        sendsEvents: Boolean = true,
+        before: String = BEFORE,
+        beforeDitado: String? = null,
+    ): Ended {
         var ended: Ended? = null
-        runTest { ended = follow(fieldWith(before), *steps, sendsEvents = sendsEvents)().first }
+        runTest { ended = follow(fieldWith(before), *steps, sendsEvents = sendsEvents, beforeDitado = beforeDitado)().first }
         return checkNotNull(ended)
     }
 
@@ -144,6 +150,39 @@ class ObservationTest {
             val ended = observed(2_000L to text(AFTER), 5_000L to text(empty), 6_000L to text("Outra mensagem"))
             assertEquals(Ended(FIELD_EMPTIED, CORRECTED, AFTER, 5_000), ended)
         }
+    }
+
+    @Test
+    fun `a message that was sent tells what it had, when the field shows its hint as a text`() {
+        // The app does not say that it is a hint. Nor where the cursor is, in the first two.
+        for (cursor in listOf(-1, 8)) {
+            val ended = observed(2_000L to text(AFTER), 5_000L to text("Mensagem", cursor), beforeDitado = "Mensagem")
+            assertEquals("$cursor", Ended(FIELD_EMPTIED, CORRECTED, AFTER, 5_000), ended)
+        }
+        // There was a text before the Ditado, so the hint was never seen.
+        val ended = observed(2_000L to text(AFTER), 5_000L to text("Mensagem", 0), beforeDitado = "Oi, ")
+        assertEquals(Ended(FIELD_EMPTIED, CORRECTED, AFTER, 5_000), ended)
+    }
+
+    @Test
+    fun `to delete the whole word and write it again is not to send the message`() {
+        val ended = observed(2_000L to text("Oi, "), 5_000L to text(AFTER), 8_000L to left, beforeDitado = "Oi, ")
+        assertEquals(Ended(FOCUS_LEFT, CORRECTED, AFTER, 8_000), ended)
+    }
+
+    @Test
+    fun `another word in the place of the only one is a correction, wherever the cursor is`() {
+        for (cursor in listOf(-1, 3, 7)) {
+            val ended = observed(2_000L to text("Kaelith", cursor), 5_000L to left, before = "Caelite", beforeDitado = "")
+            assertEquals("$cursor", Ended(FOCUS_LEFT, CORRECTED, "Kaelith", 5_000), ended)
+        }
+        // Nor does a cursor that is always at the start say anything.
+        runTest {
+            val (ended) = follow(Field(this, text("Caelite", 0)), 2_000L to text("Kaelith", 0), 5_000L to left, beforeDitado = "")()
+            assertEquals(Ended(FOCUS_LEFT, CORRECTED, "Kaelith", 5_000), ended)
+        }
+        // With the cursor at the start, what it still has in common tells that it is no hint.
+        assertEquals(AFTER, observed(2_000L to text(AFTER, 0), 5_000L to left).now)
     }
 
     @Test
