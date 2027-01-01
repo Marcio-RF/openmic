@@ -40,7 +40,6 @@ import io.github.marciorf.openmic.languages.with
 import io.github.marciorf.openmic.languages.without
 import io.github.marciorf.openmic.options.Option
 import io.github.marciorf.openmic.options.OptionsState
-import java.util.Locale
 
 /** The Idiomas do usuário. */
 @Composable
@@ -165,7 +164,3 @@ fun languagesSummary(options: OptionsState): String = when (options) {
         options.settings.languages.joinToString { languageName(it, locale) }
     }
 }
-
-/** The language of the texts of the app, which the phone may not have as its first one. */
-@Composable
-fun appLocale(): Locale = Locale.forLanguageTag(stringResource(R.string.language_of_the_texts))

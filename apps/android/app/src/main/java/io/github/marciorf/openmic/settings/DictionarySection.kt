@@ -34,14 +34,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import io.github.marciorf.openmic.R
@@ -133,7 +130,7 @@ private fun DictionarySection(list: TermList, state: TermListState, files: Dicti
     val learned = remember(stored) { stored.recentlyLearned() }
     for (term in learned) TermRow(term, canChange, onEdit, onRemove)
 
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = appLocale()
     // Not in the thread of the screen, which shows the list from before meanwhile.
     val sorted by produceState(Sorted(emptyList(), emptyList()), stored, locale) {
         value = withContext(Dispatchers.Default) { Sorted(stored, stored.inOrderOf(locale)) }
@@ -318,9 +315,6 @@ private fun textOf(refused: ImportRefusal): String {
 @Composable
 private fun Buttons(content: @Composable () -> Unit) =
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) { content() }
-
-@Composable
-private fun Title(text: String) = Text(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
 
 @Composable
 private fun Good(text: String) = Text(text, color = MaterialTheme.colorScheme.primary)

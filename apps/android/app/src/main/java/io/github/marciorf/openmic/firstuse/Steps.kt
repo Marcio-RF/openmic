@@ -10,11 +10,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.marciorf.openmic.R
 import io.github.marciorf.openmic.groqkey.GroqKeyState
@@ -28,6 +25,7 @@ import io.github.marciorf.openmic.settings.Hint
 import io.github.marciorf.openmic.settings.HistoryConfirmation
 import io.github.marciorf.openmic.settings.Status
 import io.github.marciorf.openmic.settings.SwitchRow
+import io.github.marciorf.openmic.settings.Title
 import io.github.marciorf.openmic.settings.Warning
 import io.github.marciorf.openmic.settings.appLocale
 import io.github.marciorf.openmic.settings.label
@@ -136,7 +134,7 @@ fun DoneStep(granted: Set<Permission>) {
 }
 
 @Composable
-private fun Subtitle(text: String) = Text(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+private fun Subtitle(text: String) = Title(text, MaterialTheme.typography.titleMedium)
 
 @Composable
 private fun Granted() = Row(

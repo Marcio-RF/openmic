@@ -13,13 +13,22 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import io.github.marciorf.openmic.R
+import java.util.Locale
 
 // What the sections have in common.
+
+/** The language of the texts of the app, which the phone may not have as its first one. */
+@Composable
+fun appLocale(): Locale = Locale.forLanguageTag(stringResource(R.string.language_of_the_texts))
 
 /** The whole line is the switch. It shows [isOn], and not where the user moved it to. */
 @Composable
@@ -39,6 +48,11 @@ fun SwitchRow(label: String, isOn: Boolean, onChange: (Boolean) -> Unit, hint: S
         Switch(isOn, onCheckedChange = null)
     }
 }
+
+/** Of a part of a section. */
+@Composable
+fun Title(text: String, style: TextStyle = MaterialTheme.typography.titleSmall) =
+    Text(text, Modifier.semantics { heading() }, style = style)
 
 @Composable
 fun Hint(text: String) = Text(

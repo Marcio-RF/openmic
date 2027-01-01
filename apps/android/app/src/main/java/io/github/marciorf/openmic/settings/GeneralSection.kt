@@ -12,7 +12,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.marciorf.openmic.R
@@ -38,11 +37,7 @@ fun GeneralSection(
         if (options is OptionsState.Unreadable) Warning(stringResource(R.string.general_unreadable))
         if ((options as? OptionsState.Ready)?.failed == Option.SOUNDS) Warning(stringResource(R.string.general_failed))
     }
-    Text(
-        stringResource(R.string.permissions_title),
-        Modifier.semantics { heading() },
-        style = MaterialTheme.typography.titleSmall,
-    )
+    Title(stringResource(R.string.permissions_title))
     for (permission in Permission.entries) {
         PermissionRow(permission, permission in granted) { onPermission(permission) }
         Status { if (notOpened == permission) Warning(stringResource(R.string.permissions_not_opened)) }
