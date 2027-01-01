@@ -143,8 +143,9 @@ function loadBundle(script: string): typeof source {
 }
 
 // What the user does has to leave something in every field, and not its initial
-// value: nobody would see that one being lost. A new setting, or a new origin of a
-// Termo, does not compile until it is here.
+// value: nobody would see that one being lost. A new setting that is required, or a
+// new origin of a Termo, does not compile until it is here. Nothing asks for an
+// optional setting, nor for a new document in `DOCUMENTS`: add them by hand.
 
 const SETTINGS = {
   sounds: false,
