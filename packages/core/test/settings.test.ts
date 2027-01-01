@@ -17,6 +17,7 @@ test("two changes at the same time are both kept", async () => {
   await Promise.all([
     core.changeSettings({ android: { fabHeight: 212 } }),
     core.changeSettings({ sounds: false }),
+    core.changeSettings({ android: { firstUseDone: true } }),
     core.changeSettings({ languages: ["en", "pt"] }),
     core.changeSettings({ windows: { showFab: true } }),
     core.changeSettings({ windows: { fabPosition: { x: 1, y: 2 } } }),
@@ -30,7 +31,7 @@ test("two changes at the same time are both kept", async () => {
       startWithWindows: null,
       fabPosition: { x: 1, y: 2 },
     },
-    android: { fabHeight: 212 },
+    android: { fabHeight: 212, firstUseDone: true },
   });
 });
 

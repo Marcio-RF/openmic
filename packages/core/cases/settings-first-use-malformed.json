@@ -1,0 +1,7 @@
+{
+  "base": "settings-android-malformed",
+  "description": "Settings that do not say whether the first use is done are not taken for those of a new install",
+  "change": {
+    "documents.settings.data.android": { "fabHeight": null }
+  }
+}

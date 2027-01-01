@@ -42,7 +42,7 @@
   },
   "change": {
     "documents.settings": {
-      "version": 4,
+      "version": 5,
       "data": {
         "sounds": true,
         "languages": ["pt", "en"],
@@ -53,7 +53,8 @@
           "fabPosition": null
         },
         "android": {
-          "fabHeight": null
+          "fabHeight": null,
+          "firstUseDone": false
         }
       }
     }

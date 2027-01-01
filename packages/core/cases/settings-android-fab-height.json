@@ -10,7 +10,7 @@
   },
   "add": {
     "expect.documents.settings": {
-      "version": 4,
+      "version": 5,
       "data": {
         "sounds": false,
         "languages": ["en", "pt"],
@@ -20,7 +20,7 @@
           "startWithWindows": false,
           "fabPosition": { "x": -1200, "y": 640 }
         },
-        "android": { "fabHeight": 212 }
+        "android": { "fabHeight": 212, "firstUseDone": true }
       }
     }
   }
