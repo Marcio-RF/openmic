@@ -223,8 +223,8 @@ class ObservationTest {
     fun `the first and the last word of the field are not left out`() = runTest {
         val long = "palavra ".repeat(1_000).trim()
 
-        assertTrue(follow(Field(this, text("Caelite $long", 7)), 3_000L to text("Kaelith $long"), 9_000L to left)().first.now!!.startsWith("Kaelith palavra"))
-        assertTrue(follow(Field(this, text("$long Caelite")), 3_000L to text("$long Kaelith"), 9_000L to left)().first.now!!.endsWith("palavra Kaelith"))
+        assertTrue(follow(Field(this, text("Caelite $long", 7)), 3_000L to text("Kaelith $long"), 9_000L to left)().first.now.orEmpty().startsWith("Kaelith palavra"))
+        assertTrue(follow(Field(this, text("$long Caelite")), 3_000L to text("$long Kaelith"), 9_000L to left)().first.now.orEmpty().endsWith("palavra Kaelith"))
     }
 
     @Test

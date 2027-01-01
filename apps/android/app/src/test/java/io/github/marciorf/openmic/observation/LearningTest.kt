@@ -97,6 +97,23 @@ class LearningTest {
     }
 
     @Test
+    fun `a field is not read again after its observation ended, and does not end the next one`() = runTest {
+        val learning = learning()
+        var looks = 0
+        learning.start("Caelite") { content.also { looks++ } }
+        delay(5_000)
+
+        learning.onDitado()
+        val before = looks
+        learning.start("Vortana") { text("Vortana") }
+        content = Look.Over(End.FOCUS_LEFT)
+        delay(5_000)
+
+        assertEquals(before, looks)
+        assertEquals(listOf("Stopped looking at the field: ANOTHER_DITADO, UNCHANGED"), log)
+    }
+
+    @Test
     fun `another Ditado does not wait for a look that gets no answer`() = runTest {
         val learning = learning()
         learning.start("Caelite") { CompletableDeferred<Look>().await() }
