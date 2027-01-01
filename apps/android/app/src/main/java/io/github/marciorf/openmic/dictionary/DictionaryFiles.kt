@@ -1,6 +1,8 @@
 package io.github.marciorf.openmic.dictionary
 
 import androidx.annotation.MainThread
+import io.github.marciorf.openmic.core.CallCore
+import io.github.marciorf.openmic.core.coreJson
 import io.github.marciorf.openmic.core.kinds
 import io.github.marciorf.openmic.dictionary.DictionaryFilesState.Running
 import io.github.marciorf.openmic.dictionary.DictionaryFilesState.Running.EXPORT

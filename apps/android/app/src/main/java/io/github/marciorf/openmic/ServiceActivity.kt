@@ -18,11 +18,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import io.github.marciorf.openmic.core.AppLog
+import io.github.marciorf.openmic.groqkey.GroqKeyState
+import io.github.marciorf.openmic.history.HistoryState
+import io.github.marciorf.openmic.options.OptionsState
 
 /** A screen that starts the service and, while it is visible, is connected to it. */
 abstract class ServiceActivity : ComponentActivity() {
@@ -56,6 +60,17 @@ abstract class ServiceActivity : ComponentActivity() {
 
     @Composable
     protected abstract fun Content()
+
+    // What the service knows, and the same as while it loads when this screen is not connected to it.
+
+    @Composable
+    protected fun optionsState(): OptionsState = service?.options?.state?.collectAsState()?.value ?: OptionsState.Loading
+
+    @Composable
+    protected fun historyState(): HistoryState = service?.history?.state?.collectAsState()?.value ?: HistoryState()
+
+    @Composable
+    protected fun groqKeyState(): GroqKeyState = service?.groqKey?.state?.collectAsState()?.value ?: GroqKeyState(busy = true)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

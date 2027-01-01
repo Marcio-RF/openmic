@@ -4,6 +4,8 @@ import androidx.annotation.MainThread
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.marciorf.openmic.core.CallCore
+import io.github.marciorf.openmic.core.coreJson
 import io.github.marciorf.openmic.core.kinds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope

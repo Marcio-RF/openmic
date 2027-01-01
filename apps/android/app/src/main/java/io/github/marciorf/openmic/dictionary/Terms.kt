@@ -4,11 +4,6 @@ import java.text.Collator
 import java.util.Locale
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonElement
-
-/** Calls an operation of the core, and throws if it rejects. */
-typealias CallCore = suspend (operation: String, input: JsonElement) -> JsonElement
 
 /** `Term` in `packages/core/src/dictionary.ts`, with what the settings show. */
 @Serializable
@@ -63,9 +58,6 @@ internal sealed interface TermChange {
     @SerialName("refused")
     data class Refused(val refusal: TermRefusal) : TermChange
 }
-
-/** The answers have more than the app uses. */
-internal val coreJson = Json { ignoreUnknownKeys = true }
 
 /**
  * For the screen: the Dicionário has no limit for a text, but one of 8 million

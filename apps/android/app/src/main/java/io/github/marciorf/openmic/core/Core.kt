@@ -20,6 +20,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 
+/** Calls an operation of the core, and throws if it rejects. See [Core.call]. */
+typealias CallCore = suspend (operation: String, input: JsonElement) -> JsonElement
+
 /** An error that the core threw, with the name of its JavaScript class. */
 class CoreException(val name: String, message: String) : Exception("$name: $message")
 

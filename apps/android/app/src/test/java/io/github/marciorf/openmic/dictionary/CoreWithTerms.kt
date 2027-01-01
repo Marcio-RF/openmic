@@ -1,5 +1,6 @@
 package io.github.marciorf.openmic.dictionary
 
+import io.github.marciorf.openmic.core.CallCore
 import io.github.marciorf.openmic.core.Core
 import io.github.marciorf.openmic.core.Documents
 import io.github.marciorf.openmic.core.withRealCore

@@ -1,5 +1,6 @@
 package io.github.marciorf.openmic.observation
 
+import io.github.marciorf.openmic.core.CallCore
 import io.github.marciorf.openmic.core.Documents
 import io.github.marciorf.openmic.core.HttpBody
 import io.github.marciorf.openmic.core.HttpRequest
@@ -7,7 +8,6 @@ import io.github.marciorf.openmic.core.HttpResult
 import io.github.marciorf.openmic.core.withRealCore
 import io.github.marciorf.openmic.dictation.Audio
 import io.github.marciorf.openmic.dictation.CoreSpeechToText
-import io.github.marciorf.openmic.dictionary.CallCore
 import io.github.marciorf.openmic.dictionary.CoreWithTerms
 import io.github.marciorf.openmic.dictionary.Term
 import io.github.marciorf.openmic.field.FieldText
