@@ -162,9 +162,9 @@ class TermListTest {
         val slow = CompletableDeferred<Unit>()
         held["dictionary"] = slow
         val reading = list.reload()
+        while (calls.size < 2) yield()
         held.remove("dictionary")
-        // The core has already answered the read, before the change.
-        while ("dictionary" !in calls.drop(1)) yield()
+        // For the core to answer the read, before the change.
         delay(200)
         add("Kaelith")
 
