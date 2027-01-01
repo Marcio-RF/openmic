@@ -147,7 +147,7 @@ class DictionaryFiles(
         } catch (_: CharacterCodingException) {
             return Opened.Not(DictionaryImport.Invalid)
         }
-        if (isTooDeep(text)) return Opened.Not(DictionaryImport.Invalid)
+        if (hasControls(text) || isTooDeep(text)) return Opened.Not(DictionaryImport.Invalid)
         // Some editors leave it at the start.
         return Opened.Text(text.removePrefix("\uFEFF"))
     }
@@ -203,6 +203,13 @@ private fun InputStream.readUpTo(most: Int): ByteArray {
     }
     return read.toByteArray()
 }
+
+/**
+ * Whether the text has control characters that JSON never has. Each one takes six
+ * characters on the way to the core: a file of 7.9 MB with nothing else ended the
+ * whole app, which had no memory for it.
+ */
+private fun hasControls(json: String): Boolean = json.any { it < ' ' && it !in "\t\n\r" }
 
 /**
  * Whether the text has too many lists and objects inside of each other for JSON

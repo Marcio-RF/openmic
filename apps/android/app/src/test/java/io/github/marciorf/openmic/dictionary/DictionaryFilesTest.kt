@@ -127,6 +127,19 @@ class DictionaryFilesTest {
         assertEquals(listOf("OpenMic", "Kaelith"), spellings)
     }
 
+    /** On the way to the core each one takes six characters, and 8 MB of them ended the app for lack of memory. */
+    @Test
+    fun `a file with characters that JSON cannot have does not get to the core`() = test {
+        for (character in listOf('\u0000', '\u001F')) {
+            import("$character".repeat(MOST_BYTES))
+
+            assertEquals(DictionaryFilesState(DictionaryImport.Invalid), files.state.value)
+        }
+        assertTrue("$calls", "importDictionaryText" !in calls)
+        import("\t\r\n$shared")
+        assertEquals(3, spellings?.size)
+    }
+
     @Test
     fun `the brackets inside of a text are not levels, also after a quote`() = test {
         val spelling = "\"" + "[{".repeat(200)
