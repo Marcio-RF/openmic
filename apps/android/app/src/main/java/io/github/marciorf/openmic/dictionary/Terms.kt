@@ -67,6 +67,19 @@ internal sealed interface TermChange {
 /** The answers have more than the app uses. */
 internal val coreJson = Json { ignoreUnknownKeys = true }
 
+/**
+ * For the screen: the Dicionário has no limit for a text, but one of 8 million
+ * characters, drawn whole, froze the section each time that it opened.
+ */
+fun String.toShow(): String {
+    if (length <= MOST_SHOWN) return this
+    // Some characters have two halves.
+    val end = if (this[MOST_SHOWN - 1].isHighSurrogate()) MOST_SHOWN - 1 else MOST_SHOWN
+    return substring(0, end) + "…"
+}
+
+private const val MOST_SHOWN = 1_000
+
 /** An import may bring hundreds, which would hide what this device learned. */
 private const val MOST_LEARNED = 10
 

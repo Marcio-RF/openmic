@@ -213,6 +213,13 @@ class TermListTest {
     }
 
     @Test
+    fun `a text that is far too long to draw is cut, and never inside of a character`() {
+        assertEquals("a".repeat(1_000), "a".repeat(1_000).toShow())
+        assertEquals("a".repeat(1_000) + "…", "a".repeat(1_001).toShow())
+        assertEquals("a".repeat(999) + "…", ("a".repeat(999) + "🎤").toShow())
+    }
+
+    @Test
     fun `the last 10 that were learned come with the newest first`() {
         val learned = (1..12).map { Term("Vortana $it", emptyList(), Term.Origin.LEARNED) }
         val terms = learned.flatMap { listOf(it, Term("by hand ${it.spelling}", emptyList(), Term.Origin.MANUAL)) }

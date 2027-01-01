@@ -58,6 +58,7 @@ import io.github.marciorf.openmic.dictionary.TermProblem
 import io.github.marciorf.openmic.dictionary.TermRefusal
 import io.github.marciorf.openmic.dictionary.inOrderOf
 import io.github.marciorf.openmic.dictionary.recentlyLearned
+import io.github.marciorf.openmic.dictionary.toShow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -147,7 +148,7 @@ private fun DictionarySection(list: TermList, state: TermListState, files: Dicti
 private fun TermForm(list: TermList, state: TermListState, spellingField: FocusRequester) {
     // The Dicionário has names, which a keyboard would correct.
     val asWritten = KeyboardOptions(autoCorrectEnabled = false)
-    Title(state.editing?.let { stringResource(R.string.dictionary_edit_term, it) } ?: stringResource(R.string.dictionary_new_term))
+    Title(state.editing?.let { stringResource(R.string.dictionary_edit_term, it.toShow()) } ?: stringResource(R.string.dictionary_new_term))
     OutlinedTextField(
         list.draft.spelling,
         { list.write(list.draft.copy(spelling = it)) },
@@ -191,18 +192,19 @@ private fun AllTerms(terms: List<Term>, canChange: Boolean, onEdit: (String) -> 
 @Composable
 private fun TermRow(term: Term, canChange: Boolean, onEdit: (String) -> Unit, onRemove: (String) -> Unit) {
     val (spelling, heardForms) = term
+    val shown = spelling.toShow()
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(spelling, style = MaterialTheme.typography.bodyLarge)
+            Text(shown, style = MaterialTheme.typography.bodyLarge)
             if (heardForms.isNotEmpty()) {
-                Hint(stringResource(R.string.dictionary_heard_forms_of, heardForms.joinToString(", ")))
+                Hint(stringResource(R.string.dictionary_heard_forms_of, heardForms.joinToString(", ").toShow()))
             }
         }
         IconButton({ onEdit(spelling) }, enabled = canChange) {
-            Icon(painterResource(R.drawable.ic_edit), stringResource(R.string.dictionary_edit_one, spelling))
+            Icon(painterResource(R.drawable.ic_edit), stringResource(R.string.dictionary_edit_one, shown))
         }
         IconButton({ onRemove(spelling) }, enabled = canChange) {
-            Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.dictionary_remove_one, spelling))
+            Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.dictionary_remove_one, shown))
         }
     }
 }
@@ -289,22 +291,22 @@ private fun WhatCameIn(imported: DictionaryImport.Imported) {
 private fun textOf(problem: TermProblem): String = when (problem) {
     TermProblem.Failed -> stringResource(R.string.dictionary_failed)
     TermRefusal.NoSpelling -> stringResource(R.string.dictionary_no_spelling)
-    is TermRefusal.RepeatedSpelling -> stringResource(R.string.dictionary_repeated_spelling, problem.spelling)
-    is TermRefusal.SpellingIsHeardForm -> stringResource(R.string.dictionary_spelling_is_heard_form, problem.spelling)
-    is TermRefusal.CommonWord -> stringResource(R.string.dictionary_common_word, problem.heardForm)
-    is TermRefusal.HeardFormTaken -> stringResource(R.string.dictionary_heard_form_taken, problem.heardForm, problem.spelling)
+    is TermRefusal.RepeatedSpelling -> stringResource(R.string.dictionary_repeated_spelling, problem.spelling.toShow())
+    is TermRefusal.SpellingIsHeardForm -> stringResource(R.string.dictionary_spelling_is_heard_form, problem.spelling.toShow())
+    is TermRefusal.CommonWord -> stringResource(R.string.dictionary_common_word, problem.heardForm.toShow())
+    is TermRefusal.HeardFormTaken -> stringResource(R.string.dictionary_heard_form_taken, problem.heardForm.toShow(), problem.spelling.toShow())
     TermRefusal.NotFound -> stringResource(R.string.dictionary_not_found)
 }
 
 @Composable
 private fun textOf(refused: ImportRefusal): String {
-    val spelling = refused.spelling
+    val spelling = refused.spelling.toShow()
     return when (val refusal = refused.refusal) {
         is TermRefusal.SpellingIsHeardForm ->
-            stringResource(R.string.dictionary_refused_spelling_is_heard_form, spelling, refusal.spelling)
-        is TermRefusal.CommonWord -> stringResource(R.string.dictionary_refused_common_word, refusal.heardForm, spelling)
+            stringResource(R.string.dictionary_refused_spelling_is_heard_form, spelling, refusal.spelling.toShow())
+        is TermRefusal.CommonWord -> stringResource(R.string.dictionary_refused_common_word, refusal.heardForm.toShow(), spelling)
         is TermRefusal.HeardFormTaken ->
-            stringResource(R.string.dictionary_refused_heard_form_taken, refusal.heardForm, spelling, refusal.spelling)
+            stringResource(R.string.dictionary_refused_heard_form_taken, refusal.heardForm.toShow(), spelling, refusal.spelling.toShow())
         // An import joins a repeated spelling, and looks for no Termo.
         TermRefusal.NoSpelling, is TermRefusal.RepeatedSpelling, TermRefusal.NotFound ->
             stringResource(R.string.dictionary_refused_no_spelling)
