@@ -25,7 +25,8 @@ import io.github.marciorf.openmic.permissions.grantedPermissions
 
 /**
  * The settings. The icon of the app also opens this screen, which gives its
- * place to the first use until the user has finished it. Any other intent opens the settings.
+ * place to the first use until the user has finished it. Any other intent opens the
+ * settings, also while the app does not know yet which of the two the icon opens.
  */
 class SettingsActivity : ServiceActivity() {
     /** The field of the key has to get the focus, because the user has no key that works. */
@@ -66,6 +67,7 @@ class SettingsActivity : ServiceActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (isDeciding && !isFromIcon(intent)) decide(opensFirstUse = false)
         follow(intent)
     }
 
