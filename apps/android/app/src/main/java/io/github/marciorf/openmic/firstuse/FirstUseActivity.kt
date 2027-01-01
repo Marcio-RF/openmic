@@ -7,15 +7,11 @@ import android.os.Bundle
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.marciorf.openmic.CoreService
 import io.github.marciorf.openmic.ServiceActivity
-import io.github.marciorf.openmic.groqkey.GroqKeyState
-import io.github.marciorf.openmic.history.HistoryState
-import io.github.marciorf.openmic.options.OptionsState
 import io.github.marciorf.openmic.permissions.Permission
 import io.github.marciorf.openmic.permissions.PermissionRequests
 import io.github.marciorf.openmic.permissions.grantedPermissions
@@ -81,9 +77,9 @@ class FirstUseActivity : ServiceActivity() {
     @Composable
     override fun Content() {
         val step = firstUse.step
-        val options = service?.options?.state?.collectAsState()?.value ?: OptionsState.Loading
-        val history = service?.history?.state?.collectAsState()?.value ?: HistoryState()
-        val key = service?.groqKey?.state?.collectAsState()?.value ?: GroqKeyState(busy = true)
+        val options = optionsState()
+        val history = historyState()
+        val key = groqKeyState()
         val granted = grantedPermissions()
         BackHandler(onBack = ::goBack)
         LaunchedEffect(step, service) {

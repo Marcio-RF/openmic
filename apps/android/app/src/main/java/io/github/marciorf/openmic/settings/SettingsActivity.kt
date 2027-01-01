@@ -20,9 +20,6 @@ import io.github.marciorf.openmic.R
 import io.github.marciorf.openmic.ServiceActivity
 import io.github.marciorf.openmic.firstuse.FirstUseActivity
 import io.github.marciorf.openmic.firstuse.opensFirstUse
-import io.github.marciorf.openmic.groqkey.GroqKeyState
-import io.github.marciorf.openmic.history.HistoryState
-import io.github.marciorf.openmic.options.OptionsState
 import io.github.marciorf.openmic.permissions.PermissionRequests
 import io.github.marciorf.openmic.permissions.grantedPermissions
 
@@ -94,16 +91,16 @@ class SettingsActivity : ServiceActivity() {
     @Composable
     override fun Content() {
         val groqKey = service?.groqKey
-        val options = service?.options?.state?.collectAsState()?.value ?: OptionsState.Loading
+        val options = optionsState()
         if (isDeciding && !startRefused) {
             val opensFirstUse = opensFirstUse(options)
             LaunchedEffect(opensFirstUse) { if (opensFirstUse != null) decide(opensFirstUse) }
             Box(Modifier.fillMaxSize(), Alignment.Center) { Text(stringResource(R.string.settings_loading)) }
             return
         }
-        val history = service?.history?.state?.collectAsState()?.value ?: HistoryState()
+        val history = historyState()
         val granted = grantedPermissions()
-        val keyState = groqKey?.state?.collectAsState()?.value ?: GroqKeyState(busy = true)
+        val keyState = groqKeyState()
         SettingsPage(
             // In the order of the page.
             sections = listOf(
