@@ -41,7 +41,7 @@ private val READ_LIMIT = 15.seconds
 class FabHeight(
     private val scope: CoroutineScope,
     private val log: (String) -> Unit,
-    /** The operation `changeSettings` of the core. */
+    /** `change` of `Options`: throws if it was not stored. */
     private val change: suspend (JsonElement) -> Unit,
 ) {
     private val state = MutableStateFlow<RestingHeight>(RestingHeight.NotRead)

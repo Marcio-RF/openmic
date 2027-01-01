@@ -8,9 +8,27 @@ enum class InsertionPath { AT_CURSOR, REPLACE_TEXT, PASTE }
 
 /** The text of a field, and its selection as Android gives it: -1 when the field does not tell, and in any order. */
 data class FieldText(val text: String, val selectionStart: Int = -1, val selectionEnd: Int = -1) {
+    /**
+     * Whether the field may have more text than it gives. Then the cursor, which
+     * counts in all of it, can be beyond the [text].
+     */
+    val mayBeCut: Boolean get() = maxOf(selectionStart, selectionEnd) > text.length || text.isAsLongAsACutOne()
+
     /** Without the text, which must not end up in a log. */
     override fun toString() = "FieldText(selectionStart=$selectionStart, selectionEnd=$selectionEnd)"
 }
+
+/**
+ * From here on, in bytes of UTF-8, a text may be cut. Chromium gives the first
+ * 10,000 of the value of a field, without the character that does not fit, which
+ * has up to 4: `kMaxStringAttributeLength` in `ax_object.cc`, of
+ * https://github.com/chromium/chromium/tree/main/third_party/blink/renderer/modules/accessibility.
+ * A `TextView` gives more, its first 100,000 characters: `PARCEL_SAFE_TEXT_LENGTH`
+ * in `TextUtils.java`, of Android.
+ */
+private const val MAY_BE_CUT_FROM = 9_997
+
+private fun String.isAsLongAsACutOne() = encodeToByteArray().size >= MAY_BE_CUT_FROM
 
 /** The field in focus. Each way to write returns false when the field, or this version of Android, refuses it. */
 interface EditableField {
@@ -36,6 +54,8 @@ data class Insertion(
     val tries: List<Try>,
     /** The text of the field afterwards. Null when it cannot be read. */
     val text: String?,
+    /** What the field showed before. Null when it cannot be read. */
+    val textBefore: String? = null,
 ) {
     /**
      * Whether the text is in the field, as far as can be known. If not, it has
@@ -58,7 +78,7 @@ data class Insertion(
         /** The field accepted it, and never let its text be read. */
         UNREADABLE,
 
-        /** The field accepted it, but reading it does not show whether the text went in. */
+        /** The field accepted it, but neither its text nor its cursor shows whether the text went in. */
         UNCONFIRMED,
     }
 
@@ -78,18 +98,19 @@ suspend fun insert(text: String, field: EditableField): Insertion? {
     if (!field.inFocus()) return Insertion(emptyList(), null)
     if (field.secret()) return null
     val before = field.read()
-    val replacement = before?.with(text)
+    // What a field did not give would be lost.
+    val replacement = before?.takeUnless { it.mayBeCut }?.with(text)
     val tries = mutableListOf<Insertion.Try>()
     for (path in InsertionPath.entries) {
         if (field.secret()) return null
         val accepted = when (path) {
             InsertionPath.AT_CURSOR -> field.insertAtCursor(text)
-            // Without the text that is there, replacing it would erase it.
+            // Without all the text that is there, replacing it would erase it.
             InsertionPath.REPLACE_TEXT -> replacement != null && field.replaceText(replacement.text, replacement.selectionEnd)
             InsertionPath.PASTE -> field.paste(text)
         }
         val result = when {
-            accepted -> confirm(text, before?.text, replacement?.text, field) ?: return null
+            accepted -> confirm(text, before, replacement?.text, field) ?: return null
             else -> Insertion.Result.REFUSED
         }
         tries += Insertion.Try(path, result)
@@ -97,23 +118,35 @@ suspend fun insert(text: String, field: EditableField): Insertion? {
         if (result != Insertion.Result.REFUSED && result != Insertion.Result.NO_EFFECT) break
     }
     if (field.secret()) return null
-    return Insertion(tries, field.read()?.text)
+    return Insertion(tries, field.read()?.text, before?.text)
 }
 
 /** Reads the field until the text shows up in it, because an app can take a moment to apply a change. Null when the field became secret. */
-private suspend fun confirm(text: String, before: String?, expected: String?, field: EditableField): Insertion.Result? {
-    var after: String? = null
+private suspend fun confirm(text: String, before: FieldText?, expected: String?, field: EditableField): Insertion.Result? {
+    var after: FieldText? = null
     repeat(READS) {
         if (field.secret()) return null
-        after = field.read()?.text
-        after?.let { if (it == expected || it.count(text) > before.orEmpty().count(text)) return Insertion.Result.WORKED }
+        after = field.read()
+        after?.let { if (it.text == expected || it.text.count(text) > before?.text.orEmpty().count(text) || it.cursorIsAfter(text, before)) return Insertion.Result.WORKED }
         delay(READ_INTERVAL)
     }
-    return when (after) {
-        // Also null before.
-        before -> if (after == null) Insertion.Result.UNREADABLE else Insertion.Result.NO_EFFECT
-        else -> Insertion.Result.UNCONFIRMED
+    return when {
+        before == null && after == null -> Insertion.Result.UNREADABLE
+        // What changed may be in the part that the field does not give.
+        before?.text != after?.text || before?.mayBeCut == true -> Insertion.Result.UNCONFIRMED
+        else -> Insertion.Result.NO_EFFECT
     }
+}
+
+/**
+ * Whether the cursor shows that [inserted] went in since [before], in a field that
+ * does not give all its text. When it only shows that a selection ended, it does not count.
+ */
+private fun FieldText.cursorIsAfter(inserted: String, before: FieldText?): Boolean {
+    if (before == null || !(before.mayBeCut || text.isAsLongAsACutOne())) return false
+    val start = minOf(before.selectionStart, before.selectionEnd)
+    val cursor = start + inserted.length
+    return start >= 0 && cursor != maxOf(before.selectionStart, before.selectionEnd) && selectionStart == cursor && selectionEnd == cursor
 }
 
 private const val READS = 20

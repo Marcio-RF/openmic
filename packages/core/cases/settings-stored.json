@@ -9,7 +9,8 @@
     "expect.result.value.windows.fabPosition": {
       "x": -1200,
       "y": 640
-    }
+    },
+    "expect.result.value.android.firstUseDone": true
   },
   "add": {
     "documents.settings": {

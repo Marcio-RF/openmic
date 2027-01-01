@@ -23,16 +23,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import io.github.marciorf.openmic.R
 
-enum class SectionId { GROQ_KEY }
+enum class SectionId { GENERAL, GROQ_KEY, LANGUAGES, DICTIONARY, HISTORY }
 
 /** The [summary] shows in the title, also while the section is closed. */
 class Section(val id: SectionId, val title: String, val summary: String, val content: @Composable () -> Unit)
@@ -45,7 +47,13 @@ fun SettingsPage(sections: List<Section>, needed: SectionId?, startRefused: Bool
         if (needed != null) open = open + needed
     }
     Column(
-        Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier
+            .safeDrawingPadding()
+            // For `dev-check`, which finds the page and its sections by these tags.
+            .semantics { testTagsAsResourceId = true }
+            .testTag("settings-page")
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(
@@ -69,6 +77,7 @@ private fun SectionCard(section: Section, isOpen: Boolean, onToggle: () -> Unit)
         Row(
             Modifier
                 .fillMaxWidth()
+                .testTag(if (isOpen) "section-open" else "section-closed")
                 .clickable(role = Role.Button, onClick = onToggle)
                 .semantics { stateDescription = state }
                 .padding(16.dp),

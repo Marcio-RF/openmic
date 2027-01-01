@@ -46,6 +46,8 @@ export type AndroidSettings = {
    * FAB.
    */
   fabHeight: number | null;
+  /** The user got to the end of the first use, which then no longer opens by itself. */
+  firstUseDone: boolean;
 };
 
 /** The center of the FAB, in the pixels of the whole desktop. */
@@ -79,7 +81,7 @@ const SETTINGS: DocumentDefinition<StoredSettings> = {
     languages: null,
     history: true,
     windows: { showFab: false, startWithWindows: null, fabPosition: null },
-    android: { fabHeight: null },
+    android: { fabHeight: null, firstUseDone: false },
   },
   isValid: (data) =>
     isJsonObject(data) &&
@@ -92,6 +94,10 @@ const SETTINGS: DocumentDefinition<StoredSettings> = {
   // old version, and change them by hand. They pass without that, through the
   // migration, so no test tells. Keep one case from each old version.
   //   grep -rnE '"?version"?: <old>' packages/core/cases packages/core/wire apps/windows/test
+  // It finds `general-section.test.tsx` of `apps/windows` too. It does not find
+  // the settings without a version: `expect` of the cases, `test/settings.test.ts`
+  // here, and `wire/settings.json` of `apps/windows`. Then run the tests of the
+  // core and of both apps, and `check:rust`.
   migrations: [
     // There were no Idiomas do usuário.
     (data) =>
@@ -103,6 +109,14 @@ const SETTINGS: DocumentDefinition<StoredSettings> = {
     (data) =>
       isJsonObject(data)
         ? { ...(data as object), android: { fabHeight: null } }
+        : data,
+    // There was no first use. Who has settings already uses the app.
+    (data) =>
+      isJsonObject(data) && isJsonObject(data.android)
+        ? {
+            ...(data as object),
+            android: { ...(data.android as object), firstUseDone: true },
+          }
         : data,
   ],
 };
@@ -121,7 +135,9 @@ function areAndroidSettings(android: JsonValue | undefined): boolean {
   return (
     isJsonObject(android) &&
     (android.fabHeight === null ||
-      (Number.isInteger(android.fabHeight) && Number(android.fabHeight) >= 0))
+      (Number.isInteger(android.fabHeight) &&
+        Number(android.fabHeight) >= 0)) &&
+    typeof android.firstUseDone === "boolean"
   );
 }
 

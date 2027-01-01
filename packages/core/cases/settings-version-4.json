@@ -1,0 +1,12 @@
+{
+  "base": "settings-stored",
+  "description": "Who has settings of before the first use of Android already uses the app, and does not see it",
+  "change": {
+    "documents.settings.version": 4,
+    "expect.result.value.android": { "fabHeight": 212, "firstUseDone": true }
+  },
+  "add": {
+    "documents.settings.data.history": true,
+    "documents.settings.data.android": { "fabHeight": 212 }
+  }
+}

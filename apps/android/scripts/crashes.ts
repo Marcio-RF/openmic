@@ -1,6 +1,9 @@
 /** `am_crash: [3121,0,<process>,…` and `am_anr  : [0,3121,<process>,…`. */
 const CRASH = /\bam_(?:crash|anr)\s*: \[\d+,\d+,([^,\]]+)/;
 
+/** Whether the line says that the app stopped responding, which a busy machine may also cause. */
+export const isNoResponse = (line: string) => /\bam_anr\s*:/.test(line);
+
 /**
  * The lines of the events log that say that the app crashed or stopped
  * responding, among those that the log did not have before.

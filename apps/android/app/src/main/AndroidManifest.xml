@@ -18,15 +18,24 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
 
+        <!-- With adjustResize only the page makes room for the keyboard. Otherwise Android moves the whole window too, and a field in the middle of the page ends up cut. -->
         <activity
             android:name=".settings.SettingsActivity"
             android:exported="true"
-            android:launchMode="singleTop">
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- The settings open it. Its launchMode lets the error of a Ditado take one that is open to the microphone. -->
+        <activity
+            android:name=".firstuse.FirstUseActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize" />
 
         <service
             android:name=".CoreService"

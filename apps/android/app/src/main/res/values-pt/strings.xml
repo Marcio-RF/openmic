@@ -9,6 +9,33 @@
     <string name="settings_title">Configurações</string>
     <string name="settings_section_open">Aberta</string>
     <string name="settings_section_closed">Fechada</string>
+    <!-- De mais de uma seção. -->
+    <string name="settings_loading">Carregando…</string>
+    <string name="settings_unreadable">Não foi possível ler</string>
+    <string name="settings_cancel">Cancelar</string>
+    <!-- A etiqueta do idioma deste arquivo, para as datas e os nomes dos idiomas. -->
+    <string name="language_of_the_texts">pt-BR</string>
+
+    <!-- Geral -->
+    <string name="general_title">Geral</string>
+    <string name="general_sounds">Sons de início e fim</string>
+    <string name="general_unreadable">Não foi possível ler as suas opções, então elas não podem ser mudadas agora.</string>
+    <string name="general_failed">Não foi possível mudar a opção. Tente de novo.</string>
+    <string name="general_first_use">Ver o primeiro uso de novo</string>
+    <string name="general_summary_sounds_on">Sons ligados</string>
+    <string name="general_summary_sounds_off">Sons desligados</string>
+    <string name="general_summary_allowed">Permissões prontas</string>
+    <string name="general_summary_missing">Falta permitir: %1$s</string>
+    <string name="permissions_title">Permissões</string>
+    <string name="permissions_on">Ligado</string>
+    <string name="permissions_off">Desligado</string>
+    <string name="permissions_allow">Permitir</string>
+    <string name="permissions_open">Abrir</string>
+    <string name="permissions_not_opened">Este aparelho não abriu a tela desta permissão. Procure o OpenMic nas configurações do Android.</string>
+    <string name="permissions_microphone">Microfone</string>
+    <string name="permissions_microphone_hint">Para gravar a sua fala.</string>
+    <string name="permissions_accessibility">Serviço de Acessibilidade</string>
+    <string name="permissions_accessibility_hint">Para mostrar o FAB sobre o teclado e escrever o texto no campo.</string>
 
     <string name="groq_key_title">Chave Groq</string>
     <string name="groq_key_field">Chave da Groq</string>
@@ -38,8 +65,176 @@
     <string name="groq_key_summary_not_checked">Não verificada, com final %1$s</string>
     <string name="groq_key_summary_unreadable">Não foi possível ler a chave salva</string>
 
+    <!-- Idiomas -->
+    <string name="languages_title">Idiomas</string>
+    <string name="languages_hint">Os idiomas em que você dita, em ordem de preferência. Isso não muda o idioma do aplicativo.</string>
+    <string name="languages_one">Com um só idioma, a transcrição é mais precisa e mais rápida.</string>
+    <string name="languages_many">O idioma de cada Ditado é detectado. Se ele não estiver na lista, vale o principal.</string>
+    <string name="languages_main">principal</string>
+    <string name="languages_not_verified">não verificado</string>
+    <string name="languages_not_verified_hint">“Não verificado” é um idioma com que o OpenMic ainda não foi testado.</string>
+    <string name="languages_move_up">Subir: %1$s</string>
+    <string name="languages_remove">Remover: %1$s</string>
+    <string name="languages_add">Adicionar um idioma</string>
+    <string name="languages_choose">Escolha um idioma</string>
+    <string name="languages_unreadable">Não foi possível ler os seus idiomas, então eles não podem ser mudados agora. Os Ditados usam o idioma do aparelho.</string>
+    <string name="languages_failed">Não foi possível mudar os idiomas. Tente de novo.</string>
+
+    <!-- Dicionário -->
+    <string name="dictionary_title">Dicionário</string>
+    <string name="dictionary_loading">Lendo o seu Dicionário…</string>
+    <string name="dictionary_summary_none">Nenhum Termo</string>
+    <plurals name="dictionary_summary_terms">
+        <item quantity="one">%1$d Termo</item>
+        <item quantity="many">%1$d Termos</item>
+        <item quantity="other">%1$d Termos</item>
+    </plurals>
+    <plurals name="dictionary_summary_learned">
+        <item quantity="one">%1$d aprendido recentemente</item>
+        <item quantity="many">%1$d aprendidos recentemente</item>
+        <item quantity="other">%1$d aprendidos recentemente</item>
+    </plurals>
+    <string name="dictionary_summary_both">%1$s · %2$s</string>
+    <string name="dictionary_summary_unreadable">Não foi possível ler o Dicionário</string>
+    <string name="dictionary_intro">Nomes e termos que o Ditado deve escrever do seu jeito. Valem já no próximo Ditado.</string>
+    <string name="dictionary_new_term">Novo Termo</string>
+    <string name="dictionary_edit_term">Editar “%1$s”</string>
+    <string name="dictionary_spelling">Grafia correta</string>
+    <string name="dictionary_heard_forms">Formas ouvidas (opcional, uma por linha)</string>
+    <string name="dictionary_heard_forms_hint">Grafias erradas que o Ditado costuma escrever. Elas são sempre trocadas pela correta.</string>
+    <string name="dictionary_add">Adicionar</string>
+    <string name="dictionary_save">Salvar alterações</string>
+    <string name="dictionary_learned">Aprendidos recentemente</string>
+    <string name="dictionary_learned_hint">Quando você corrige, no próprio campo, uma palavra que acabou de ditar, a nova grafia entra aqui.</string>
+    <string name="dictionary_all">Todos os Termos</string>
+    <string name="dictionary_empty">Nenhum Termo ainda.</string>
+    <string name="dictionary_heard_forms_of">Formas ouvidas: %1$s</string>
+    <string name="dictionary_edit_one">Editar %1$s</string>
+    <string name="dictionary_remove_one">Remover %1$s</string>
+    <string name="dictionary_unreadable">Não foi possível ler o seu Dicionário, então ele não pode ser mudado agora. O Ditado continua sem ele.</string>
+    <string name="dictionary_failed">Não foi possível salvar a mudança. Tente de novo.</string>
+    <string name="dictionary_no_spelling">Escreva a grafia correta do Termo.</string>
+    <string name="dictionary_repeated_spelling">“%1$s” já está no Dicionário. Edite esse Termo.</string>
+    <string name="dictionary_spelling_is_heard_form">Essa grafia é uma Forma ouvida de “%1$s” e seria sempre trocada. Tire-a de lá antes.</string>
+    <string name="dictionary_common_word">“%1$s” é uma palavra comum ou um número. Como Forma ouvida, ela seria trocada também quando você quisesse dizê-la.</string>
+    <string name="dictionary_heard_form_taken">“%1$s” já é do Termo “%2$s”. Uma Forma ouvida só pode ser de um Termo.</string>
+    <string name="dictionary_not_found">Esse Termo não está mais no Dicionário. Adicione-o de novo, se quiser.</string>
+    <string name="dictionary_files">Exportar e importar</string>
+    <string name="dictionary_files_intro">Leve o Dicionário para outro aparelho ou guarde uma cópia. O arquivo tem só os Termos, suas Formas ouvidas e a origem de cada um. Importar soma ao que já está aqui.</string>
+    <string name="dictionary_file_name">Dicionário do OpenMic.json</string>
+    <string name="dictionary_export">Exportar…</string>
+    <string name="dictionary_import">Importar…</string>
+    <string name="dictionary_exporting">Exportando…</string>
+    <string name="dictionary_importing">Importando… Um arquivo grande pode demorar, e um Ditado espera ele terminar.</string>
+    <string name="dictionary_finish_edit">Para importar, salve ou cancele antes a edição do Termo.</string>
+    <string name="dictionary_exported">Dicionário exportado.</string>
+    <string name="dictionary_not_exported">Não foi possível salvar o arquivo. Tente de novo ou escolha outra pasta.</string>
+    <string name="dictionary_not_opened">Não foi possível abrir o arquivo. Nada foi importado.</string>
+    <string name="dictionary_not_imported">Não foi possível salvar o que veio do arquivo. O Dicionário continua como estava.</string>
+    <string name="dictionary_file_invalid">Esse arquivo não é um Dicionário do OpenMic ou está danificado. Nada foi importado.</string>
+    <string name="dictionary_file_newer">Esse arquivo é de uma versão mais nova do OpenMic. Atualize o OpenMic neste aparelho para importá-lo. Nada foi importado.</string>
+    <string name="dictionary_file_too_large">Esse arquivo é grande demais para um Dicionário. Nada foi importado.</string>
+    <string name="dictionary_added_none">Nenhum Termo novo.</string>
+    <plurals name="dictionary_added">
+        <item quantity="one">%1$d Termo novo entrou.</item>
+        <item quantity="many">%1$d Termos novos entraram.</item>
+        <item quantity="other">%1$d Termos novos entraram.</item>
+    </plurals>
+    <plurals name="dictionary_joined">
+        <item quantity="one">%1$d Termo que já existia ganhou Formas ouvidas.</item>
+        <item quantity="many">%1$d Termos que já existiam ganharam Formas ouvidas.</item>
+        <item quantity="other">%1$d Termos que já existiam ganharam Formas ouvidas.</item>
+    </plurals>
+    <plurals name="dictionary_unchanged">
+        <item quantity="one">%1$d Termo já existia e não mudou.</item>
+        <item quantity="many">%1$d Termos já existiam e não mudaram.</item>
+        <item quantity="other">%1$d Termos já existiam e não mudaram.</item>
+    </plurals>
+    <plurals name="dictionary_refused">
+        <item quantity="one">%1$d item do arquivo ficou de fora:</item>
+        <item quantity="many">%1$d itens do arquivo ficaram de fora:</item>
+        <item quantity="other">%1$d itens do arquivo ficaram de fora:</item>
+    </plurals>
+    <plurals name="dictionary_refused_more">
+        <item quantity="one">e mais %1$d.</item>
+        <item quantity="many">e mais %1$d.</item>
+        <item quantity="other">e mais %1$d.</item>
+    </plurals>
+    <string name="dictionary_refused_no_spelling">Um Termo sem a grafia correta.</string>
+    <string name="dictionary_refused_spelling_is_heard_form">O Termo “%1$s”: é uma Forma ouvida de “%2$s” e seria sempre trocado.</string>
+    <string name="dictionary_refused_common_word">“%1$s”, Forma ouvida de “%2$s”: é uma palavra comum ou um número.</string>
+    <string name="dictionary_refused_heard_form_taken">“%1$s”, Forma ouvida de “%2$s”: já é do Termo “%3$s”.</string>
+
+    <!-- Histórico -->
+    <string name="history_title">Histórico</string>
+    <string name="history_keep">Guardar os Ditados no Histórico</string>
+    <string name="history_keep_hint">Os últimos 50, por até 7 dias, só neste aparelho. O áudio não é guardado.</string>
+    <string name="history_turn_off_question">Desligar o Histórico apaga agora todos os Ditados que ele guarda. Não dá para desfazer.</string>
+    <string name="history_turn_off_confirm">Desligar e apagar</string>
+    <string name="history_clear_question">Apagar todos os Ditados do Histórico? Não dá para desfazer.</string>
+    <string name="history_clear">Apagar tudo</string>
+    <string name="history_empty">Nenhum Ditado nos últimos 7 dias.</string>
+    <string name="history_off">O Histórico está desligado e não guarda nenhum Ditado.</string>
+    <string name="history_settings_unreadable">Não foi possível ler as suas opções, então o Histórico não guarda novos Ditados.</string>
+    <string name="history_unreadable">Não foi possível ler o Histórico, então ele não guarda novos Ditados. Para recomeçar, apague tudo.</string>
+    <string name="history_turn_on_failed">Não foi possível ligar o Histórico. Tente de novo.</string>
+    <string name="history_turn_off_failed">Não foi possível desligar o Histórico, que continua ligado. Tente de novo.</string>
+    <string name="history_clear_failed">Não foi possível apagar o Histórico. Tente de novo.</string>
+    <string name="history_item_open">Aberto</string>
+    <string name="history_item_closed">Fechado</string>
+    <string name="history_without_cleanup">Sem Limpeza</string>
+    <string name="history_raw_text">Texto cru</string>
+    <string name="history_copy">Copiar</string>
+    <string name="history_copy_raw">Copiar texto cru</string>
+    <string name="history_delete">Apagar</string>
+    <string name="history_copied">Texto copiado</string>
+    <string name="history_not_copied">Não foi possível copiar. Tente de novo.</string>
+    <string name="history_not_deleted">Não foi possível apagar. Tente de novo.</string>
+    <string name="history_summary_off">Desligado</string>
+    <string name="history_summary_empty">Ligado, nenhum Ditado</string>
+    <plurals name="history_summary_on">
+        <item quantity="one">Ligado, %1$d Ditado</item>
+        <item quantity="many">Ligado, %1$d Ditados</item>
+        <item quantity="other">Ligado, %1$d Ditados</item>
+    </plurals>
+
+    <!-- Primeiro uso -->
+    <string name="first_use_step">Passo %1$d de %2$d</string>
+    <string name="first_use_back">Voltar</string>
+    <string name="first_use_next">Continuar</string>
+    <string name="first_use_close">Fechar</string>
+    <string name="first_use_welcome_title">Fale em vez de digitar</string>
+    <string name="first_use_welcome">O OpenMic põe um botão sobre o teclado, o FAB. Toque nele, fale, e o texto entra no campo que você está usando.</string>
+    <string name="first_use_welcome_free">São poucos passos até o primeiro Ditado. O app é gratuito e de código aberto, sem conta e sem servidor nosso.</string>
+    <string name="first_use_key">O OpenMic usa a sua própria Chave Groq, que é gratuita.</string>
+    <string name="first_use_key_needed">Para continuar, a Groq precisa confirmar que a chave funciona. Isso usa a internet.</string>
+    <!-- Vem depois de permissions_microphone_hint. -->
+    <string name="first_use_microphone">O OpenMic só grava durante um Ditado.</string>
+    <string name="first_use_microphone_allow">Permitir o microfone</string>
+    <string name="first_use_microphone_from_error">Volte ao app em que você estava e toque no FAB de novo. Se o microfone continuar indisponível, veja se outro app está gravando ou se o acesso ao microfone está desligado nas configurações do Android.</string>
+    <string name="first_use_granted">Permissão concedida</string>
+    <!-- Vem depois de permissions_accessibility_hint. -->
+    <string name="first_use_accessibility">Não faz nada em campos de senha.</string>
+    <string name="first_use_accessibility_open">Abrir a Acessibilidade</string>
+    <string name="first_use_accessibility_where">Na tela de Acessibilidade, procure o OpenMic em “Apps instalados” ou “Apps baixados” e ligue-o.</string>
+    <string name="first_use_accessibility_on">O Serviço de Acessibilidade está ligado.</string>
+    <string name="first_use_accessibility_off">O Serviço de Acessibilidade continua desligado.</string>
+    <string name="first_use_restricted">Se o Android não deixou ligar o serviço:\n1. Toque em “Informações do app”.\n2. Toque em ⋮, no canto de cima.\n3. Escolha “Permitir configurações restritas”.\n4. Volte aqui e toque em “Tentar de novo”.</string>
+    <string name="first_use_app_info">Informações do app</string>
+    <string name="first_use_try_again">Tentar de novo</string>
+    <string name="first_use_banks_title">Apps de banco</string>
+    <string name="first_use_banks">Alguns apps de banco podem não abrir enquanto este serviço estiver ligado. Se isso acontecer, desligue-o: o FAB fica escondido até você ligá-lo de novo.</string>
+    <string name="first_use_shortcut_title">Ligar e desligar com as teclas de volume</string>
+    <string name="first_use_shortcut">Nas configurações de Acessibilidade, abra a página do OpenMic, toque em “Atalho do OpenMic” e escolha as teclas de volume. Depois, segure as duas teclas de volume por alguns segundos, tanto para desligar o serviço como para ligá-lo. Os nomes dos menus variam com o aparelho.</string>
+    <string name="first_use_language_and_history_title">Idioma e Histórico</string>
+    <string name="first_use_main_language">Idioma principal</string>
+    <string name="first_use_main_language_hint">No começo, é o idioma do aparelho. Para mudar ou adicionar outros, abra Idiomas nas configurações.</string>
+    <string name="first_use_history">Os seus Ditados recentes ficam no Histórico, para você recuperar um texto. Você pode desligá-lo aqui ou, depois, nas configurações.</string>
+    <string name="first_use_done_title">Tudo pronto</string>
+    <string name="first_use_done">Abra qualquer app, toque em um campo de texto e depois no FAB, sobre o teclado. Quando terminar de falar, toque de novo.</string>
+
     <string name="field_service_summary">Mostra o FAB sobre o teclado</string>
-    <string name="field_service_description">O OpenMic usa a Acessibilidade para saber quando o teclado está aberto, mostrar o FAB acima dele, e escrever no campo em que você está e ler o texto dele. Não faz nada em campos de senha. O que ele lê fica neste aparelho.</string>
+    <string name="field_service_description">O OpenMic usa a Acessibilidade para saber quando o teclado está aberto, mostrar o FAB acima dele, e escrever no campo em que você está e ler o texto dele. Não faz nada em campos de senha. O que ele lê fica neste aparelho, com uma exceção: se você corrige uma palavra que ditou, a nova grafia vira um Termo do Dicionário, e os Termos vão à Groq nos Ditados seguintes.</string>
     <string name="fab_idle">Ditar</string>
     <string name="widget_recording">Gravando. Toque para concluir</string>
     <string name="widget_ending">Gravando: para em 30 segundos</string>

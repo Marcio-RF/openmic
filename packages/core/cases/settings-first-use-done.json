@@ -1,0 +1,11 @@
+{
+  "base": "settings-first-change",
+  "description": "The end of the first use of Android is stored, and leaves the height of the FAB as it was",
+  "change": {
+    "call.input": { "android": { "firstUseDone": true } },
+    "expect.result.value.windows.showFab": false,
+    "expect.result.value.android.firstUseDone": true,
+    "expect.documents.settings.data.windows.showFab": false,
+    "expect.documents.settings.data.android.firstUseDone": true
+  }
+}

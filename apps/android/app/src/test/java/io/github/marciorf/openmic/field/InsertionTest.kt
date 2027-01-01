@@ -36,7 +36,7 @@ class InsertionTest {
         val field = FakeField("Oi, tudo bem", cursor = 3)
 
         assertEquals(
-            Insertion(listOf(Try(AT_CURSOR, WORKED)), "Oi, até já. tudo bem"),
+            Insertion(listOf(Try(AT_CURSOR, WORKED)), "Oi, até já. tudo bem", textBefore = "Oi, tudo bem"),
             insert(" até já.", field),
         )
     }
@@ -48,7 +48,7 @@ class InsertionTest {
         }
 
         assertEquals(
-            Insertion(listOf(Try(AT_CURSOR, REFUSED), Try(REPLACE_TEXT, WORKED)), "Oi, até já. tudo bem"),
+            Insertion(listOf(Try(AT_CURSOR, REFUSED), Try(REPLACE_TEXT, WORKED)), "Oi, até já. tudo bem", textBefore = "Oi, tudo bem"),
             insert(" até já.", field),
         )
         assertEquals("the cursor is after the new text", 11, field.cursor)
@@ -63,7 +63,7 @@ class InsertionTest {
         }
 
         assertEquals(
-            Insertion(listOf(Try(AT_CURSOR, NO_EFFECT), Try(REPLACE_TEXT, NO_EFFECT), Try(PASTE, WORKED)), "Oi. Até já."),
+            Insertion(listOf(Try(AT_CURSOR, NO_EFFECT), Try(REPLACE_TEXT, NO_EFFECT), Try(PASTE, WORKED)), "Oi. Até já.", textBefore = "Oi"),
             insert(". Até já.", field),
         )
     }
@@ -81,7 +81,7 @@ class InsertionTest {
             }
         }
 
-        assertEquals(Insertion(listOf(Try(AT_CURSOR, WORKED)), "Oi. Até já."), insert(". Até já.", field))
+        assertEquals(Insertion(listOf(Try(AT_CURSOR, WORKED)), "Oi. Até já.", textBefore = "Oi"), insert(". Até já.", field))
     }
 
     @Test
@@ -101,7 +101,7 @@ class InsertionTest {
             override fun insertAtCursor(text: String) = type("•••")
         }
 
-        assertEquals(Insertion(listOf(Try(AT_CURSOR, UNCONFIRMED)), "Oi•••"), insert(" Até já.", field))
+        assertEquals(Insertion(listOf(Try(AT_CURSOR, UNCONFIRMED)), "Oi•••", textBefore = "Oi"), insert(" Até já.", field))
     }
 
     @Test
@@ -136,7 +136,7 @@ class InsertionTest {
         }
 
         assertEquals(
-            Insertion(listOf(Try(AT_CURSOR, NO_EFFECT), Try(REPLACE_TEXT, WORKED)), "Até já.Até já."),
+            Insertion(listOf(Try(AT_CURSOR, NO_EFFECT), Try(REPLACE_TEXT, WORKED)), "Até já.Até já.", textBefore = "Até já."),
             insert("Até já.", field),
         )
     }
@@ -175,7 +175,7 @@ class InsertionTest {
             override fun read() = if (reads++ == 0) super.read() else null
         }
 
-        assertEquals(Insertion(listOf(Try(AT_CURSOR, UNCONFIRMED)), null), insert(" Até já.", field))
+        assertEquals(Insertion(listOf(Try(AT_CURSOR, UNCONFIRMED)), null, textBefore = "Oi"), insert(" Até já.", field))
     }
 
     @Test
@@ -186,6 +186,98 @@ class InsertionTest {
 
         assertEquals(Insertion(emptyList(), null), insert("Até já.", field))
         assertEquals(emptyList<String>(), field.used)
+    }
+
+    @Test
+    fun `in a field that only shows the start of its text, nothing is lost and the text goes in once`() = runTest {
+        // At the end, in the part that can be read, and where it ends.
+        for (cursor in listOf(LONG.length, 100, SHOWN - 3, SHOWN)) {
+            val field = CutField(LONG, cursor)
+
+            assertEquals("cursor at $cursor", listOf(Try(AT_CURSOR, WORKED)), insert("até já", field)?.tries)
+            assertEquals("cursor at $cursor", LONG.take(cursor) + "até já" + LONG.drop(cursor), field.text)
+        }
+    }
+
+    @Test
+    fun `when the cursor way is refused, a text that may be cut is not replaced, and pasting puts the new one in once`() = runTest {
+        for (cursor in listOf(LONG.length, 100, SHOWN - 3, SHOWN)) {
+            val field = object : CutField(LONG, cursor) {
+                override fun insertAtCursor(text: String) = false
+            }
+
+            val tries = insert("até já", field)?.tries
+
+            assertEquals("cursor at $cursor", LONG.take(cursor) + "até já" + LONG.drop(cursor), field.text)
+            assertEquals("cursor at $cursor", listOf(Try(AT_CURSOR, REFUSED), Try(REPLACE_TEXT, REFUSED), Try(PASTE, WORKED)), tries)
+        }
+    }
+
+    @Test
+    fun `a cursor beyond the text that was read says that it is cut, however short it is`() = runTest {
+        val long = "palavra ".repeat(20)
+        val field = object : FakeField(long) {
+            override fun read() = FieldText(text.take(100), cursor, cursor)
+
+            override fun insertAtCursor(text: String) = false
+        }
+
+        insert("até já", field)
+
+        assertEquals(long + "até já", field.text)
+    }
+
+    @Test
+    fun `a text is only replaced while it is shorter than any that Chromium cuts`() = runTest {
+        // A character that does not fit in the 10,000 bytes is left out whole, and the longest has 4.
+        for ((text, way) in listOf("a".repeat(9_996) to REPLACE_TEXT, "a".repeat(9_997) to PASTE, "€".repeat(3_332) to REPLACE_TEXT, "€".repeat(3_333) to PASTE)) {
+            val field = object : FakeField(text) {
+                override fun insertAtCursor(text: String) = false
+            }
+
+            assertEquals("${text.length} characters", Try(way, WORKED), insert("até já", field)?.tries?.last())
+            assertEquals(text + "até já", field.text)
+        }
+    }
+
+    @Test
+    fun `when nothing shows whether the text went in a field that is cut, no other way is tried`() = runTest {
+        val silent = object : CutField(LONG) {
+            override fun read() = super.read().copy(selectionStart = -1, selectionEnd = -1)
+        }
+        val still = object : CutField(LONG) {
+            override fun insertAtCursor(text: String) = true
+        }
+        val elsewhere = object : CutField(LONG) {
+            override fun insertAtCursor(text: String) = true.also { cursor -= 3 }
+        }
+
+        for (field in listOf(silent, still, elsewhere)) {
+            assertEquals(listOf(Try(AT_CURSOR, UNCONFIRMED)), insert("até já", field)?.tries)
+        }
+        assertEquals(LONG + "até já", silent.text)
+        assertEquals(LONG, still.text)
+    }
+
+    @Test
+    fun `a selection of the same length as the text does not count as the text when it only ends`() = runTest {
+        val start = LONG.length - "até já".length
+        val field = object : CutField(LONG) {
+            var selected = true
+
+            override fun read() = super.read().let { if (selected) it.copy(selectionStart = start) else it }
+
+            override fun insertAtCursor(text: String) = true.also { selected = false }
+        }
+
+        assertEquals(listOf(Try(AT_CURSOR, UNCONFIRMED)), insert("até já", field)?.tries)
+    }
+
+    @Test
+    fun `a text that makes the field too long to be read whole counts as in`() = runTest {
+        val field = CutField("a".repeat(9_990))
+
+        assertEquals(listOf(Try(AT_CURSOR, WORKED)), insert(" Até já. Até logo.", field)?.tries)
     }
 
     @Test
@@ -269,6 +361,17 @@ private open class FakeField(var text: String, var cursor: Int = text.length) : 
         return true
     }
 }
+
+/** As Chrome: it gives only the first 10,000 bytes of its text, and the cursor of the whole text. */
+private open class CutField(text: String, cursor: Int = text.length) : FakeField(text, cursor) {
+    override fun read() = FieldText(text.encodeToByteArray().take(10_000).toByteArray().decodeToString().trimEnd('\uFFFD'), cursor, cursor)
+}
+
+/** More than 10,000 bytes, with an accent in each word. */
+private val LONG = (0..1_500).joinToString(" ") { "opção$it" }
+
+/** How many characters of [LONG] can be read. */
+private val SHOWN = CutField(LONG).read().text.length
 
 /** Refuses the way at the cursor, ignores the others, and becomes secret after it was used some times. */
 private open class SecretField(private val becomesSecretAfter: Int) : FakeField("Oi") {

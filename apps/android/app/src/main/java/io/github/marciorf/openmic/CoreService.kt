@@ -23,18 +23,24 @@ import io.github.marciorf.openmic.core.Ports
 import io.github.marciorf.openmic.core.SystemAdapter
 import io.github.marciorf.openmic.core.keepOpen
 import io.github.marciorf.openmic.core.kinds
-import io.github.marciorf.openmic.core.settingsIn
 import io.github.marciorf.openmic.diagnostics.Diagnostics
 import io.github.marciorf.openmic.diagnostics.PortCheck
 import io.github.marciorf.openmic.diagnostics.summary
 import io.github.marciorf.openmic.dictation.CoreSpeechToText
 import io.github.marciorf.openmic.dictation.Recorder
 import io.github.marciorf.openmic.dictation.SpeechToText
+import io.github.marciorf.openmic.dictionary.DictionaryFiles
+import io.github.marciorf.openmic.dictionary.TermList
 import io.github.marciorf.openmic.field.FabHeight
+import io.github.marciorf.openmic.field.TextClipboard
 import io.github.marciorf.openmic.groqkey.GroqKeySettings
 import io.github.marciorf.openmic.groqkey.KeyState
 import io.github.marciorf.openmic.groqkey.KeyVault
 import io.github.marciorf.openmic.groqkey.KeystoreCipher
+import io.github.marciorf.openmic.history.History
+import io.github.marciorf.openmic.languages.KnownLanguages
+import io.github.marciorf.openmic.options.Options
+import io.github.marciorf.openmic.options.OptionsState
 import io.github.marciorf.openmic.settings.SettingsActivity
 import io.github.marciorf.openmic.widget.WidgetState
 import java.io.File
@@ -53,7 +59,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.put
 
 /**
  * The foreground service with all that the app has only one of: the core, the
@@ -80,15 +88,39 @@ class CoreService : Service() {
     lateinit var speechToText: SpeechToText
         private set
 
-    /** Whether the user wants the sounds of a Ditado, which are on by default. Only the main thread uses it. */
-    var hasSounds = true
-        private set
+    /** The only one that reads and changes the settings of the core. Only the main thread uses it. */
+    val options = Options(scope, { AppLog.error(it) }, { call("settings") }) { call("changeSettings", it) }
 
     /** Only the main thread uses it. */
-    val fabHeight = FabHeight(scope, { AppLog.error(it) }) { call("changeSettings", it) }
+    val fabHeight = FabHeight(scope, { AppLog.error(it) }, options::change)
+
+    /** What the settings show and do about the Histórico. Only the main thread uses it. */
+    val history = History(
+        scope,
+        { AppLog.error(it) },
+        ::call,
+        store = { options.change(buildJsonObject { put("history", it) }) },
+        copyText = { TextClipboard(this).put(it) },
+    )
+
+    private val knownLanguages = MutableStateFlow<KnownLanguages?>(null)
+
+    /** Those that the user can declare. Null until the core loads. */
+    val languages: StateFlow<KnownLanguages?> get() = knownLanguages
 
     /** What the settings show and do about the Chave Groq. Only the main thread uses it. */
     lateinit var groqKey: GroqKeySettings
+        private set
+
+    /**
+     * What the settings show and do about the Dicionário. Call its `reload` when
+     * something else changes a Termo. Only the main thread uses it.
+     */
+    lateinit var dictionary: TermList
+        private set
+
+    /** The export and the import of the Dicionário. Only the main thread uses it. */
+    lateinit var dictionaryFiles: DictionaryFiles
         private set
 
     /** The last check of the ports. Only the main thread uses it. */
@@ -124,14 +156,22 @@ class CoreService : Service() {
             Core.load(bundle, Ports(http, storage, System::currentTimeMillis, system))
         }
         speechToText = CoreSpeechToText(scope, { AppLog.error(it) }, ::call)
+        dictionary = TermList(scope, ::call) { AppLog.error(it) }
+        dictionaryFiles = DictionaryFiles(scope, ::call, dictionary) { AppLog.info(it) }
         if (resources.getBoolean(R.bool.diagnostics)) checkPorts()
         inBackground("refreshModels", "The models file could not be read")
         // It deletes the Ditados that are too old.
-        inBackground("history", "The Histórico could not be read")
-        inBackground("settings", "The settings could not be read", onFailure = fabHeight::onReadFailed) {
-            val settings = settingsIn(it)
-            hasSounds = settings.sounds
-            fabHeight.onSettings(settings)
+        history.reload()
+        inBackground("languages", "The languages could not be read") { knownLanguages.value = Json.decodeFromJsonElement(it) }
+        options.reload()
+        scope.launch {
+            options.state.collect {
+                when (it) {
+                    OptionsState.Loading -> Unit
+                    OptionsState.Unreadable -> fabHeight.onReadFailed()
+                    is OptionsState.Ready -> fabHeight.onSettings(it.settings)
+                }
+            }
         }
     }
 
@@ -196,7 +236,6 @@ class CoreService : Service() {
     private fun inBackground(
         operation: String,
         failed: String,
-        onFailure: () -> Unit = {},
         /** If it throws, the call has failed too. */
         onAnswer: (JsonElement) -> Unit = {},
     ) {
@@ -207,7 +246,6 @@ class CoreService : Service() {
                 throw error
             } catch (error: Exception) {
                 AppLog.error(failed, error)
-                onFailure()
             }
         }
     }

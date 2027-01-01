@@ -1,6 +1,5 @@
 package io.github.marciorf.openmic.settings
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.TextFieldState
@@ -20,9 +19,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.editableText
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -75,8 +72,8 @@ fun GroqKeySection(
         onKeyboardAction = { save() },
     )
     Button(save, enabled = !state.busy) { Text(stringResource(R.string.groq_key_save)) }
-    Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-        state.saveError?.let { Text(stringResource(it.text), color = MaterialTheme.colorScheme.error) }
+    Status {
+        state.saveError?.let { Warning(stringResource(it.text)) }
         SavedKey(state.saved)
     }
     if (state.saved is Saved.Key) {
@@ -85,11 +82,7 @@ fun GroqKeySection(
     ExternalLink("https://console.groq.com/keys", stringResource(R.string.groq_key_create))
     Text(stringResource(R.string.groq_key_notice))
     ExternalLink("https://console.groq.com/settings/data-controls", stringResource(R.string.groq_key_data_controls))
-    Text(
-        stringResource(R.string.groq_key_storage),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodySmall,
-    )
+    Hint(stringResource(R.string.groq_key_storage))
 }
 
 /** For the title of the section. */
@@ -113,7 +106,7 @@ private fun SavedKey(saved: Saved) {
     when (saved) {
         Saved.Loading -> Text(stringResource(R.string.groq_key_loading), color = muted)
         Saved.None -> Text(stringResource(R.string.groq_key_none), color = muted)
-        Saved.Unreadable -> Text(stringResource(R.string.groq_key_unreadable), color = MaterialTheme.colorScheme.error)
+        Saved.Unreadable -> Warning(stringResource(R.string.groq_key_unreadable))
         is Saved.Key -> {
             Text(stringResource(R.string.groq_key_saved, saved.last4))
             CheckResult(saved.check, muted)
@@ -131,9 +124,6 @@ private fun CheckResult(check: Check, muted: Color) = when (check) {
     KeyState.NoConnection -> Warning(stringResource(R.string.groq_key_no_connection))
     is KeyState.Unverified -> Warning(stringResource(R.string.groq_key_unverified, check.status))
 }
-
-@Composable
-private fun Warning(text: String) = Text(text, color = MaterialTheme.colorScheme.error)
 
 private val SaveError.text
     get() = when (this) {

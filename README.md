@@ -71,7 +71,8 @@ dictionary, and the settings show it in "Recently learned". It stops when you
 leave the field or dictate again, and it never reads a password field, nor learns
 from an app that does not let its text be read. `src-tauri/src/observation.rs`
 says when the text is ready, and `packages/core/src/correction.ts` what is learned
-from it. The text goes nowhere else, not even to the log.
+from it. Like every term, that spelling goes to Groq with later dictations. The
+rest of the text goes nowhere else, not even to the log.
 
 The Widget, above the taskbar, shows the dictation: ✓ finishes it, and ✕ or Esc
 cancels it. A recording lasts up to 5 minutes, with a countdown in the last 30
@@ -154,18 +155,19 @@ which Gradle copies to the assets of the app. The dev variant is "OpenMic Dev",
 A foreground service, `CoreService`, keeps what the app has only one of: the
 core, in QuickJS, the vault of the Groq key and the recorder. The Accessibility
 Service, `FieldService`, shows the Widget over the other apps and puts the text
-in their fields. The app opens in the settings. The dev and `fake` variants
+in their fields. The icon opens the first use until the user has finished it, and
+then the settings. The dev and `fake` variants
 have a second icon, Diagnostics, which makes the core use HTTP, storage and the
 clock. There, the notification of the service has the same test, for when the
 screen is closed.
 `adb logcat -s OpenMic` shows the results.
 
-| To add                    | Where                                                                                                                         |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| An operation of the core  | Nothing here: call it by its name with `CoreService.call`                                                                     |
-| A port of the core        | `core/Ports.kt`, its adapter, the script in `core/Core.kt`, and examples in `packages/core/wire/` for the tests of both sides |
-| A section in the settings | An entry in `SectionId` and in `SettingsActivity`, in the order of the page, with a component in `settings`                   |
-| Interface texts           | `res/values` (English) and `res/values-pt`                                                                                    |
+| To add                    | Where                                                                                                                                                                |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An operation of the core  | Nothing here: call it by its name with `CoreService.call`. Only one that needs JavaScript around it, as `importDictionaryText`, goes in the script of `core/Core.kt` |
+| A port of the core        | `core/Ports.kt`, its adapter, the script in `core/Core.kt`, and examples in `packages/core/wire/` for the tests of both sides                                        |
+| A section in the settings | An entry in `SectionId` and in `SettingsActivity`, in the order of the page, with a component in `settings`                                                          |
+| Interface texts           | `res/values` (English) and `res/values-pt`                                                                                                                           |
 
 ### The core
 

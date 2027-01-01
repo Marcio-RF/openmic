@@ -11,6 +11,33 @@
     <string name="settings_title">Settings</string>
     <string name="settings_section_open">Open</string>
     <string name="settings_section_closed">Closed</string>
+    <!-- Of more than one section. -->
+    <string name="settings_loading">Loading…</string>
+    <string name="settings_unreadable">Could not be read</string>
+    <string name="settings_cancel">Cancel</string>
+    <!-- The tag of the language of this file, for dates and for the names of languages. -->
+    <string name="language_of_the_texts">en</string>
+
+    <!-- General -->
+    <string name="general_title">General</string>
+    <string name="general_sounds">Start and end sounds</string>
+    <string name="general_unreadable">Your options could not be read, so they cannot be changed now.</string>
+    <string name="general_failed">The option could not be changed. Try again.</string>
+    <string name="general_first_use">See the first steps again</string>
+    <string name="general_summary_sounds_on">Sounds on</string>
+    <string name="general_summary_sounds_off">Sounds off</string>
+    <string name="general_summary_allowed">Permissions ready</string>
+    <string name="general_summary_missing">Still needs: %1$s</string>
+    <string name="permissions_title">Permissions</string>
+    <string name="permissions_on">On</string>
+    <string name="permissions_off">Off</string>
+    <string name="permissions_allow">Allow</string>
+    <string name="permissions_open">Open</string>
+    <string name="permissions_not_opened">This phone did not open the screen of this permission. Look for OpenMic in the settings of Android.</string>
+    <string name="permissions_microphone">Microphone</string>
+    <string name="permissions_microphone_hint">To record your speech.</string>
+    <string name="permissions_accessibility">Accessibility Service</string>
+    <string name="permissions_accessibility_hint">To show the FAB over the keyboard and write the text in the field.</string>
 
     <string name="groq_key_title">Groq key</string>
     <string name="groq_key_field">Groq key</string>
@@ -40,8 +67,168 @@
     <string name="groq_key_summary_not_checked">Not checked, ending in %1$s</string>
     <string name="groq_key_summary_unreadable">The saved key could not be read</string>
 
+    <!-- Languages -->
+    <string name="languages_title">Languages</string>
+    <string name="languages_hint">The languages that you dictate in, in order of preference. This does not change the language of the app.</string>
+    <string name="languages_one">With only one language, the transcription is more accurate and faster.</string>
+    <string name="languages_many">The language of each dictation is detected. If it is not in the list, the main one is used.</string>
+    <string name="languages_main">main</string>
+    <string name="languages_not_verified">not verified</string>
+    <string name="languages_not_verified_hint">“Not verified” is a language that OpenMic was not tested with yet.</string>
+    <string name="languages_move_up">Move up: %1$s</string>
+    <string name="languages_remove">Remove: %1$s</string>
+    <string name="languages_add">Add a language</string>
+    <string name="languages_choose">Choose a language</string>
+    <string name="languages_unreadable">Your languages could not be read, so they cannot be changed now. Dictations use the language of the phone.</string>
+    <string name="languages_failed">The languages could not be changed. Try again.</string>
+
+    <!-- Dicionário -->
+    <string name="dictionary_title">Dictionary</string>
+    <string name="dictionary_loading">Reading your dictionary…</string>
+    <string name="dictionary_summary_none">No terms</string>
+    <plurals name="dictionary_summary_terms">
+        <item quantity="one">%1$d term</item>
+        <item quantity="other">%1$d terms</item>
+    </plurals>
+    <plurals name="dictionary_summary_learned">
+        <item quantity="one">%1$d recently learned</item>
+        <item quantity="other">%1$d recently learned</item>
+    </plurals>
+    <string name="dictionary_summary_both">%1$s · %2$s</string>
+    <string name="dictionary_summary_unreadable">Your dictionary could not be read</string>
+    <string name="dictionary_intro">Names and terms that dictation should write your way. They count from the next dictation on.</string>
+    <string name="dictionary_new_term">New term</string>
+    <string name="dictionary_edit_term">Edit “%1$s”</string>
+    <string name="dictionary_spelling">Correct spelling</string>
+    <string name="dictionary_heard_forms">Misheard forms (optional, one per line)</string>
+    <string name="dictionary_heard_forms_hint">Wrong spellings that dictation tends to write. They are always replaced by the correct one.</string>
+    <string name="dictionary_add">Add</string>
+    <string name="dictionary_save">Save changes</string>
+    <string name="dictionary_learned">Recently learned</string>
+    <string name="dictionary_learned_hint">When you correct a word that you just dictated, right in the field, the new spelling comes here.</string>
+    <string name="dictionary_all">All terms</string>
+    <string name="dictionary_empty">No terms yet.</string>
+    <string name="dictionary_heard_forms_of">Misheard forms: %1$s</string>
+    <string name="dictionary_edit_one">Edit %1$s</string>
+    <string name="dictionary_remove_one">Remove %1$s</string>
+    <string name="dictionary_unreadable">Your dictionary could not be read, so it cannot be changed now. Dictation goes on without it.</string>
+    <string name="dictionary_failed">The change could not be saved. Try again.</string>
+    <string name="dictionary_no_spelling">Write the correct spelling of the term.</string>
+    <string name="dictionary_repeated_spelling">“%1$s” is already in the dictionary. Edit that term.</string>
+    <string name="dictionary_spelling_is_heard_form">This spelling is a misheard form of “%1$s” and would always be replaced. Remove it from there first.</string>
+    <string name="dictionary_common_word">“%1$s” is a common word or a number. As a misheard form, it would also be replaced when you meant to say it.</string>
+    <string name="dictionary_heard_form_taken">“%1$s” already belongs to the term “%2$s”. A misheard form can only be of one term.</string>
+    <string name="dictionary_not_found">This term is no longer in the dictionary. Add it again if you want.</string>
+    <string name="dictionary_files">Export and import</string>
+    <string name="dictionary_files_intro">Take the dictionary to another device or keep a copy. The file only has the terms, their misheard forms and where each one came from. An import adds to what is already here.</string>
+    <string name="dictionary_file_name">OpenMic dictionary.json</string>
+    <string name="dictionary_export">Export…</string>
+    <string name="dictionary_import">Import…</string>
+    <string name="dictionary_exporting">Exporting…</string>
+    <string name="dictionary_importing">Importing… A large file may take a while, and a dictation waits for it to end.</string>
+    <string name="dictionary_finish_edit">To import, first save or cancel the edit of the term.</string>
+    <string name="dictionary_exported">Dictionary exported.</string>
+    <string name="dictionary_not_exported">The file could not be saved. Try again or choose another folder.</string>
+    <string name="dictionary_not_opened">The file could not be opened. Nothing was imported.</string>
+    <string name="dictionary_not_imported">What came in the file could not be saved. The dictionary is as it was.</string>
+    <string name="dictionary_file_invalid">This file is not an OpenMic dictionary or is damaged. Nothing was imported.</string>
+    <string name="dictionary_file_newer">This file is from a newer version of OpenMic. Update OpenMic on this device to import it. Nothing was imported.</string>
+    <string name="dictionary_file_too_large">This file is too large for a dictionary. Nothing was imported.</string>
+    <string name="dictionary_added_none">No new terms.</string>
+    <plurals name="dictionary_added">
+        <item quantity="one">%1$d new term was added.</item>
+        <item quantity="other">%1$d new terms were added.</item>
+    </plurals>
+    <plurals name="dictionary_joined">
+        <item quantity="one">%1$d term that was already here got misheard forms.</item>
+        <item quantity="other">%1$d terms that were already here got misheard forms.</item>
+    </plurals>
+    <plurals name="dictionary_unchanged">
+        <item quantity="one">%1$d term was already here and did not change.</item>
+        <item quantity="other">%1$d terms were already here and did not change.</item>
+    </plurals>
+    <plurals name="dictionary_refused">
+        <item quantity="one">%1$d item of the file was left out:</item>
+        <item quantity="other">%1$d items of the file were left out:</item>
+    </plurals>
+    <plurals name="dictionary_refused_more">
+        <item quantity="one">and %1$d more.</item>
+        <item quantity="other">and %1$d more.</item>
+    </plurals>
+    <string name="dictionary_refused_no_spelling">A term without its correct spelling.</string>
+    <string name="dictionary_refused_spelling_is_heard_form">The term “%1$s”: it is a misheard form of “%2$s” and would always be replaced.</string>
+    <string name="dictionary_refused_common_word">“%1$s”, a misheard form of “%2$s”: it is a common word or a number.</string>
+    <string name="dictionary_refused_heard_form_taken">“%1$s”, a misheard form of “%2$s”: it already belongs to the term “%3$s”.</string>
+
+    <!-- History -->
+    <string name="history_title">History</string>
+    <string name="history_keep">Keep dictations in the history</string>
+    <string name="history_keep_hint">The last 50, for up to 7 days, only on this device. The audio is not kept.</string>
+    <string name="history_turn_off_question">Turning the history off deletes all the dictations in it now. This cannot be undone.</string>
+    <string name="history_turn_off_confirm">Turn off and delete</string>
+    <string name="history_clear_question">Delete all the dictations in the history? This cannot be undone.</string>
+    <string name="history_clear">Delete all</string>
+    <string name="history_empty">No dictations in the last 7 days.</string>
+    <string name="history_off">The history is off and keeps no dictations.</string>
+    <string name="history_settings_unreadable">Your options could not be read, so the history keeps no new dictations.</string>
+    <string name="history_unreadable">The history could not be read, so it keeps no new dictations. To start over, delete all.</string>
+    <string name="history_turn_on_failed">The history could not be turned on. Try again.</string>
+    <string name="history_turn_off_failed">The history could not be turned off, and it is still on. Try again.</string>
+    <string name="history_clear_failed">The history could not be deleted. Try again.</string>
+    <string name="history_item_open">Open</string>
+    <string name="history_item_closed">Closed</string>
+    <string name="history_without_cleanup">Without cleanup</string>
+    <string name="history_raw_text">Raw text</string>
+    <string name="history_copy">Copy</string>
+    <string name="history_copy_raw">Copy raw text</string>
+    <string name="history_delete">Delete</string>
+    <string name="history_copied">Text copied</string>
+    <string name="history_not_copied">The text could not be copied. Try again.</string>
+    <string name="history_not_deleted">The dictation could not be deleted. Try again.</string>
+    <string name="history_summary_off">Off</string>
+    <string name="history_summary_empty">On, no dictations</string>
+    <plurals name="history_summary_on">
+        <item quantity="one">On, %1$d dictation</item>
+        <item quantity="other">On, %1$d dictations</item>
+    </plurals>
+
+    <!-- First use -->
+    <string name="first_use_step">Step %1$d of %2$d</string>
+    <string name="first_use_back">Back</string>
+    <string name="first_use_next">Continue</string>
+    <string name="first_use_close">Close</string>
+    <string name="first_use_welcome_title">Speak instead of typing</string>
+    <string name="first_use_welcome">OpenMic puts a button over the keyboard, the FAB. Touch it, speak, and the text goes into the field that you are using.</string>
+    <string name="first_use_welcome_free">A few steps take you to your first dictation. The app is free and open source, with no account and no server of ours.</string>
+    <string name="first_use_key">OpenMic uses your own Groq key, which is free.</string>
+    <string name="first_use_key_needed">To continue, Groq has to confirm that the key works. This uses the internet.</string>
+    <!-- It comes after permissions_microphone_hint. -->
+    <string name="first_use_microphone">OpenMic only records during a dictation.</string>
+    <string name="first_use_microphone_allow">Allow the microphone</string>
+    <string name="first_use_microphone_from_error">Go back to the app where you were and touch the FAB again. If the microphone is still unavailable, check whether another app is recording, or whether the access to the microphone is off in the settings of Android.</string>
+    <string name="first_use_granted">Permission granted</string>
+    <!-- It comes after permissions_accessibility_hint. -->
+    <string name="first_use_accessibility">It does nothing in password fields.</string>
+    <string name="first_use_accessibility_open">Open Accessibility</string>
+    <string name="first_use_accessibility_where">On the Accessibility screen, look for OpenMic in “Installed apps” or “Downloaded apps” and turn it on.</string>
+    <string name="first_use_accessibility_on">The Accessibility Service is on.</string>
+    <string name="first_use_accessibility_off">The Accessibility Service is still off.</string>
+    <string name="first_use_restricted">If Android did not let you turn it on:\n1. Touch “App info”.\n2. Touch ⋮, in the top corner.\n3. Choose “Allow restricted settings”.\n4. Come back here and touch “Try again”.</string>
+    <string name="first_use_app_info">App info</string>
+    <string name="first_use_try_again">Try again</string>
+    <string name="first_use_banks_title">Bank apps</string>
+    <string name="first_use_banks">Some bank apps may not open while this service is on. If that happens, turn it off: the FAB stays hidden until you turn it on again.</string>
+    <string name="first_use_shortcut_title">Turn on and off with the volume keys</string>
+    <string name="first_use_shortcut">In the Accessibility settings, open the page of OpenMic, touch “OpenMic shortcut” and choose the volume keys. Then hold both volume keys for a few seconds, either to turn the service off or to turn it on. The names of the menus vary with the phone.</string>
+    <string name="first_use_language_and_history_title">Language and history</string>
+    <string name="first_use_main_language">Main language</string>
+    <string name="first_use_main_language_hint">At first, it is the language of the phone. To change it or add others, open Languages in the settings.</string>
+    <string name="first_use_history">Your recent dictations stay in the history, so that you can get a text back. You can turn it off here or, later, in the settings.</string>
+    <string name="first_use_done_title">All set</string>
+    <string name="first_use_done">Open any app, touch a text field and then the FAB, over the keyboard. When you finish speaking, touch it again.</string>
+
     <string name="field_service_summary">Shows the FAB over the keyboard</string>
-    <string name="field_service_description">OpenMic uses Accessibility to know when the keyboard is open, to show the FAB above it, and to write in the field you are in and read it. It does nothing in password fields. What it reads stays on this device.</string>
+    <string name="field_service_description">OpenMic uses Accessibility to know when the keyboard is open, to show the FAB above it, and to write in the field you are in and read it. It does nothing in password fields. What it reads stays on this device, with one exception: if you correct a word that you dictated, the new spelling becomes a term of the dictionary, and the terms go to Groq with your next dictations.</string>
     <string name="fab_idle">Dictate</string>
     <string name="widget_recording">Recording. Tap to finish</string>
     <string name="widget_ending">Recording: it stops in 30 seconds</string>

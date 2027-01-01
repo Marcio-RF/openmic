@@ -107,6 +107,13 @@ class FailuresTest {
             // One of the fixed texts of the calls.
             "CoreService.kt: failed",
             "Dictation.kt: \$step",
+            "DictionaryFiles.kt: \$done",
+            // How many Termos an import brought, and in how many milliseconds.
+            "DictionaryFiles.kt: \$took.inWholeMilliseconds",
+            "DictionaryFiles.kt: \$added",
+            "DictionaryFiles.kt: \$joined",
+            "DictionaryFiles.kt: \$unchanged",
+            "DictionaryFiles.kt: \$refused.size",
             // The state of the ports, with no document of the user.
             "CoreService.kt: \$state.value",
             "FieldService.kt: \$now",
@@ -120,6 +127,13 @@ class FailuresTest {
             "Dictation.kt: \$problem",
             "Dictation.kt: \$now.problem",
             "Dictation.kt: \$touched.elapsedNow().inWholeMilliseconds",
+            // How an observation ended, and the numbers of a comparison.
+            "Learning.kt: \$end",
+            "Learning.kt: \$observed.outcome",
+            "Learning.kt: \$inserted",
+            "Learning.kt: \$inField",
+            "Learning.kt: \$asked.elapsedNow().inWholeMilliseconds",
+            "Learning.kt: \$learned",
         )
     }
 }

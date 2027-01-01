@@ -16,6 +16,8 @@ data class FocusedField(
     val inputType: Int = InputType.TYPE_NULL,
     /** The `InputType` that the app gave to the keyboard. Null before Android 13, or when there is none. */
     val editorInputType: Int? = null,
+    /** The app asked the keyboard to learn nothing, as browsers do in incognito mode. False too when it is not known. */
+    val noLearning: Boolean = false,
 ) {
     /** Whether there is enough to tell if it is secret. */
     val known: Boolean get() = editable || (editorInputType ?: InputType.TYPE_NULL) != InputType.TYPE_NULL

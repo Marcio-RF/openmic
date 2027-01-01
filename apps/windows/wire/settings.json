@@ -9,7 +9,8 @@
       "fabPosition": null
     },
     "android": {
-      "fabHeight": null
+      "fabHeight": null,
+      "firstUseDone": false
     }
   },
   "changed": {
@@ -25,7 +26,8 @@
       }
     },
     "android": {
-      "fabHeight": null
+      "fabHeight": null,
+      "firstUseDone": false
     }
   }
 }

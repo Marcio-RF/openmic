@@ -18,11 +18,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import io.github.marciorf.openmic.core.AppLog
+import io.github.marciorf.openmic.groqkey.GroqKeyState
+import io.github.marciorf.openmic.history.HistoryState
+import io.github.marciorf.openmic.options.OptionsState
 
 /** A screen that starts the service and, while it is visible, is connected to it. */
 abstract class ServiceActivity : ComponentActivity() {
@@ -36,7 +40,9 @@ abstract class ServiceActivity : ComponentActivity() {
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
-            service = (binder as CoreService.LocalBinder).service
+            val service = (binder as CoreService.LocalBinder).service
+            this@ServiceActivity.service = service
+            onService(service)
         }
 
         override fun onServiceDisconnected(name: ComponentName) {
@@ -46,24 +52,40 @@ abstract class ServiceActivity : ComponentActivity() {
 
     private val requestNotifications = registerForActivityResult(RequestPermission()) {}
 
-    /** Android shows one request at a time, so a screen that opens for another one leaves this for later. */
+    /** At once. A screen that has something else to show first leaves it for later, with [askForNotifications]. */
     protected open val asksForNotifications: Boolean get() = true
+
+    /** Each time that the user comes to this screen, once the [service] is there. */
+    protected open fun onService(service: CoreService) = Unit
 
     @Composable
     protected abstract fun Content()
 
+    // What the service knows, and the same as while it loads when this screen is not connected to it.
+
+    @Composable
+    protected fun optionsState(): OptionsState = service?.options?.state?.collectAsState()?.value ?: OptionsState.Loading
+
+    @Composable
+    protected fun historyState(): HistoryState = service?.history?.state?.collectAsState()?.value ?: HistoryState()
+
+    @Composable
+    protected fun groqKeyState(): GroqKeyState = service?.groqKey?.state?.collectAsState()?.value ?: GroqKeyState(busy = true)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        // Without it the service still runs, but its notification does not show.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && savedInstanceState == null && asksForNotifications) {
-            requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
+        if (savedInstanceState == null && asksForNotifications) askForNotifications()
         setContent {
             MaterialTheme(if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
                 Surface(Modifier.fillMaxSize()) { Content() }
             }
         }
+    }
+
+    /** Without it the service still runs, but its notification does not show. */
+    protected fun askForNotifications() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     override fun onStart() {
