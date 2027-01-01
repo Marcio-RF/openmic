@@ -1,0 +1,71 @@
+{
+  "settings": {
+    "version": 5,
+    "data": {
+      "sounds": false,
+      "languages": [
+        "pt",
+        "en"
+      ],
+      "history": true,
+      "windows": {
+        "showFab": true,
+        "startWithWindows": false,
+        "fabPosition": {
+          "x": 1804,
+          "y": 962
+        }
+      },
+      "android": {
+        "fabHeight": 212,
+        "firstUseDone": true
+      }
+    }
+  },
+  "dictionary": {
+    "version": 1,
+    "data": {
+      "terms": [
+        {
+          "spelling": "Kaelith Conceição",
+          "heardForms": [
+            "caelite conceição"
+          ],
+          "origin": "manual",
+          "lastUsedAt": 1767323167100
+        },
+        {
+          "spelling": "Zorvanne",
+          "heardForms": [
+            "zorvane"
+          ],
+          "origin": "learned",
+          "lastUsedAt": 1767323106400
+        }
+      ]
+    }
+  },
+  "history": {
+    "version": 1,
+    "data": {
+      "items": [
+        {
+          "id": 1767323106400,
+          "at": 1767323106400,
+          "text": "A Zorvane confirmou a visita de terça.",
+          "rawText": "é a Zorvane confirmou a visita de terça",
+          "language": "pt",
+          "cleaned": true
+        },
+        {
+          "id": 1767323167100,
+          "at": 1767323167100,
+          "text": "Kaelith Conceição will call at nine",
+          "rawText": "Kaelith Conceição will call at nine",
+          "language": "en",
+          "cleaned": false
+        }
+      ]
+    }
+  }
+}
