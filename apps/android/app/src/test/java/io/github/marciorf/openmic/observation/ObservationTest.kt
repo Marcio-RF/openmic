@@ -238,6 +238,24 @@ class ObservationTest {
     }
 
     @Test
+    fun `nothing is told of a text that Android cuts inside or before the inserted one`() = runTest {
+        // Chrome gives the first 10,000 bytes, and the cursor of the whole text. Each change moves the cut.
+        fun cut(text: String) = text(text.take(10_000), text.length)
+        val long = "palavra ".repeat(1_249)
+        val dropped = Ended(NOT_READABLE, DROPPED, null, 0)
+
+        val inside = follow(Field(this, cut("${long}Oi, Caelite")), 3_000L to cut("${long.drop(2)}Oi, Caelite"), 9_000L to left, inserted = "Oi, Caelite")
+        assertEquals("inside of it", dropped, inside().first.copy(at = 0))
+
+        val later = follow(Field(this, cut("${long.drop(20)}Caelite")), 3_000L to cut("${long}Oi, Caelite"), 9_000L to left)
+        assertEquals("only later", dropped, later().first.copy(at = 0))
+
+        val older = "Caelite $long$long"
+        val before = follow(Field(this, cut("${older}Caelite")), 3_000L to cut("Kaelith ${older.drop(8)}Caelite"), 9_000L to left)
+        assertEquals("the same word was there before", dropped, before().first.copy(at = 0))
+    }
+
+    @Test
     fun `a field that got much shorter does no harm`() = runTest {
         val long = "palavra ".repeat(1_000)
 
