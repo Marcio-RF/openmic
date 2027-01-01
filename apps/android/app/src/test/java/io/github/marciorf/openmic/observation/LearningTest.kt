@@ -1,10 +1,19 @@
 package io.github.marciorf.openmic.observation
 
+import io.github.marciorf.openmic.core.Documents
+import io.github.marciorf.openmic.core.HttpBody
+import io.github.marciorf.openmic.core.HttpRequest
+import io.github.marciorf.openmic.core.HttpResult
+import io.github.marciorf.openmic.core.withRealCore
+import io.github.marciorf.openmic.dictation.Audio
+import io.github.marciorf.openmic.dictation.CoreSpeechToText
 import io.github.marciorf.openmic.dictionary.CallCore
 import io.github.marciorf.openmic.dictionary.CoreWithTerms
 import io.github.marciorf.openmic.dictionary.Term
 import io.github.marciorf.openmic.field.FieldText
+import java.io.File
 import java.io.IOException
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -14,6 +23,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.testTimeSource
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -187,9 +197,44 @@ class LearningTest {
         learning.correct()
         learning.onDitado()
 
-        while (terms.isNullOrEmpty()) delay(20)
+        withTimeoutOrNull(WAIT) { while (terms.isNullOrEmpty()) delay(20) }
         assertEquals(listOf(Term("Kaelith", emptyList(), Term.Origin.LEARNED)), terms)
         assertEquals(2, this@LearningTest.log.size + log.size)
         assertTrue("$log", (this@LearningTest.log + log).none { line -> listOf("Caelite", "Kaelith", "tudo").any { it in line } })
+    }
+
+    @Test
+    fun `with the real core, the next Ditado asks Groq for the learned spelling`() {
+        val prompts = mutableListOf<String>()
+        val groq = { request: HttpRequest ->
+            val body = request.body
+            if (body is HttpBody.Multipart) {
+                prompts += body.parts.singleOrNull { it.name == "prompt" }?.value.orEmpty()
+                HttpResult.Response(200, emptyMap(), """{"text":"Oi","language":"Portuguese"}""")
+            } else {
+                HttpResult.NetworkError
+            }
+        }
+        withRealCore(Documents(), send = groq) { core ->
+            val speechToText = CoreSpeechToText(this, log::add, core::call)
+            val audio = Audio(File("recording-7"), 4_200, loudnessDb = -30, voicePeriods = 30)
+            val learned = CompletableDeferred<Unit>()
+            val learning = Learning(this, TimeSource.Monotonic, { operation, input -> core.call(operation, input) }, { learned.complete(Unit) }, log::add)
+
+            speechToText.process(audio)
+            learning.start("Caelite", field)
+            delay(100)
+            learning.correct()
+            learning.onDitado()
+            withTimeoutOrNull(WAIT) { learned.await() }
+            speechToText.process(audio)
+        }
+
+        assertEquals("$prompts", listOf(false, true), prompts.map { "Kaelith" in it })
+    }
+
+    private companion object {
+        /** For the real core. Then the assertion says what is missing. */
+        val WAIT = 5.seconds
     }
 }
