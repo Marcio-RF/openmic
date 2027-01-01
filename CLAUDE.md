@@ -26,6 +26,8 @@ The tests of both sides read the examples in `apps/windows/wire/`. After changin
 
 Rust and Android also read from the core: the files in `packages/core/wire/`, and Rust some of `packages/core/cases/`, which must stay complete, without a `base` (`grep -rn "core/cases" apps/windows/src-tauri/src` lists them). After changing one, run `check:rust` and the Android tests too.
 
+The rules of the session of a Ditado that both apps follow are cases in `packages/core/wire/dictation-session.json`, which `session_cases.rs` and `DictationSessionTest.kt` run. After changing the file, or one of these rules in an app, run both: `check:rust` and the Android tests. What is different on purpose stays out of the file, with the reason at the top of `session.rs` and of the class `Dictation`.
+
 ## Android app
 
 While you work, run `pnpm turbo run test:unit --filter=@openmic/android`: JUnit only, with the core built first. Before you finish, run `test`, which adds the Android lint. Never run both at the same time. `test` builds the APK before the lint, so a red lint still leaves a new APK in `app/build/outputs/apk/debug`.

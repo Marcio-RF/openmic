@@ -4,6 +4,26 @@
 //! out. An effect that takes long comes back later as another event, and the
 //! Ditado goes on without the one that does not come within its `Step`. What the
 //! Widget shows is no effect: it follows from where the Ditado is, in `widget`.
+//!
+//! The rules that are the same on Android (`Dictation.kt`) are also cases in
+//! `packages/core/wire/dictation-session.json`, which a test of each app runs:
+//! change the file and both apps. These are different on purpose, and stay out of
+//! it:
+//! - The gestures, Esc and the tray are of Windows; the keyboard, the place of the
+//!   FAB and the way to the settings and back, of Android. There, the error that
+//!   waits comes back when the user does. Here the Widget stays at rest.
+//! - After a notice, if an audio is still kept, the Widget goes to rest, and so
+//!   does a Ditado that starts from there and is cancelled: the tray has "Tentar de
+//!   novo". Android has no tray, so it goes back to the error.
+//! - A text that is ready can be cancelled until the paste, which asks first. On
+//!   Android the delivery does not ask, so it is too late once it begins.
+//! - Only Android tells the core that a recording may have no voice (`quiet`),
+//!   because the silence of a phone may be louder than the threshold of both.
+//! - A key that the system cannot read during the Ditado is an error of the key on
+//!   Android, which reads it again to tell. Here it is `Unavailable`: the core only
+//!   says that it failed.
+//! - How long each step, the ✓ and a notice may take depends on what each system
+//!   has to do, so each app has its own times.
 
 use std::{collections::VecDeque, fmt, time::Duration};
 
@@ -70,8 +90,8 @@ const ANSWER_LIMIT: Duration = Duration::from_secs(80);
 /// are 12.69 s. The other 7.31 s are for an app that takes long to give what it
 /// has in the clipboard, which has no limit of its own. One that takes longer
 /// also keeps the clipboard open, so the copy that comes next fails too: the
-/// Ditado ends in `TextLost`, with the audio kept. If the paste then goes in after
-/// all, a retry puts the text in the field a second time.
+/// Ditado ends in `TextLost`, with the audio and the text kept. If the paste then
+/// goes in after all, a retry puts the text in the field a second time.
 const INSERTION_LIMIT: Duration = Duration::from_secs(20);
 /// The clipboard (3.02 s) and up to 3 lines in the log (1.5 s) are 4.52 s, so
 /// 3.48 s are left over.
@@ -445,14 +465,15 @@ pub struct Session {
     limit: Duration,
     /// Of the current Ditado, or of the last one.
     speech: Speech,
-    /// Kept from the answer of the core until it is in the field.
+    /// Kept from the answer of the core until it is in the field or in the
+    /// clipboard.
     text: Option<DictatedText>,
     /// What the user still has to know about that text.
     warning: Option<Notice>,
     /// The notices that come after the one on the screen.
     next_notices: VecDeque<Notice>,
-    /// The error that was on the screen when the current Ditado started.
-    over: Option<Problem>,
+    /// Whether an error was on the screen when the current Ditado started.
+    is_over_error: bool,
     /// The last speech that did not become a text, for the user to try again. It
     /// only goes away when a Ditado is concluded, or the user discards it.
     kept: Option<Kept>,
@@ -479,9 +500,20 @@ struct Speech {
 
 struct Kept {
     speech: Speech,
+    /// What was made of the speech, if it only did not get to the user.
+    ready: Option<Ready>,
     problem: Problem,
     /// When Groq takes requests again, in the clock of the app.
     limit_ends: Option<Duration>,
+}
+
+/// A text that the core already gave, and already put in the Histórico if the user
+/// has one.
+#[derive(Clone)]
+struct Ready {
+    text: DictatedText,
+    /// What the user has to know about it.
+    warning: Option<Notice>,
 }
 
 impl Kept {
@@ -598,10 +630,7 @@ impl Session {
         }
         self.id += 1;
         let id = self.id;
-        self.over = match self.phase {
-            Phase::Failed(problem) => Some(problem),
-            _ => None,
-        };
+        self.is_over_error = matches!(self.phase, Phase::Failed(_));
         self.phase = Phase::Recording { seconds_left: None };
         self.is_open = false;
         self.speech = Speech {
@@ -622,21 +651,27 @@ impl Session {
     }
 
     /// Asks the core again about the kept audio. To the core, it is a Ditado as
-    /// any other. Only the user does it, never the app by itself.
+    /// any other. If the text is already made, it is only delivered: to make it
+    /// again could fail, and would add another item to the Histórico. Only the user
+    /// does it, never the app by itself.
     pub fn on_retry(&mut self) -> Vec<Effect> {
         if !self.can_start() {
             return vec![];
         }
-        let Some(speech) = self.kept.as_ref().map(|kept| kept.speech.clone()) else {
+        let Some(kept) = &self.kept else {
             return vec![];
         };
+        self.speech = kept.speech.clone();
+        let ready = kept.ready.clone();
         self.id += 1;
         self.phase = Phase::Processing;
-        self.speech = speech;
-        self.over = None;
+        self.is_over_error = false;
         self.warning = None;
         self.next_notices.clear();
-        self.ask_core().into_iter().collect()
+        match ready {
+            Some(ready) => vec![self.insert(ready)],
+            None => self.ask_core().into_iter().collect(),
+        }
     }
 
     /// The main button of the error.
@@ -664,8 +699,8 @@ impl Session {
         };
         self.phase = Phase::Idle;
         if !problem.has_audio() {
-            // The kept audio, if any, is of another error.
-            return vec![];
+            // The kept audio, if any, is of another error, which still waits.
+            return self.show_kept().into_iter().collect();
         }
         let discarded = self.kept.take();
         discarded.map(Kept::delete).into_iter().collect()
@@ -746,13 +781,10 @@ impl Session {
             return vec![];
         }
         let mut effects = self.drop_ditado();
-        let over = self.over.take();
-        if self.is_retry() || over.is_some_and(Problem::has_audio) {
+        if self.is_retry() || self.is_over_error {
             // Only this Ditado is cancelled. The user sees that the audio of the
-            // other one is there.
+            // other one is there, if there is one.
             effects.extend(self.show_kept());
-        } else if let Some(problem) = over {
-            self.phase = Phase::Failed(problem);
         }
         effects
     }
@@ -771,7 +803,8 @@ impl Session {
             effects.push(Effect::DeleteAudio(self.speech.audio));
         }
         // If the core is done, `on_pasting` stops the insertion, and the core still
-        // has to take the text out of the Histórico.
+        // has to take the text out of the Histórico. Not that of a text that was only
+        // to be delivered again: its item is of the Ditado that made it.
         effects.push(Effect::TellCoreCancelled(id));
         effects
     }
@@ -892,8 +925,10 @@ impl Session {
     /// shows the error. `limit_ends` is as in `Kept`.
     fn keep(&mut self, problem: Problem, limit_ends: Option<Duration>) -> Vec<Effect> {
         let older = self.take_older();
+        let warning = self.warning.take();
         self.kept = Some(Kept {
             speech: self.speech.clone(),
+            ready: self.text.take().map(|text| Ready { text, warning }),
             problem,
             limit_ends,
         });
@@ -1043,18 +1078,9 @@ impl Session {
                 ]
             }
             Answer::Text { text, warnings } => {
-                self.phase = Phase::Inserting;
-                self.warning = Notice::about(&warnings);
-                self.text = Some(text.clone());
+                let warning = Notice::about(&warnings);
                 let mut effects: Vec<_> = warnings.into_iter().map(Effect::Warn).collect();
-                let Speech { window, origin, .. } = self.speech.clone();
-                effects.push(Effect::Insert {
-                    id,
-                    window,
-                    // The core is only asked once it is known.
-                    origin: origin.unwrap_or(Err(Refusal::NotResponding)),
-                    text,
-                });
+                effects.push(self.insert(Ready { text, warning }));
                 effects
             }
             Answer::Failure(failure) => {
@@ -1069,6 +1095,21 @@ impl Session {
                 effects.extend(self.keep(failure.problem(left), limit_ends));
                 effects
             }
+        }
+    }
+
+    /// Into the field of origin.
+    fn insert(&mut self, Ready { text, warning }: Ready) -> Effect {
+        self.phase = Phase::Inserting;
+        self.warning = warning;
+        self.text = Some(text.clone());
+        let Speech { window, origin, .. } = self.speech.clone();
+        Effect::Insert {
+            id: self.id,
+            window,
+            // The core is only asked once it is known.
+            origin: origin.unwrap_or(Err(Refusal::NotResponding)),
+            text,
         }
     }
 
@@ -1087,8 +1128,8 @@ impl Session {
         if !matches!(self.phase_of(id), Phase::Inserting | Phase::Pasting) {
             return vec![];
         }
-        let text = self.text.take();
         if matches!(&end, Ok(outcome) if outcome.went_in()) {
+            let text = self.text.take();
             let mut effects = self.conclude();
             self.next_notices.extend(self.end_missing());
             self.next_notices.extend(self.warning.take());
@@ -1103,7 +1144,8 @@ impl Session {
         }
         self.phase = Phase::Copying;
         let failure = end.err().map(Effect::Report);
-        let copy = text.map(|text| Effect::Copy { id, text });
+        // It stays here too, for the clipboard may not take it.
+        let copy = self.text.clone().map(|text| Effect::Copy { id, text });
         failure.into_iter().chain(copy).collect()
     }
 
@@ -1124,6 +1166,7 @@ impl Session {
         if !is_copied {
             return self.keep(Problem::TextLost, None);
         }
+        self.text = None;
         let mut effects = self.conclude();
         // This warning says that the text was inserted, so the notice of the copy
         // says the rest of it. The core does not give the other one again today.
@@ -1253,6 +1296,16 @@ mod tests {
             id,
             window: Window(7),
             field: vec![4, 2],
+            text: DictatedText(text.into()),
+        }
+    }
+
+    /// Into the field of `origin`, in `WINDOW`.
+    fn insert(id: Id, text: &str) -> Effect {
+        Effect::Insert {
+            id,
+            window: WINDOW,
+            origin: origin(),
             text: DictatedText(text.into()),
         }
     }
@@ -1511,14 +1564,6 @@ mod tests {
             session.on_inserted(1, Err(Failure::InsertionDied)),
             [Effect::Report(Failure::InsertionDied), copy("Olá!")]
         );
-    }
-
-    #[test]
-    fn a_text_that_could_not_be_copied_is_not_said_to_be() {
-        let mut session = inserting();
-        session.on_inserted(1, Ok(Outcome::Refused(Refusal::NotEditable)));
-        assert_eq!(session.on_copied(1, false), []);
-        assert_eq!(session.widget(), error(Problem::TextLost));
     }
 
     #[test]
@@ -2214,17 +2259,6 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_text_is_not_inserted_and_says_that_nothing_was_heard() {
-        let mut session = processing();
-        assert_eq!(
-            session.answer(1, text("")),
-            [Effect::DeleteAudio(1), Effect::KeepNotice(1)]
-        );
-        assert_eq!(session.widget(), notice(Notice::NothingHeard));
-        assert_eq!(session.gesture(STARTED), started(2));
-    }
-
-    #[test]
     fn a_microphone_that_fails_ends_the_ditado() {
         let mut session = Session::default();
         session.gesture(STARTED);
@@ -2253,7 +2287,7 @@ mod tests {
         assert_eq!(session.widget(), error(Problem::RecordingFailed));
         // The audio of the older failure is still there.
         assert_eq!(session.on_discard(), []);
-        assert_eq!(session.widget(), WidgetState::Fab);
+        assert_eq!(session.widget(), error(Problem::NoConnection));
         assert_eq!(session.on_retry(), [ask(3, 1, DURATION)]);
     }
 
@@ -2405,18 +2439,6 @@ mod tests {
     }
 
     #[test]
-    fn a_retry_that_fails_again_keeps_the_same_audio_and_shows_the_new_error() {
-        let mut session = failed();
-        session.on_retry();
-        assert_eq!(
-            session.answer(2, Failure::KeyRefused.into()),
-            [Effect::Report(Failure::KeyRefused)]
-        );
-        assert_eq!(session.widget(), error(Problem::KeyRefused));
-        assert_eq!(session.on_retry(), [ask(3, 1, DURATION)]);
-    }
-
-    #[test]
     fn a_retry_that_is_cancelled_goes_back_to_the_error_with_its_audio() {
         for cancel in CANCELS {
             for has_text in [false, true] {
@@ -2432,18 +2454,6 @@ mod tests {
                 assert_eq!(session.on_retry(), [ask(3, 1, DURATION)]);
             }
         }
-    }
-
-    #[test]
-    fn a_retry_in_which_groq_hears_no_words_ends_with_the_audio_deleted() {
-        let mut session = failed();
-        session.on_retry();
-        assert_eq!(
-            session.answer(2, text("")),
-            [Effect::DeleteAudio(1), Effect::KeepNotice(2)]
-        );
-        assert_eq!(session.widget(), notice(Notice::NothingHeard));
-        assert!(!session.has_kept_audio());
     }
 
     #[test]
@@ -2620,7 +2630,76 @@ mod tests {
         assert_eq!(session.widget(), error(Problem::TextLost));
         assert!(!session.takes_esc());
         assert_eq!(session.on_copied(1, true), []);
-        assert_eq!(session.on_retry(), [ask(2, 1, DURATION)]);
+        assert_eq!(session.on_retry(), [insert(2, "Olá!")]);
+    }
+
+    /// Its first text is neither in the field nor in the clipboard.
+    fn lost(said: &str) -> Session {
+        let mut session = processing();
+        session.answer(1, text(said));
+        session.on_inserted(1, Ok(Outcome::Refused(Refusal::NotEditable)));
+        session.on_copied(1, false);
+        assert_eq!(session.widget(), error(Problem::TextLost));
+        session
+    }
+
+    type Retry = fn(&mut Session) -> Vec<Effect>;
+    /// The button of the error, and the item of the tray.
+    const RETRIES: [Retry; 2] = [Session::on_error_action, Session::on_retry];
+
+    #[test]
+    fn a_retry_of_a_lost_text_only_inserts_it_into_the_field_of_origin() {
+        for retry in RETRIES {
+            let mut session = lost("Olá!");
+            assert_eq!(retry(&mut session), [insert(2, "Olá!")]);
+            assert_eq!(session.widget(), PROCESSING);
+            let (id, step) = (2, Step::Insertion);
+            assert_eq!(session.awaits(), Some(Wait { id, step }));
+            assert!(session.on_pasting(2));
+            assert_eq!(
+                session.on_inserted(2, Ok(Outcome::Inserted)),
+                [
+                    Effect::DeleteAudio(1),
+                    Effect::KeepDone(2),
+                    observe(2, "Olá!")
+                ]
+            );
+            assert!(!session.has_kept_audio());
+        }
+    }
+
+    #[test]
+    fn a_retry_of_a_lost_text_that_is_cancelled_keeps_the_text_and_its_item_of_the_historico() {
+        for retry in RETRIES {
+            for cancel in CANCELS {
+                let mut session = lost("Olá!");
+                // As many times as the user does it.
+                for id in [2, 3] {
+                    retry(&mut session);
+                    // The item is of the first Ditado, and the core only hears of this one.
+                    assert_eq!(cancel(&mut session), [Effect::TellCoreCancelled(id)]);
+                    assert_eq!(session.widget(), error(Problem::TextLost));
+                    assert!(!session.on_pasting(id));
+                    let refused = Ok(Outcome::Refused(Refusal::Cancelled));
+                    assert_eq!(session.on_inserted(id, refused), []);
+                }
+                assert!(session.has_kept_audio());
+                assert_eq!(retry(&mut session), [insert(4, "Olá!")]);
+            }
+        }
+    }
+
+    #[test]
+    fn a_lost_text_goes_away_with_its_audio() {
+        let mut session = lost("Olá!");
+        assert_eq!(session.on_discard(), [Effect::DeleteAudio(1)]);
+        assert!(session.kept.is_none() && session.text.is_none());
+
+        let mut session = lost("Olá!");
+        session.on_retry();
+        session.on_inserted(2, Ok(Outcome::Refused(Refusal::NotEditable)));
+        session.on_copied(2, true);
+        assert!(session.kept.is_none() && session.text.is_none());
     }
 
     #[test]
@@ -2749,41 +2828,6 @@ mod tests {
             }
             assert_eq!(session.on_error_action(), [ask(4, 1, DURATION)]);
         }
-
-        // Also one without an audio.
-        let mut session = Session::default();
-        session.gesture(STARTED);
-        session.on_recording_failed(1);
-        session.gesture(STARTED);
-        session.on_cancel();
-        assert_eq!(session.widget(), error(Problem::Microphone));
-        assert_eq!(session.on_error_action(), [Effect::OpenMicrophoneSettings]);
-        // It is no longer over an error.
-        session.gesture(STARTED);
-        session.on_cancel();
-        assert_eq!(session.widget(), WidgetState::Idle);
-    }
-
-    #[test]
-    fn the_time_in_an_error_goes_on_after_a_ditado_that_was_cancelled_over_it() {
-        let failure = Failure::RateLimited {
-            retry_after_seconds: Some(121),
-        };
-        let mut session = processing();
-        session.answer(1, failure.into());
-        session.gesture(STARTED);
-        let at = ANSWERED + Duration::from_secs(1);
-        assert_eq!(
-            session.on_cancel(),
-            [
-                Effect::DiscardRecording(2),
-                Effect::TellCoreCancelled(2),
-                Effect::WakeAt { id: 2, at }
-            ]
-        );
-        session.on_time(2, ANSWERED + Duration::from_secs(70));
-        let minutes = Some(1);
-        assert_eq!(session.widget(), error(Problem::RateLimited { minutes }));
     }
 
     #[test]
@@ -2837,72 +2881,6 @@ mod tests {
     }
 
     #[test]
-    fn a_new_ditado_that_is_concluded_deletes_the_kept_audio() {
-        let mut session = failed();
-        record_another(&mut session);
-        session.answer(2, text("Olá!"));
-        assert!(session.has_kept_audio());
-        assert_eq!(
-            session.on_inserted(2, Ok(Outcome::Inserted)),
-            [
-                Effect::DeleteAudio(2),
-                Effect::DeleteAudio(1),
-                Effect::KeepDone(2),
-                observe(2, "Olá!")
-            ]
-        );
-        assert!(!session.has_kept_audio());
-
-        let mut session = failed();
-        record_another(&mut session);
-        session.answer(2, text("Olá!"));
-        session.on_inserted(2, Ok(Outcome::Refused(Refusal::NoWindow)));
-        assert_eq!(
-            session.on_copied(2, true),
-            [
-                Effect::DeleteAudio(2),
-                Effect::DeleteAudio(1),
-                Effect::KeepNotice(2)
-            ]
-        );
-        assert!(!session.has_kept_audio());
-    }
-
-    #[test]
-    fn only_the_audio_of_the_last_failure_is_kept() {
-        let failure = Failure::Unavailable { status: 503 };
-        let mut session = failed();
-        record_another(&mut session);
-        assert_eq!(
-            session.answer(2, failure.into()),
-            [Effect::Report(failure), Effect::DeleteAudio(1)]
-        );
-        assert_eq!(session.widget(), error(Problem::Unavailable));
-        assert_eq!(session.on_retry(), [ask(3, 2, DURATION)]);
-    }
-
-    #[test]
-    fn a_text_that_is_nowhere_leaves_its_audio_for_a_retry() {
-        let mut session = failed();
-        record_another(&mut session);
-        session.answer(2, text("Olá!"));
-        session.on_inserted(2, Ok(Outcome::Refused(Refusal::NoWindow)));
-        assert_eq!(session.on_copied(2, false), [Effect::DeleteAudio(1)]);
-        assert_eq!(session.widget(), error(Problem::TextLost));
-        assert_eq!(session.on_error_action(), [ask(3, 2, DURATION)]);
-    }
-
-    #[test]
-    fn discarding_the_error_deletes_its_audio() {
-        let mut session = failed();
-        assert_eq!(session.on_discard(), [Effect::DeleteAudio(1)]);
-        assert_eq!(session.widget(), WidgetState::Fab);
-        assert!(!session.has_kept_audio());
-        assert_eq!(session.on_retry(), []);
-        assert_eq!(session.on_discard(), []);
-    }
-
-    #[test]
     fn a_key_that_does_not_work_leads_to_the_settings_and_the_audio_stays() {
         for failure in [Failure::KeyRefused, Failure::KeyMissing] {
             let mut session = processing();
@@ -2928,16 +2906,6 @@ mod tests {
             assert_eq!(session.on_error_action(), [Effect::OpenMicrophoneSettings]);
             assert_eq!(session.widget(), WidgetState::Fab);
         }
-    }
-
-    #[test]
-    fn discarding_the_error_of_the_microphone_leaves_the_audio_of_an_older_failure() {
-        let mut session = failed();
-        session.gesture(STARTED);
-        session.on_recording_failed(2);
-        assert_eq!(session.on_discard(), []);
-        assert_eq!(session.widget(), WidgetState::Fab);
-        assert_eq!(session.on_retry(), [ask(3, 1, DURATION)]);
     }
 
     #[test]
@@ -3012,29 +2980,6 @@ mod tests {
             assert_eq!(session.on_notice_seen(1), []);
             assert_eq!(session.widget(), WidgetState::Idle);
         }
-    }
-
-    #[test]
-    fn a_copied_text_is_not_said_to_be_inserted_but_the_daily_notice_is_not_lost() {
-        let (inserted, unavailable) =
-            (Warning::InsertedWithoutCleanup, Warning::CleanupUnavailable);
-        let refused = Outcome::Refused(Refusal::NotEditable);
-
-        let mut session = without_cleanup(&[inserted]);
-        session.on_inserted(1, Ok(refused.clone()));
-        session.on_copied(1, true);
-        assert_eq!(session.widget(), notice(Notice::CopiedWithoutCleanup));
-        assert_eq!(session.on_notice_seen(1), []);
-        assert_eq!(session.widget(), WidgetState::Idle);
-
-        let mut session = without_cleanup(&[inserted, unavailable]);
-        session.on_inserted(1, Ok(refused));
-        session.on_copied(1, true);
-        assert_eq!(session.widget(), notice(Notice::Copied));
-        assert_eq!(session.on_notice_seen(1), [Effect::KeepNotice(1)]);
-        assert_eq!(session.widget(), notice(Notice::CleanupUnavailable));
-        assert_eq!(session.on_notice_seen(1), []);
-        assert_eq!(session.widget(), WidgetState::Idle);
     }
 
     #[test]
@@ -3134,6 +3079,9 @@ mod tests {
     fn a_dictated_text_is_not_in_what_gets_logged() {
         let mut session = processing();
         let logged = format!("{:?}", session.answer(1, text("segredo")));
+        assert!(!logged.contains("segredo"), "{logged}");
+        let logged = format!("{:?}", lost("segredo").on_retry());
+        assert!(logged.contains("DictatedText"), "{logged}");
         assert!(!logged.contains("segredo"), "{logged}");
     }
 }
