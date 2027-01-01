@@ -1,5 +1,6 @@
 package io.github.marciorf.openmic.firstuse
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -28,6 +29,7 @@ import io.github.marciorf.openmic.settings.SwitchRow
 import io.github.marciorf.openmic.settings.Title
 import io.github.marciorf.openmic.settings.Warning
 import io.github.marciorf.openmic.settings.appLocale
+import io.github.marciorf.openmic.settings.hint
 import io.github.marciorf.openmic.settings.label
 import io.github.marciorf.openmic.settings.text
 
@@ -48,9 +50,9 @@ fun GroqKeyStep(state: GroqKeyState, onSave: (String) -> Unit, onCheck: () -> Un
 
 @Composable
 fun MicrophoneStep(isGranted: Boolean, isFromError: Boolean, hasNotOpened: Boolean, onAllow: () -> Unit) {
-    Text(stringResource(R.string.first_use_microphone))
+    Purpose(Permission.MICROPHONE, R.string.first_use_microphone)
     Status {
-        if (isGranted) Granted()
+        if (isGranted) Granted(R.string.first_use_granted)
         if (isGranted && isFromError) Text(stringResource(R.string.first_use_microphone_from_error))
         if (hasNotOpened) Warning(stringResource(R.string.permissions_not_opened))
     }
@@ -67,10 +69,10 @@ fun AccessibilityStep(
     onOpen: () -> Unit,
     onOpenApp: () -> Unit,
 ) {
-    Text(stringResource(R.string.first_use_accessibility))
+    Purpose(Permission.ACCESSIBILITY, R.string.first_use_accessibility)
     Status {
         if (isGranted) {
-            Granted()
+            Granted(R.string.first_use_accessibility_on)
         } else if (needsHelp) {
             Warning(stringResource(R.string.first_use_accessibility_off))
         }
@@ -136,11 +138,16 @@ fun DoneStep(granted: Set<Permission>) {
 @Composable
 private fun Subtitle(text: String) = Title(text, MaterialTheme.typography.titleMedium)
 
+/** As the settings say it, and the [limit] of what the app does with it. */
 @Composable
-private fun Granted() = Row(
+private fun Purpose(permission: Permission, @StringRes limit: Int) =
+    Text("${stringResource(permission.hint)} ${stringResource(limit)}")
+
+@Composable
+private fun Granted(@StringRes text: Int) = Row(
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-    Text(stringResource(R.string.first_use_granted), color = MaterialTheme.colorScheme.primary)
+    Text(stringResource(text), color = MaterialTheme.colorScheme.primary)
 }

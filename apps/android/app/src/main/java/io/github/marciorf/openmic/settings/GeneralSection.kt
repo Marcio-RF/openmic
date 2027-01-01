@@ -89,7 +89,8 @@ val Permission.label
         Permission.ACCESSIBILITY -> R.string.permissions_accessibility
     }
 
-private val Permission.hint
+/** What a Ditado needs it for. */
+val Permission.hint
     get() = when (this) {
         Permission.MICROPHONE -> R.string.permissions_microphone_hint
         Permission.ACCESSIBILITY -> R.string.permissions_accessibility_hint
