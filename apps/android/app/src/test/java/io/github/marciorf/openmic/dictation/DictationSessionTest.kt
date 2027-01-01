@@ -161,7 +161,7 @@ class DictationSessionTest {
 
     @Serializable
     private class Case(
-        /** Its number in the issue #94. */
+        /** Its number in the list of the issue #94, which has each rule in words. */
         val rule: Int,
         val description: String,
         val steps: List<Step>,

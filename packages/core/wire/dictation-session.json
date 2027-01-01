@@ -172,6 +172,38 @@
     },
     {
       "rule": 4,
+      "description": "A text that was lost goes in the field on another try, with what there is to tell about it",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": {
+            "type": "text",
+            "text": "Olá!",
+            "warnings": ["inserted-without-cleanup"]
+          },
+          "fieldTakesIt": false,
+          "clipboardTakesIt": false,
+          "widget": "error:text-lost"
+        },
+        {
+          "do": "act",
+          "fieldTakesIt": true,
+          "clipboardTakesIt": true,
+          "widget": "notice:inserted-without-cleanup"
+        },
+        { "do": "read", "widget": "rest" }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1],
+        "audiosKept": [],
+        "inField": ["Olá!"],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 4,
       "description": "A text that was lost is still there after another Ditado that was cancelled",
       "steps": [
         { "do": "start", "widget": "recording" },
