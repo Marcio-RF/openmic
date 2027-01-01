@@ -7,7 +7,22 @@ export interface Node {
   app: string;
   isPassword: boolean;
   isFocused: boolean;
+  /** Without what is outside of the screen. */
+  bounds: Bounds;
+  /** As the app names it, only for the title of a section and for the page. */
+  tag: string;
 }
+
+export interface Bounds {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** As `SettingsPage.kt` has them. */
+const PAGE = "settings-page";
+const CLOSED = "section-closed";
 
 /** In English and in Portuguese, as in the `strings.xml` files. */
 const SAVED_KEY = /(ending in|com final) [^\s.]{4}/g;
@@ -24,9 +39,51 @@ export function nodesOf(answer: string): Node[] | undefined {
       app: attribute("package"),
       isPassword: attribute("password") === "true",
       isFocused: attribute("focused") === "true",
+      bounds: boundsOf(attribute("bounds")),
+      tag: attribute("resource-id"),
     };
   });
   return nodes.length > 0 ? nodes : undefined;
+}
+
+/** `[left,top][right,bottom]`. */
+function boundsOf(text: string): Bounds {
+  const [left = 0, top = 0, right = 0, bottom = 0] =
+    text.match(/-?\d+/g)?.map(Number) ?? [];
+  return { left, top, right, bottom };
+}
+
+/** The page of the settings, which scrolls. */
+export const pageOf = (nodes: Node[]): Node | undefined =>
+  nodes.find(({ tag }) => tag === PAGE);
+
+/** The first section on the screen that is closed, by the state that the app gives it and not by a name. */
+export const closedSectionOf = (nodes: Node[]): Node | undefined =>
+  nodes.find(({ tag }) => tag === CLOSED);
+
+/**
+ * Without what the edge of the page cuts: of a line that is cut, the tree has only
+ * some texts. Another screen has it whole, if they are half a page apart, except
+ * for what is longer than that.
+ */
+export function wholeOf(nodes: Node[]): Node[] {
+  const page = pageOf(nodes)?.bounds;
+  if (!page) return nodes;
+  return nodes.filter(
+    ({ bounds: { top, bottom } }) =>
+      (top > page.top && bottom < page.bottom) ||
+      bottom - top > (page.bottom - page.top) / 2,
+  );
+}
+
+/** The texts of a page read from the top, with those of the next screen, which begins with some that are already there. */
+export function joined(page: string[], screen: string[]): string[] {
+  let again = Math.min(page.length, screen.length);
+  while (
+    !screen.slice(0, again).every((text, at) => text === page.at(at - again))
+  )
+    again--;
+  return [...page, ...screen.slice(again)];
 }
 
 /** What to print, without the end of a saved key. */

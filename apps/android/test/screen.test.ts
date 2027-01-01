@@ -1,5 +1,13 @@
 import { expect, test } from "vitest";
-import { judgeKey, nodesOf, textsOf } from "../scripts/screen.ts";
+import {
+  closedSectionOf,
+  joined,
+  judgeKey,
+  nodesOf,
+  pageOf,
+  textsOf,
+  wholeOf,
+} from "../scripts/screen.ts";
 
 const APP = "io.github.marciorf.openmic.dev";
 const TYPED = "493817265049";
@@ -83,4 +91,64 @@ test("without the field, the key did not get there", () => {
   expect(judgeKey(screen(node({ text: "•".repeat(12) })), TYPED)).toBe(
     "not typed",
   );
+});
+
+test("the page and the first closed section are found by their tags, in any language", () => {
+  const nodes = screen(
+    node({ "resource-id": "settings-page", bounds: "[0,63][1080,2337]" }),
+    node({ "resource-id": "section-open", bounds: "[42,200][1038,400]" }),
+    node({ "resource-id": "section-closed", bounds: "[42,500][1038,700]" }),
+    node({ "resource-id": "section-closed", bounds: "[42,800][1038,900]" }),
+  );
+  expect(pageOf(nodes)?.bounds).toEqual({
+    left: 0,
+    top: 63,
+    right: 1080,
+    bottom: 2337,
+  });
+  expect(closedSectionOf(nodes)?.bounds.top).toBe(500);
+});
+
+test("without a closed section, there is none to open", () => {
+  const nodes = screen(node({ "resource-id": "section-open" }));
+  expect(closedSectionOf(nodes)).toBeUndefined();
+  expect(pageOf(nodes)).toBeUndefined();
+});
+
+test.each([
+  ["the first screen", [], ["a", "b"], ["a", "b"]],
+  ["part of it again", ["a", "b", "c"], ["b", "c", "d"], ["a", "b", "c", "d"]],
+  ["all of it again", ["a", "b"], ["a", "b"], ["a", "b"]],
+  ["nothing of it again", ["a", "b"], ["c"], ["a", "b", "c"]],
+  [
+    "a text that repeats",
+    ["On", "x", "On"],
+    ["On", "y"],
+    ["On", "x", "On", "y"],
+  ],
+  [
+    "a text that comes twice in a row",
+    ["a", "Remove", "Remove"],
+    ["Remove", "Remove", "b"],
+    ["a", "Remove", "Remove", "b"],
+  ],
+])("the texts of a page go on with %s", (_, page, next, all) => {
+  expect(joined(page, next)).toEqual(all);
+});
+
+test("what the edge of the page cuts waits for the next screen, unless no screen has all of it", () => {
+  const nodes = screen(
+    node({ "resource-id": "settings-page", bounds: "[0,100][1080,1100]" }),
+    node({ text: "cut above", bounds: "[42,100][500,130]" }),
+    node({ text: "whole", bounds: "[42,200][500,260]" }),
+    node({ text: "cut below", bounds: "[42,1080][500,1100]" }),
+  );
+  expect(textsOf(wholeOf(nodes))).toEqual(["whole"]);
+  const long = screen(
+    node({ "resource-id": "settings-page", bounds: "[0,100][1080,1100]" }),
+    node({ text: "very long", bounds: "[42,300][500,1100]" }),
+  );
+  expect(textsOf(wholeOf(long))).toEqual(["very long"]);
+  const other = screen(node({ text: "another screen", bounds: "[0,0][9,9]" }));
+  expect(textsOf(wholeOf(other))).toEqual(["another screen"]);
 });

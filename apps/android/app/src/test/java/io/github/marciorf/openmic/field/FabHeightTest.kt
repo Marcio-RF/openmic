@@ -1,27 +1,17 @@
 package io.github.marciorf.openmic.field
 
 import io.github.marciorf.openmic.core.Core
-import io.github.marciorf.openmic.core.HttpPort
-import io.github.marciorf.openmic.core.HttpRequest
-import io.github.marciorf.openmic.core.HttpResult
-import io.github.marciorf.openmic.core.Ports
+import io.github.marciorf.openmic.core.Documents
 import io.github.marciorf.openmic.core.Settings
-import io.github.marciorf.openmic.core.StoragePort
-import io.github.marciorf.openmic.core.coreBundle
 import io.github.marciorf.openmic.core.settingsIn
+import io.github.marciorf.openmic.core.withRealCore
 import java.io.IOException
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withTimeout
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
@@ -30,7 +20,6 @@ import org.junit.Test
 /** With the real core, except for what does not come from it. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class FabHeightTest {
-    private val documents = ConcurrentHashMap<String, JsonElement>()
     private val logged = mutableListOf<String>()
 
     @Test
@@ -126,26 +115,9 @@ class FabHeightTest {
 
     private suspend fun CoroutineScope.saved() = this.coroutineContext.job.children.toList().joinAll()
 
-    private fun test(block: suspend CoroutineScope.(Core) -> Unit) = runBlocking {
-        val http = object : HttpPort {
-            override suspend fun send(request: HttpRequest) = HttpResult.NetworkError
-        }
-        val storage = object : StoragePort {
-            override suspend fun read(name: String) = documents[name] ?: JsonNull
-
-            override suspend fun write(name: String, document: JsonElement) {
-                documents[name] = document
-            }
-        }
-        val core = Core.load(coreBundle, Ports(http, storage, { 1_767_323_045_000 }, { "pt-BR" }))
-        try {
-            withTimeout(10_000) { coroutineScope { block(core) } }
-        } finally {
-            core.close()
-        }
-    }
+    private fun test(block: suspend CoroutineScope.(Core) -> Unit) = withRealCore(Documents(), block)
 
     private companion object {
-        val DRAGGED = Settings(sounds = true, Settings.Android(fabHeight = 212))
+        val DRAGGED = Settings(sounds = true, languages = listOf("pt"), history = true, Settings.Android(fabHeight = 212))
     }
 }

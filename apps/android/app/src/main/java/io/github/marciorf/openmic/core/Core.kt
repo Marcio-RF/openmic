@@ -43,7 +43,7 @@ class Core private constructor(private val quickJs: QuickJs) : AutoCloseable {
     private val serving = CoroutineScope(job + Dispatchers.Default).launch(start = CoroutineStart.LAZY) { serve() }
 
     /**
-     * Calls an operation of `Core` in `packages/core/src/index.ts`, or `checkPorts`.
+     * Calls an operation of `Core` in `packages/core/src/index.ts`, `checkPorts`, or `languages`: see [HOST].
      *
      * The core asks [isCancelled] while it works, from any thread. Then it is
      * the core that ends the call, with an answer or an error. To cancel the
@@ -184,6 +184,10 @@ private const val HOST = """
   const operations = {
     ...OpenMicCore.createCore(ports),
     checkPorts: () => OpenMicCore.checkPorts(ports),
+    languages: () => ({
+      all: OpenMicCore.WHISPER_LANGUAGES,
+      verified: OpenMicCore.VERIFIED_LANGUAGES,
+    }),
   };
   // JavaScript can throw any value, and not only an `Error`.
   const describe = (error) => {

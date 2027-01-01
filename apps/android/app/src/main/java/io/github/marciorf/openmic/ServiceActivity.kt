@@ -36,7 +36,9 @@ abstract class ServiceActivity : ComponentActivity() {
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
-            service = (binder as CoreService.LocalBinder).service
+            val service = (binder as CoreService.LocalBinder).service
+            this@ServiceActivity.service = service
+            onService(service)
         }
 
         override fun onServiceDisconnected(name: ComponentName) {
@@ -48,6 +50,9 @@ abstract class ServiceActivity : ComponentActivity() {
 
     /** Android shows one request at a time, so a screen that opens for another one leaves this for later. */
     protected open val asksForNotifications: Boolean get() = true
+
+    /** Each time that the user comes to this screen, once the [service] is there. */
+    protected open fun onService(service: CoreService) = Unit
 
     @Composable
     protected abstract fun Content()

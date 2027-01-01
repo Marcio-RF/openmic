@@ -1,5 +1,5 @@
-// Installs the dev APK on the emulator that is open, opens the settings, prints
-// the texts of the screen, and types an invented key in the field of the key:
+// Installs the dev APK on the emulator that is open, opens every section of the
+// settings, prints their texts, and types an invented key in the field of the key:
 //   pnpm --filter @openmic/android dev-check [emulator-5554]
 //
 // It fails if the app crashes or stops responding, or if the accessibility tree,
@@ -9,6 +9,9 @@
 // opens the emulator, because this PC has no memory for Gradle and an emulator
 // at the same time. The section "Android app" of CLAUDE.md says how to do both.
 //
+// It finds the sections by themselves, with no list of them: `SettingsPage.kt`
+// marks each one, and whether it is open. It touches nothing else in them.
+//
 // The key is never saved, and the field is empty again at the end.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -16,7 +19,16 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { connect, openEmulator } from "./adb.ts";
 import { newerThan } from "./apk.ts";
 import { newCrashes } from "./crashes.ts";
-import { judgeKey, nodesOf, textsOf, type Node } from "./screen.ts";
+import {
+  closedSectionOf,
+  joined,
+  judgeKey,
+  nodesOf,
+  pageOf,
+  textsOf,
+  wholeOf,
+  type Node,
+} from "./screen.ts";
 
 const APP = "io.github.marciorf.openmic.dev";
 const SETTINGS = `${APP}/io.github.marciorf.openmic.settings.SettingsActivity`;
@@ -25,6 +37,10 @@ const ON_THE_KEY = "io.github.marciorf.openmic.GROQ_KEY";
 /** Not a key, and only digits: see `judgeKey`. */
 const TYPED = "493817265049";
 const DELETE = "67";
+/** Each one opens a section or scrolls half a screen. The page of a new install takes far fewer. */
+const MOST_STEPS = 100;
+/** A busy app may lose one. */
+const MOST_TOUCHES = 5;
 const BUILD =
   "With the emulator closed, run: pnpm turbo run build --filter=@openmic/android";
 
@@ -94,24 +110,74 @@ async function check(serial: string) {
   const readSettings = (): Node[] | undefined => {
     failIfCrashed();
     const nodes = nodesOf(adb(["exec-out", "uiautomator", "dump", "/dev/tty"]));
-    const isOpen = nodes?.some((node) => node.app === APP && node.isPassword);
+    const isOpen = nodes?.some((node) => node.app === APP) && pageOf(nodes);
     if (nodes && !isOpen)
       say(`Waiting for the settings: the screen is of ${nodes[0]?.app ?? ""}.`);
     return isOpen ? nodes : undefined;
   };
 
-  shell("am", "start", "-W", "-n", SETTINGS);
+  /** From the top. A section that is closed is opened before its screen counts. */
+  const readPage = async () => {
+    let page: string[] = [];
+    let before = "";
+    let touched = "";
+    let touches = 0;
+    for (let step = 0; step < MOST_STEPS; step++) {
+      const nodes = await until(
+        30,
+        "The settings could not be read",
+        readSettings,
+      );
+      const closed = closedSectionOf(nodes);
+      if (closed) {
+        const { left, top, right, bottom } = closed.bounds;
+        const place = JSON.stringify(closed.bounds);
+        touches = place === touched ? touches + 1 : 1;
+        touched = place;
+        if (touches > MOST_TOUCHES)
+          throw new Error(
+            `A section does not open. The screen has:\n${textsOf(nodes).join("\n")}`,
+          );
+        tap((left + right) / 2, (top + bottom) / 2);
+        continue;
+      }
+      page = joined(page, textsOf(wholeOf(nodes)));
+      // Also where each one is: a text may be longer than the screen.
+      const now = JSON.stringify(nodes);
+      if (now === before) return page;
+      before = now;
+      scrollDown(nodes);
+    }
+    throw new Error(`The settings did not end in ${String(MOST_STEPS)} steps.`);
+  };
+  const tap = (x: number, y: number) =>
+    shell("input", "tap", ...[x, y].map((at) => String(Math.round(at))));
+  /** Slowly, so that it stops where the finger does. */
+  const scrollDown = (nodes: Node[]) => {
+    const {
+      left = 0,
+      top = 0,
+      right = 0,
+      bottom = 0,
+    } = pageOf(nodes)?.bounds ?? {};
+    const x = String(Math.round((left + right) / 2));
+    const at = (part: number) =>
+      String(Math.round(top + (bottom - top) * part));
+    shell("input", "swipe", x, at(0.75), x, at(0.25), "1500");
+  };
+
+  // From the start, also when the settings were left open, or scrolled.
+  shell("am", "start", "-W", "--activity-clear-task", "-n", SETTINGS);
   let last = "";
-  const texts = await until(90, "The settings could not be read", () => {
-    const nodes = readSettings();
-    if (!nodes) return undefined;
-    const now = textsOf(nodes).join("\n");
+  await until(90, "The settings could not be read", () => {
+    const now = textsOf(readSettings() ?? []).join("\n");
     // The same twice: it is no longer loading.
-    if (now === last) return now;
+    if (now !== "" && now === last) return true;
     last = now;
     return undefined;
   });
-  console.log(`\n=== settings ===\n${texts}\n`);
+  const page = await readPage();
+  console.log(`\n=== settings ===\n${page.join("\n")}\n`);
 
   // The keyboard and what opens with it may cover some texts, so only now.
   shell("am", "start", "-W", "-n", SETTINGS, "-a", ON_THE_KEY);
