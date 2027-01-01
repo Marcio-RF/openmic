@@ -467,14 +467,12 @@ pub struct Session {
     speech: Speech,
     /// Kept from the answer of the core until it is in the field or in the
     /// clipboard.
-    text: Option<DictatedText>,
-    /// What the user still has to know about that text.
-    warning: Option<Notice>,
+    ready: Option<Ready>,
     /// The notices that come after the one on the screen.
     next_notices: VecDeque<Notice>,
     /// Whether an error was on the screen when the current Ditado started.
     is_over_error: bool,
-    /// The last speech that did not become a text, for the user to try again. It
+    /// The last speech whose text did not get to the user, who can try again. It
     /// only goes away when a Ditado is concluded, or the user discards it.
     kept: Option<Kept>,
 }
@@ -638,7 +636,6 @@ impl Session {
             window,
             ..Speech::default()
         };
-        self.warning = None;
         self.next_notices.clear();
         // The recording does not wait, or the first word could be lost.
         vec![
@@ -666,7 +663,6 @@ impl Session {
         self.id += 1;
         self.phase = Phase::Processing;
         self.is_over_error = false;
-        self.warning = None;
         self.next_notices.clear();
         match ready {
             Some(ready) => vec![self.insert(ready)],
@@ -792,7 +788,7 @@ impl Session {
     /// Ends the current Ditado, which can still be cancelled, without its text.
     fn drop_ditado(&mut self) -> Vec<Effect> {
         let id = self.id;
-        self.text = None;
+        self.ready = None;
         let phase = std::mem::take(&mut self.phase);
         if let Phase::Recording { .. } = phase {
             return vec![Effect::DiscardRecording(id), Effect::TellCoreCancelled(id)];
@@ -925,10 +921,9 @@ impl Session {
     /// shows the error. `limit_ends` is as in `Kept`.
     fn keep(&mut self, problem: Problem, limit_ends: Option<Duration>) -> Vec<Effect> {
         let older = self.take_older();
-        let warning = self.warning.take();
         self.kept = Some(Kept {
             speech: self.speech.clone(),
-            ready: self.text.take().map(|text| Ready { text, warning }),
+            ready: self.ready.take(),
             problem,
             limit_ends,
         });
@@ -1099,10 +1094,10 @@ impl Session {
     }
 
     /// Into the field of origin.
-    fn insert(&mut self, Ready { text, warning }: Ready) -> Effect {
+    fn insert(&mut self, ready: Ready) -> Effect {
         self.phase = Phase::Inserting;
-        self.warning = warning;
-        self.text = Some(text.clone());
+        let text = ready.text.clone();
+        self.ready = Some(ready);
         let Speech { window, origin, .. } = self.speech.clone();
         Effect::Insert {
             id: self.id,
@@ -1129,33 +1124,35 @@ impl Session {
             return vec![];
         }
         if matches!(&end, Ok(outcome) if outcome.went_in()) {
-            let text = self.text.take();
+            let ready = self.ready.take();
             let mut effects = self.conclude();
             self.next_notices.extend(self.end_missing());
-            self.next_notices.extend(self.warning.take());
+            self.next_notices
+                .extend(ready.as_ref().and_then(|ready| ready.warning));
             effects.push(self.notify_next().unwrap_or_else(|| {
                 self.phase = Phase::Done;
                 Effect::KeepDone(id)
             }));
             if end == Ok(Outcome::Inserted) {
-                effects.extend(self.observe(text));
+                effects.extend(ready.and_then(|ready| self.observe(ready.text)));
             }
             return effects;
         }
         self.phase = Phase::Copying;
         let failure = end.err().map(Effect::Report);
         // It stays here too, for the clipboard may not take it.
-        let copy = self.text.clone().map(|text| Effect::Copy { id, text });
+        let text = self.ready.as_ref().map(|ready| ready.text.clone());
+        let copy = text.map(|text| Effect::Copy { id, text });
         failure.into_iter().chain(copy).collect()
     }
 
-    fn observe(&self, text: Option<DictatedText>) -> Option<Effect> {
+    fn observe(&self, text: DictatedText) -> Option<Effect> {
         let Speech { window, origin, .. } = &self.speech;
         Some(Effect::ObserveField {
             id: self.id,
             window: (*window)?,
             field: origin.clone()?.ok()?,
-            text: text?,
+            text,
         })
     }
 
@@ -1166,17 +1163,16 @@ impl Session {
         if !is_copied {
             return self.keep(Problem::TextLost, None);
         }
-        self.text = None;
+        let warning = self.ready.take().and_then(|ready| ready.warning);
         let mut effects = self.conclude();
         // This warning says that the text was inserted, so the notice of the copy
         // says the rest of it. The core does not give the other one again today.
-        let is_uncleaned = |warning: &mut Notice| *warning == Notice::InsertedWithoutCleanup;
-        let copied = match self.warning.take_if(is_uncleaned) {
-            Some(_) => Notice::CopiedWithoutCleanup,
-            None => Notice::Copied,
+        let (copied, warning) = match warning {
+            Some(Notice::InsertedWithoutCleanup) => (Notice::CopiedWithoutCleanup, None),
+            warning => (Notice::Copied, warning),
         };
         self.next_notices.extend(self.end_missing());
-        self.next_notices.extend(self.warning.take());
+        self.next_notices.extend(warning);
         effects.push(self.notify(copied));
         effects
     }
@@ -2693,13 +2689,13 @@ mod tests {
     fn a_lost_text_goes_away_with_its_audio() {
         let mut session = lost("Olá!");
         assert_eq!(session.on_discard(), [Effect::DeleteAudio(1)]);
-        assert!(session.kept.is_none() && session.text.is_none());
+        assert!(session.kept.is_none() && session.ready.is_none());
 
         let mut session = lost("Olá!");
         session.on_retry();
         session.on_inserted(2, Ok(Outcome::Refused(Refusal::NotEditable)));
         session.on_copied(2, true);
-        assert!(session.kept.is_none() && session.text.is_none());
+        assert!(session.kept.is_none() && session.ready.is_none());
     }
 
     #[test]

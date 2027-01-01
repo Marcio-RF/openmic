@@ -23,7 +23,7 @@ struct File {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Case {
-    /// Its number in the issue #94.
+    /// Its number in the list of the issue #94, which has each rule in words.
     rule: u8,
     description: String,
     steps: Vec<Step>,

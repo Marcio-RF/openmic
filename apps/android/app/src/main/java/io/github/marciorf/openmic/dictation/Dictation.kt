@@ -147,7 +147,7 @@ class Dictation(
     /** Completes when the recording in progress has to end. */
     private var stop: CompletableJob = Job()
 
-    /** The last speech that did not become a text, for the user to try again. */
+    /** The last speech whose text did not get to the user, who can try again. */
     private var kept: Kept? = null
 
     /** An error with nothing to try again. The one of [kept] waits behind it. */
