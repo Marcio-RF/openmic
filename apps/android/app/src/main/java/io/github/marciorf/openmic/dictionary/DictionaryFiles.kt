@@ -176,7 +176,12 @@ class DictionaryFiles(
     }
 
     internal companion object {
-        /** PROVISIONAL */
+        /**
+         * The Dicionário has no limit, so this is only for a file of something
+         * else. A quarter of that of Windows, because all of it goes through the
+         * memory of the app some times: a file of 7.8 MB, with 36,000 Termos,
+         * came in on an emulator that gives 192 MB to an app.
+         */
         const val MOST_BYTES = 8_000_000
 
         @OptIn(ExperimentalSerializationApi::class)

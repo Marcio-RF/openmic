@@ -7,8 +7,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -18,14 +21,19 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -62,9 +70,13 @@ private const val MOST_REFUSED = 20
 @Composable
 fun dictionarySection(terms: TermList?, files: DictionaryFiles?, picker: DictionaryPicker): Section {
     picker.GiveTo(files)
-    val state = terms?.state?.collectAsState()?.value ?: TermListState()
+    // On the way back from the picker the service is not there for a moment.
+    // Without the content, the page would be shorter, and scroll away from it.
+    var last by remember { mutableStateOf<Pair<TermList, DictionaryFiles>?>(null) }
+    if (terms != null && files != null && last?.first !== terms) last = terms to files
+    val state = last?.first?.state?.collectAsState()?.value ?: TermListState()
     return Section(SectionId.DICTIONARY, stringResource(R.string.dictionary_title), summary(state.stored)) {
-        if (terms != null && files != null) DictionarySection(terms, state, files, picker)
+        last?.let { (list, itsFiles) -> DictionarySection(list, state, itsFiles, picker) }
     }
 }
 
@@ -122,10 +134,15 @@ private fun DictionarySection(list: TermList, state: TermListState, files: Dicti
     val learned = remember(stored) { stored.recentlyLearned() }
     for (term in learned) TermRow(term, canChange, onEdit, onRemove)
 
+    val locale = LocalConfiguration.current.locales[0]
+    // Not in the thread of the screen, which shows the list from before meanwhile.
+    val sorted by produceState(Sorted(emptyList(), emptyList()), stored, locale) {
+        value = withContext(Dispatchers.Default) { Sorted(stored, stored.inOrderOf(locale)) }
+    }
     Title(stringResource(R.string.dictionary_all))
-    if (stored.isEmpty()) Muted(stringResource(R.string.dictionary_empty)) else AllTerms(stored, canChange, onEdit, onRemove)
+    if (stored.isEmpty()) Muted(stringResource(R.string.dictionary_empty)) else AllTerms(sorted.terms, canChange, onEdit, onRemove)
 
-    FilesPart(filesState, isEmpty = stored.isEmpty(), isEditing = state.editing != null, picker)
+    FilesPart(filesState, isEmpty = stored.isEmpty(), isEditing = state.editing != null, isListReady = sorted.of === stored, picker)
 }
 
 @Composable
@@ -161,25 +178,22 @@ private fun TermForm(list: TermList, state: TermListState, spellingField: FocusR
     }
 }
 
+private class Sorted(val of: List<Term>, val terms: List<Term>)
+
 /** It scrolls inside of the page, and only makes what shows: there may be thousands. */
 @Composable
-private fun AllTerms(stored: List<Term>, canChange: Boolean, onEdit: (String) -> Unit, onRemove: (String) -> Unit) {
-    val locale = LocalConfiguration.current.locales[0]
-    // Not in the thread of the screen, which shows the list from before meanwhile.
-    val sorted by produceState(emptyList<Term>(), stored, locale) {
-        value = withContext(Dispatchers.Default) { stored.inOrderOf(locale) }
-    }
+private fun AllTerms(terms: List<Term>, canChange: Boolean, onEdit: (String) -> Unit, onRemove: (String) -> Unit) {
     // Always some of the page around it, to scroll past it.
     val most = with(LocalDensity.current) { (LocalWindowInfo.current.containerSize.height / 2).toDp() }
     LazyColumn(Modifier.heightIn(max = most)) {
-        items(sorted) { TermRow(it, canChange, onEdit, onRemove) }
+        items(terms) { TermRow(it, canChange, onEdit, onRemove) }
     }
 }
 
 @Composable
 private fun TermRow(term: Term, canChange: Boolean, onEdit: (String) -> Unit, onRemove: (String) -> Unit) {
     val (spelling, heardForms) = term
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(spelling, style = MaterialTheme.typography.bodyLarge)
             if (heardForms.isNotEmpty()) {
@@ -196,7 +210,13 @@ private fun TermRow(term: Term, canChange: Boolean, onEdit: (String) -> Unit, on
 }
 
 @Composable
-private fun FilesPart(state: DictionaryFilesState, isEmpty: Boolean, isEditing: Boolean, picker: DictionaryPicker) {
+private fun FilesPart(
+    state: DictionaryFilesState,
+    isEmpty: Boolean,
+    isEditing: Boolean,
+    isListReady: Boolean,
+    picker: DictionaryPicker,
+) {
     val name = stringResource(R.string.dictionary_file_name)
     val isFree = state.running == null
     Title(stringResource(R.string.dictionary_files))
@@ -207,13 +227,32 @@ private fun FilesPart(state: DictionaryFilesState, isEmpty: Boolean, isEditing: 
         OutlinedButton(picker::import, enabled = isFree && !isEditing) { Text(stringResource(R.string.dictionary_import)) }
     }
     if (isEditing) Muted(stringResource(R.string.dictionary_finish_edit))
-    Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+    Column(Modifier.bringIntoViewRequester(whenDone(state, isListReady)).semantics { liveRegion = LiveRegionMode.Polite }) {
         when (state.running) {
             DictionaryFilesState.Running.EXPORT -> Text(stringResource(R.string.dictionary_exporting))
             DictionaryFilesState.Running.IMPORT -> Text(stringResource(R.string.dictionary_importing))
             null -> state.outcome?.let { Outcome(it) }
         }
     }
+}
+
+/** Shows how an export or import ended, which the list with the new Termos would push out of the screen. */
+@Composable
+private fun whenDone(state: DictionaryFilesState, isListReady: Boolean): BringIntoViewRequester {
+    val requester = remember { BringIntoViewRequester() }
+    // The one from before the section opened is no news.
+    var told by remember { mutableStateOf(state.outcome) }
+    // The beginning of it: with all that was left out, it may not fit.
+    val beginning = with(LocalDensity.current) { Rect(0f, 0f, 1f, 160.dp.toPx()) }
+    LaunchedEffect(state, isListReady) {
+        if (state.running != null) told = null
+        if (state.outcome == null || state.outcome === told || !isListReady) return@LaunchedEffect
+        // The list has its new height only in the next frame.
+        repeat(2) { withFrameNanos {} }
+        told = state.outcome
+        requester.bringIntoView(beginning)
+    }
+    return requester
 }
 
 @Composable

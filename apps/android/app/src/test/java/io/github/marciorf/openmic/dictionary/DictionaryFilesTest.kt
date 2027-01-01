@@ -14,6 +14,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.yield
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -127,9 +128,10 @@ class DictionaryFilesTest {
     }
 
     @Test
-    fun `the brackets inside of a text are not levels`() = test {
-        val spelling = "[{".repeat(200)
-        import("""{ "format": "openmic-dictionary", "version": 1, "terms": [{ "spelling": "$spelling", "heardForms": [], "origin": "manual" }] }""")
+    fun `the brackets inside of a text are not levels, also after a quote`() = test {
+        val spelling = "\"" + "[{".repeat(200)
+        val quoted = JsonPrimitive(spelling)
+        import("""{ "format": "openmic-dictionary", "version": 1, "terms": [{ "spelling": $quoted, "heardForms": [], "origin": "manual" }] }""")
 
         assertEquals(listOf(spelling), spellings)
     }
