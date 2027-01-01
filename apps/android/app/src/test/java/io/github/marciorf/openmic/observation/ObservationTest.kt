@@ -6,6 +6,7 @@ import io.github.marciorf.openmic.observation.End.FIELD_EMPTIED
 import io.github.marciorf.openmic.observation.End.FOCUS_LEFT
 import io.github.marciorf.openmic.observation.End.NOT_READABLE
 import io.github.marciorf.openmic.observation.End.NO_LEARNING
+import io.github.marciorf.openmic.observation.End.OWN_APP
 import io.github.marciorf.openmic.observation.End.SECRET_FIELD
 import io.github.marciorf.openmic.observation.End.TIME_OVER
 import io.github.marciorf.openmic.observation.Outcome.CORRECTED
@@ -147,7 +148,7 @@ class ObservationTest {
 
     @Test
     fun `a field that cannot be read, or that must not be, tells nothing of what was there before`() {
-        for (end in listOf(NOT_READABLE, SECRET_FIELD, NO_LEARNING)) {
+        for (end in listOf(NOT_READABLE, SECRET_FIELD, NO_LEARNING, OWN_APP)) {
             val ended = observed(2_000L to text(AFTER), 5_000L to Look.Over(end), 6_000L to text("Outra"))
             assertEquals(Ended(end, DROPPED, null, 5_000), ended)
         }
@@ -255,9 +256,18 @@ class ObservationTest {
             FocusedField(app, noLearning = true) to NO_LEARNING,
             FocusedField(app, editable = false, editorInputType = 1) to NOT_READABLE,
         )) {
-            assertEquals(Look.Over(end), lookAt(field) { throw AssertionError("it was read: $end") })
+            assertEquals(Look.Over(end), lookAt(field, OWN) { throw AssertionError("it was read: $end") })
         }
-        assertEquals(Look.Over(NOT_READABLE), lookAt(FocusedField(app)) { null })
-        assertEquals("Oi", (lookAt(FocusedField(app)) { FieldText("Oi") } as Look.Text).field.text)
+        assertEquals(Look.Over(NOT_READABLE), lookAt(FocusedField(app), OWN) { null })
+        assertEquals("Oi", (lookAt(FocusedField(app), OWN) { FieldText("Oi") } as Look.Text).field.text)
+    }
+
+    @Test
+    fun `nothing is learned from a field of OpenMic itself, and it is not read`() {
+        assertEquals(Look.Over(OWN_APP), lookAt(FocusedField(OWN), OWN) { FieldText("Kaelith") })
+    }
+
+    private companion object {
+        const val OWN = "com.example.openmic"
     }
 }

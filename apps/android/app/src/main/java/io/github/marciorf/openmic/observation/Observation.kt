@@ -5,6 +5,7 @@ import io.github.marciorf.openmic.field.FocusedField
 import io.github.marciorf.openmic.observation.End.FIELD_EMPTIED
 import io.github.marciorf.openmic.observation.End.NOT_READABLE
 import io.github.marciorf.openmic.observation.End.NO_LEARNING
+import io.github.marciorf.openmic.observation.End.OWN_APP
 import io.github.marciorf.openmic.observation.End.SECRET_FIELD
 import io.github.marciorf.openmic.observation.End.SERVICE_OFF
 import io.github.marciorf.openmic.observation.End.TIME_OVER
@@ -16,8 +17,9 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
-// The times are those of `observation.rs`, of the Windows app. What causes a look and
-// how much is compared are different: see `Observation` and `CHARS_AROUND`.
+// `LIMIT`, `LOOK_INTERVAL` and `SETTLED_AFTER` are those of `observation.rs`, of the Windows
+// app. What causes a look and how much is compared are different: see `Observation` and
+// `CHARS_AROUND`.
 
 /** How long the user has to correct the text. */
 private val LIMIT = 30.seconds
@@ -51,6 +53,9 @@ enum class End {
 
     /** The field asked for it, as those of a browser in incognito mode do. */
     NO_LEARNING,
+
+    /** A field of OpenMic itself, such as the form of a Termo, where a correction is no lesson. */
+    OWN_APP,
     SERVICE_OFF,
 }
 
@@ -89,8 +94,12 @@ fun interface ObservedField {
     suspend fun look(): Look
 }
 
-/** [read] is only called for a field that may be read. It can change at any moment, so this is for each look. */
-fun lookAt(field: FocusedField, read: () -> FieldText?): Look = when {
+/**
+ * [ownApp] is the package of OpenMic. [read] is only called for a field that may be
+ * read. It can change at any moment, so this is for each look.
+ */
+fun lookAt(field: FocusedField, ownApp: String, read: () -> FieldText?): Look = when {
+    field.app == ownApp -> Look.Over(OWN_APP)
     field.secret -> Look.Over(SECRET_FIELD)
     field.noLearning -> Look.Over(NO_LEARNING)
     // A page that does not show the field inside it: what it has is not the text of the field.
@@ -139,7 +148,7 @@ class Observation(private val insertedText: String, private val field: ObservedF
 
     /** What there is for the core after this [end], which can come from outside. */
     fun endedBy(end: End): Observed = when (end) {
-        NOT_READABLE, SECRET_FIELD, NO_LEARNING, SERVICE_OFF -> Observed(Outcome.DROPPED)
+        NOT_READABLE, SECRET_FIELD, NO_LEARNING, OWN_APP, SERVICE_OFF -> Observed(Outcome.DROPPED)
         else -> texts?.observed() ?: Observed(Outcome.UNCHANGED)
     }
 }

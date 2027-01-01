@@ -311,7 +311,7 @@ class FieldService : AccessibilityService() {
                 // Also another try of an older Ditado, which starts without looking for the field.
                 learning?.onDitado()
                 val isIn = insertIn(node, field, text)
-                if (isIn) learning?.start(text, NodeObservation(node, hasFocus) { editorInfo(node) })
+                if (isIn) learning?.start(text, NodeObservation(node, packageName, hasFocus) { editorInfo(node) })
                 return isIn
             }
         }
