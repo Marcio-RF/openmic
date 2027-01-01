@@ -1,8 +1,8 @@
 package io.github.marciorf.openmic.observation
 
 import androidx.annotation.MainThread
+import io.github.marciorf.openmic.core.CallCore
 import io.github.marciorf.openmic.core.kinds
-import io.github.marciorf.openmic.dictionary.CallCore
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope

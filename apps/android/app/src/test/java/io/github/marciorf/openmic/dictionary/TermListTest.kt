@@ -1,5 +1,6 @@
 package io.github.marciorf.openmic.dictionary
 
+import io.github.marciorf.openmic.core.coreJson
 import io.github.marciorf.openmic.dictionary.CoreWithTerms.Companion.DAMAGED
 import io.github.marciorf.openmic.dictionary.CoreWithTerms.Companion.test
 import java.util.Locale

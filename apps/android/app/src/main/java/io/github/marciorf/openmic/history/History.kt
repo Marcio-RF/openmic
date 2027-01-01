@@ -1,6 +1,7 @@
 package io.github.marciorf.openmic.history
 
 import androidx.annotation.MainThread
+import io.github.marciorf.openmic.core.CallCore
 import io.github.marciorf.openmic.core.coreJson
 import io.github.marciorf.openmic.core.kinds
 import kotlinx.coroutines.CancellationException
@@ -11,7 +12,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -26,8 +26,7 @@ class History(
     private val scope: CoroutineScope,
     /** Never gets what was said. */
     private val log: (String) -> Unit,
-    /** An operation of the core. */
-    private val call: suspend (operation: String, input: JsonElement) -> JsonElement,
+    private val call: CallCore,
     /** Stores whether it is on. Off, the core also deletes all that it has. */
     private val store: suspend (isOn: Boolean) -> Unit,
     /** Leaves the text in the clipboard. */
