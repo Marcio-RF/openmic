@@ -95,6 +95,24 @@ interface DictationPlatform {
  * what the Widget shows and what the [platform] has to do. The [scope] has a
  * single thread, which also makes the calls. The states and the limits are
  * those of `session.rs`, of the Windows app.
+ *
+ * The rules that are the same on both are also cases in
+ * `packages/core/wire/dictation-session.json`, which a test of each app runs:
+ * change the file and both apps. These are different on purpose, and stay out of it:
+ * - The keyboard, the place of the FAB and the way to the settings and back are of
+ *   Android; the gestures, Esc and the tray, of Windows. Here the error that waits
+ *   comes back when the user does. There the Widget stays at rest.
+ * - After a notice, if an audio is still kept, the Widget goes back to the error, and
+ *   so does a Ditado that starts from there and is cancelled: nothing else leads to
+ *   that audio. Windows goes to rest, because its tray has "Tentar de novo".
+ * - Once the delivery of a text begins, it is too late to cancel: nothing asks before
+ *   the text goes in. On Windows the paste asks first, so it can be cancelled until then.
+ * - Only Android tells the core that a recording may have no voice ([Audio.isQuiet]),
+ *   because the silence of a phone may be louder than [SILENCE_THRESHOLD_DB].
+ * - A key that the system cannot read during the Ditado is an error of the key here,
+ *   because the key is read again to tell. On Windows it is "unavailable".
+ * - How long each step, the ✓ and a notice may take depends on what each system has to
+ *   do, so each app has its own times.
  */
 class Dictation(
     private val scope: CoroutineScope,

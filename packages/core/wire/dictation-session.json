@@ -1,0 +1,918 @@
+{
+  "cases": [
+    {
+      "rule": 1,
+      "description": "A text that goes in the field ends the Ditado, and its audio goes",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "text", "text": "Olá!", "warnings": [] },
+          "fieldTakesIt": true,
+          "clipboardTakesIt": true,
+          "widget": "done"
+        },
+        { "do": "read", "widget": "rest" }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1],
+        "audiosKept": [],
+        "inField": ["Olá!"],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 2,
+      "description": "Without an answer of Groq the audio is kept",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "no-connection" },
+          "widget": "error:no-connection"
+        }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1],
+        "audiosKept": [1],
+        "inField": [],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 2,
+      "description": "Another try asks about the same audio, which goes once the text is in the field",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "no-connection" },
+          "widget": "error:no-connection"
+        },
+        { "do": "act", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "text", "text": "Olá!", "warnings": [] },
+          "fieldTakesIt": true,
+          "clipboardTakesIt": true,
+          "widget": "done"
+        }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1, 1],
+        "audiosKept": [],
+        "inField": ["Olá!"],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 3,
+      "description": "Another try that fails for another reason shows the new error, with the same audio",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "no-connection" },
+          "widget": "error:no-connection"
+        },
+        { "do": "act", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "unavailable", "status": 503 },
+          "widget": "error:unavailable"
+        },
+        { "do": "act", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "no-connection" },
+          "widget": "error:no-connection"
+        }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1, 1, 1],
+        "audiosKept": [1],
+        "inField": [],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 4,
+      "description": "Another try of a text that was lost only delivers it",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "text", "text": "Olá!", "warnings": [] },
+          "fieldTakesIt": false,
+          "clipboardTakesIt": false,
+          "widget": "error:text-lost"
+        },
+        {
+          "do": "act",
+          "fieldTakesIt": true,
+          "clipboardTakesIt": true,
+          "widget": "done"
+        }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1],
+        "audiosKept": [],
+        "inField": ["Olá!"],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 4,
+      "description": "A text that was lost is delivered as many times as it takes, with what there is to tell about it",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": {
+            "type": "text",
+            "text": "Olá!",
+            "warnings": ["inserted-without-cleanup"]
+          },
+          "fieldTakesIt": false,
+          "clipboardTakesIt": false,
+          "widget": "error:text-lost"
+        },
+        {
+          "do": "act",
+          "fieldTakesIt": false,
+          "clipboardTakesIt": false,
+          "widget": "error:text-lost"
+        },
+        {
+          "do": "act",
+          "fieldTakesIt": false,
+          "clipboardTakesIt": false,
+          "widget": "error:text-lost"
+        },
+        {
+          "do": "act",
+          "fieldTakesIt": false,
+          "clipboardTakesIt": true,
+          "widget": "notice:copied-without-cleanup"
+        },
+        { "do": "read", "widget": "rest" }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1],
+        "audiosKept": [],
+        "inField": [],
+        "inClipboard": ["Olá!"]
+      }
+    },
+    {
+      "rule": 4,
+      "description": "A text that was lost is still there after another Ditado that was cancelled",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "text", "text": "Olá!", "warnings": [] },
+          "fieldTakesIt": false,
+          "clipboardTakesIt": false,
+          "widget": "error:text-lost"
+        },
+        { "do": "start", "widget": "recording" },
+        { "do": "cancel", "widget": "error:text-lost" },
+        {
+          "do": "act",
+          "fieldTakesIt": true,
+          "clipboardTakesIt": true,
+          "widget": "done"
+        }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1],
+        "audiosKept": [],
+        "inField": ["Olá!"],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 4,
+      "description": "A text that was lost is not that of the Ditado that fails after it",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "text", "text": "Olá!", "warnings": [] },
+          "fieldTakesIt": false,
+          "clipboardTakesIt": false,
+          "widget": "error:text-lost"
+        },
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "no-connection" },
+          "widget": "error:no-connection"
+        },
+        { "do": "act", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "text", "text": "Até logo.", "warnings": [] },
+          "fieldTakesIt": true,
+          "clipboardTakesIt": true,
+          "widget": "done"
+        }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1, 2, 2],
+        "audiosKept": [],
+        "inField": ["Até logo."],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 5,
+      "description": "A Ditado cancelled while it records asks nothing of the core and leaves no audio",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "cancel", "widget": "rest" },
+        { "do": "wait", "seconds": 600, "widget": "rest" }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [],
+        "audiosKept": [],
+        "inField": [],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 6,
+      "description": "A Ditado cancelled while it is processed delivers no text and leaves no audio",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        { "do": "cancel", "widget": "rest" },
+        {
+          "do": "answer",
+          "with": { "type": "text", "text": "Olá!", "warnings": [] },
+          "fieldTakesIt": true,
+          "clipboardTakesIt": true,
+          "widget": "rest"
+        }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1],
+        "audiosKept": [],
+        "inField": [],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 7,
+      "description": "Another try that is cancelled goes back to the error, with its audio",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "no-connection" },
+          "widget": "error:no-connection"
+        },
+        { "do": "act", "widget": "processing" },
+        { "do": "cancel", "widget": "error:no-connection" },
+        { "do": "act", "widget": "processing" }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1, 1, 1],
+        "audiosKept": [1],
+        "inField": [],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 7,
+      "description": "A new Ditado cancelled while it records goes back to the error that it started over, with its audio",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "no-connection" },
+          "widget": "error:no-connection"
+        },
+        { "do": "start", "widget": "recording" },
+        { "do": "cancel", "widget": "error:no-connection" },
+        { "do": "act", "widget": "processing" }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1, 1],
+        "audiosKept": [1],
+        "inField": [],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 7,
+      "description": "A new Ditado cancelled while it is processed goes back to the error that it started over, with its audio",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "no-connection" },
+          "widget": "error:no-connection"
+        },
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        { "do": "cancel", "widget": "error:no-connection" },
+        { "do": "act", "widget": "processing" }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1, 2, 1],
+        "audiosKept": [1],
+        "inField": [],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 8,
+      "description": "A Ditado cancelled over an error of the microphone goes to rest",
+      "steps": [
+        {
+          "do": "start",
+          "microphoneOpens": false,
+          "widget": "error:microphone"
+        },
+        { "do": "start", "widget": "recording" },
+        { "do": "cancel", "widget": "rest" }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [],
+        "audiosKept": [],
+        "inField": [],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 8,
+      "description": "A Ditado cancelled over an error of the recording goes to rest",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        {
+          "do": "finish",
+          "heard": "silence",
+          "isCut": true,
+          "widget": "error:recording-failed"
+        },
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        { "do": "cancel", "widget": "rest" }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [2],
+        "audiosKept": [],
+        "inField": [],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 8,
+      "description": "With an audio of an older error, a Ditado cancelled over an error of the microphone goes back to the older one",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "no-connection" },
+          "widget": "error:no-connection"
+        },
+        {
+          "do": "start",
+          "microphoneOpens": false,
+          "widget": "error:microphone"
+        },
+        { "do": "start", "widget": "recording" },
+        { "do": "cancel", "widget": "error:no-connection" },
+        { "do": "act", "widget": "processing" }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1, 1],
+        "audiosKept": [1],
+        "inField": [],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 9,
+      "description": "The audio of a second Ditado that fails takes the place of the one that was kept",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "no-connection" },
+          "widget": "error:no-connection"
+        },
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "unavailable", "status": 503 },
+          "widget": "error:unavailable"
+        }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1, 2],
+        "audiosKept": [2],
+        "inField": [],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 9,
+      "description": "A second Ditado whose text goes in the field deletes the audio that was kept",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "no-connection" },
+          "widget": "error:no-connection"
+        },
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "text", "text": "Olá!", "warnings": [] },
+          "fieldTakesIt": true,
+          "clipboardTakesIt": true,
+          "widget": "done"
+        },
+        { "do": "read", "widget": "rest" }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1, 2],
+        "audiosKept": [],
+        "inField": ["Olá!"],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 9,
+      "description": "A second Ditado whose text is copied deletes the audio that was kept",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "no-connection" },
+          "widget": "error:no-connection"
+        },
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "text", "text": "Olá!", "warnings": [] },
+          "fieldTakesIt": false,
+          "clipboardTakesIt": true,
+          "widget": "notice:copied"
+        },
+        { "do": "read", "widget": "rest" }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1, 2],
+        "audiosKept": [],
+        "inField": [],
+        "inClipboard": ["Olá!"]
+      }
+    },
+    {
+      "rule": 10,
+      "description": "Discarding an error deletes its audio",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "no-connection" },
+          "widget": "error:no-connection"
+        },
+        { "do": "discard", "widget": "rest" }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1],
+        "audiosKept": [],
+        "inField": [],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 10,
+      "description": "Discarding an error without an audio leaves the audio of the error before it",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "no-connection" },
+          "widget": "error:no-connection"
+        },
+        {
+          "do": "start",
+          "microphoneOpens": false,
+          "widget": "error:microphone"
+        },
+        { "do": "discard", "widget": "error:no-connection" },
+        { "do": "act", "widget": "processing" }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1, 1],
+        "audiosKept": [1],
+        "inField": [],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 11,
+      "description": "A text that the field does not take is copied, and a notice says so",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "text", "text": "Olá!", "warnings": [] },
+          "fieldTakesIt": false,
+          "clipboardTakesIt": true,
+          "widget": "notice:copied"
+        },
+        { "do": "read", "widget": "rest" }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1],
+        "audiosKept": [],
+        "inField": [],
+        "inClipboard": ["Olá!"]
+      }
+    },
+    {
+      "rule": 11,
+      "description": "The notice of a copy without the Limpeza says both, and is the only one",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": {
+            "type": "text",
+            "text": "Olá!",
+            "warnings": ["inserted-without-cleanup"]
+          },
+          "fieldTakesIt": false,
+          "clipboardTakesIt": true,
+          "widget": "notice:copied-without-cleanup"
+        },
+        { "do": "read", "widget": "rest" }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1],
+        "audiosKept": [],
+        "inField": [],
+        "inClipboard": ["Olá!"]
+      }
+    },
+    {
+      "rule": 12,
+      "description": "The notices of a copy come in order: copied, the end that is missing, and the Limpeza that is unavailable",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "isCut": true, "widget": "processing" },
+        {
+          "do": "answer",
+          "with": {
+            "type": "text",
+            "text": "Olá!",
+            "warnings": ["inserted-without-cleanup", "cleanup-unavailable"]
+          },
+          "fieldTakesIt": false,
+          "clipboardTakesIt": true,
+          "widget": "notice:copied"
+        },
+        { "do": "read", "widget": "notice:end-missing" },
+        { "do": "read", "widget": "notice:cleanup-unavailable" },
+        { "do": "read", "widget": "rest" }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1],
+        "audiosKept": [],
+        "inField": [],
+        "inClipboard": ["Olá!"]
+      }
+    },
+    {
+      "rule": 12,
+      "description": "Of the two warnings of the Limpeza, only the second is told",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": {
+            "type": "text",
+            "text": "Olá!",
+            "warnings": ["inserted-without-cleanup", "cleanup-unavailable"]
+          },
+          "fieldTakesIt": true,
+          "clipboardTakesIt": true,
+          "widget": "notice:cleanup-unavailable"
+        },
+        { "do": "read", "widget": "rest" }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1],
+        "audiosKept": [],
+        "inField": ["Olá!"],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 12,
+      "description": "The end that is missing is told before a text without the Limpeza",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "isCut": true, "widget": "processing" },
+        {
+          "do": "answer",
+          "with": {
+            "type": "text",
+            "text": "Olá!",
+            "warnings": ["inserted-without-cleanup"]
+          },
+          "fieldTakesIt": true,
+          "clipboardTakesIt": true,
+          "widget": "notice:end-missing"
+        },
+        { "do": "read", "widget": "notice:inserted-without-cleanup" },
+        { "do": "read", "widget": "rest" }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1],
+        "audiosKept": [],
+        "inField": ["Olá!"],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 13,
+      "description": "A recording that is too short never gets to the core",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        {
+          "do": "finish",
+          "heard": "too-short",
+          "widget": "notice:nothing-heard"
+        },
+        { "do": "read", "widget": "rest" }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [],
+        "audiosKept": [],
+        "inField": [],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 13,
+      "description": "A recording that is too short because it broke is an error, and no audio is kept",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        {
+          "do": "finish",
+          "heard": "too-short",
+          "isCut": true,
+          "widget": "error:recording-failed"
+        }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [],
+        "audiosKept": [],
+        "inField": [],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 13,
+      "description": "A recording in silence never gets to the core",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        {
+          "do": "finish",
+          "heard": "silence",
+          "widget": "notice:nothing-heard"
+        },
+        { "do": "read", "widget": "rest" }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [],
+        "audiosKept": [],
+        "inField": [],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 13,
+      "description": "A recording in silence because it broke is an error, and no audio is kept",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        {
+          "do": "finish",
+          "heard": "silence",
+          "isCut": true,
+          "widget": "error:recording-failed"
+        }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [],
+        "audiosKept": [],
+        "inField": [],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 14,
+      "description": "An audio in which the core hears no words is not kept",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "text", "text": "", "warnings": [] },
+          "widget": "notice:nothing-heard"
+        },
+        { "do": "read", "widget": "rest" }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1],
+        "audiosKept": [],
+        "inField": [],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 14,
+      "description": "An audio in which another try hears no words is not kept",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "no-connection" },
+          "widget": "error:no-connection"
+        },
+        { "do": "act", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "text", "text": "", "warnings": [] },
+          "widget": "notice:nothing-heard"
+        },
+        { "do": "read", "widget": "rest" }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1, 1],
+        "audiosKept": [],
+        "inField": [],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 15,
+      "description": "A key that Groq refuses is an error of the key, with the audio kept",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "key-refused" },
+          "widget": "error:key-refused"
+        }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1],
+        "audiosKept": [1],
+        "inField": [],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 15,
+      "description": "A key that is missing is the same error, with the audio kept",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "key-missing" },
+          "widget": "error:key-refused"
+        }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1],
+        "audiosKept": [1],
+        "inField": [],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 16,
+      "description": "The time until Groq takes requests again is in minutes, rounded up, and goes down",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "rate-limited", "retryAfterSeconds": 121 },
+          "widget": "error:rate-limited:3"
+        },
+        { "do": "wait", "seconds": 1, "widget": "error:rate-limited:2" },
+        { "do": "wait", "seconds": 59, "widget": "error:rate-limited:2" },
+        { "do": "wait", "seconds": 1, "widget": "error:rate-limited:1" },
+        { "do": "wait", "seconds": 59, "widget": "error:rate-limited:1" },
+        { "do": "wait", "seconds": 1, "widget": "error:rate-limited" },
+        { "do": "wait", "seconds": 600, "widget": "error:rate-limited" }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1],
+        "audiosKept": [1],
+        "inField": [],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 16,
+      "description": "Without the time of Groq there are no minutes",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "rate-limited" },
+          "widget": "error:rate-limited"
+        }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1],
+        "audiosKept": [1],
+        "inField": [],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 16,
+      "description": "The time goes on during another Ditado",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "rate-limited", "retryAfterSeconds": 121 },
+          "widget": "error:rate-limited:3"
+        },
+        { "do": "start", "widget": "recording" },
+        { "do": "wait", "seconds": 61, "widget": "recording" },
+        { "do": "cancel", "widget": "error:rate-limited:1" }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1],
+        "audiosKept": [1],
+        "inField": [],
+        "inClipboard": []
+      }
+    },
+    {
+      "rule": 17,
+      "description": "An activation during the processing is ignored",
+      "steps": [
+        { "do": "start", "widget": "recording" },
+        { "do": "finish", "widget": "processing" },
+        { "do": "start", "widget": "processing" },
+        {
+          "do": "answer",
+          "with": { "type": "text", "text": "Olá!", "warnings": [] },
+          "fieldTakesIt": true,
+          "clipboardTakesIt": true,
+          "widget": "done"
+        }
+      ],
+      "expect": {
+        "coreWasAskedAbout": [1],
+        "audiosKept": [],
+        "inField": ["Olá!"],
+        "inClipboard": []
+      }
+    }
+  ]
+}

@@ -20,8 +20,9 @@ import { parseWithModels } from "./expand-cases.ts";
 
 // The files in `wire/` have what crosses between the core and its adapters.
 // The tests of both apps read them too. The core does not use
-// `dictation-limits.json`: it only keeps the limits of the two apps equal. The
-// annotations below only compile if the entries are exactly the variants.
+// `dictation-limits.json` and `dictation-session.json`: they only keep the limits
+// and the rules of a Ditado equal in the two apps. The annotations below only
+// compile if the entries are exactly the variants.
 type Exactly<Variant extends string, File> = Record<Variant, unknown> &
   Record<Exclude<keyof File, Variant>, never>;
 const results: Exactly<HttpResult["type"], typeof httpResult> = httpResult;
