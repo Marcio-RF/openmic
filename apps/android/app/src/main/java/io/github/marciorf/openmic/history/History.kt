@@ -48,17 +48,29 @@ class History(
         return Job().apply { complete() }
     }
 
+    /** As [turn], but with no question when there is nothing to delete. */
+    fun turnInFirstUse(isOn: Boolean): Job {
+        if (isOn) return turn(true)
+        return scope.launch {
+            // A Ditado may have come since the last read.
+            read()
+            if (state.value.items == HistoryItems.Read(emptyList())) turnOff().join() else turn(false)
+        }
+    }
+
     fun askToClear() = current.update { it.copy(question = Question.CLEAR) }
 
     fun answer(isConfirmed: Boolean): Job {
         val question = state.value.question
         current.update { it.copy(question = null) }
         return when (question.takeIf { isConfirmed }) {
-            Question.TURN_OFF -> act({ it.copy(failure = Failure.TURN_OFF) }) { store(false) }
+            Question.TURN_OFF -> turnOff()
             Question.CLEAR -> act({ it.copy(failure = Failure.CLEAR) }) { call("clearHistory", JsonNull) }
             null -> Job().apply { complete() }
         }
     }
+
+    private fun turnOff() = act({ it.copy(failure = Failure.TURN_OFF) }) { store(false) }
 
     fun delete(id: Long): Job = act({ it.copy(note = ItemNote(id, ItemNote.Kind.NOT_DELETED)) }) {
         call("deleteHistoryItem", JsonPrimitive(id))

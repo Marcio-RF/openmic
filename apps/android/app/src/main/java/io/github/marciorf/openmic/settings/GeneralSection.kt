@@ -29,6 +29,7 @@ fun GeneralSection(
     notOpened: Permission?,
     onSounds: (Boolean) -> Unit,
     onPermission: (Permission) -> Unit,
+    onFirstUse: () -> Unit,
 ) {
     if (options is OptionsState.Ready) {
         SwitchRow(stringResource(R.string.general_sounds), options.settings.sounds, onSounds)
@@ -46,6 +47,7 @@ fun GeneralSection(
         PermissionRow(permission, permission in granted) { onPermission(permission) }
         Status { if (notOpened == permission) Warning(stringResource(R.string.permissions_not_opened)) }
     }
+    OutlinedButton(onFirstUse) { Text(stringResource(R.string.general_first_use)) }
 }
 
 @Composable
@@ -86,7 +88,7 @@ fun generalSummary(options: OptionsState, granted: Set<Permission>): String {
     ).joinToString(" · ")
 }
 
-private val Permission.label
+val Permission.label
     get() = when (this) {
         Permission.MICROPHONE -> R.string.permissions_microphone
         Permission.ACCESSIBILITY -> R.string.permissions_accessibility

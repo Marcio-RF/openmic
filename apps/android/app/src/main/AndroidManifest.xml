@@ -30,6 +30,13 @@
             </intent-filter>
         </activity>
 
+        <!-- The settings open it. Its launchMode lets the error of a Ditado take one that is open to the microphone. -->
+        <activity
+            android:name=".firstuse.FirstUseActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize" />
+
         <service
             android:name=".CoreService"
             android:exported="false"

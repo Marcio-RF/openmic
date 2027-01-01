@@ -18,6 +18,7 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 
 sealed interface OptionsState {
     data object Loading : OptionsState
@@ -88,6 +89,18 @@ class Options(
     suspend fun change(change: JsonElement) = oneAtATime.withLock {
         val settings = settingsIn(store(change))
         show(OptionsState.Ready(settings, (current.value as? OptionsState.Ready)?.failed))
+    }
+
+    /** If it is not stored, the first use opens by itself once more. */
+    fun finishFirstUse(): Job = scope.launch {
+        if ((current.value as? OptionsState.Ready)?.settings?.android?.firstUseDone == true) return@launch
+        try {
+            change(buildJsonObject { putJsonObject("android") { put("firstUseDone", true) } })
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            log("The end of the first use was not stored: ${error.kinds()}")
+        }
     }
 
     private fun choose(option: Option, changeOf: (Settings) -> JsonElement?): Job = scope.launch {

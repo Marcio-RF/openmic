@@ -78,7 +78,7 @@ fun HistorySection(options: OptionsState, history: HistoryState, actions: Histor
             Text(stringResource(R.string.history_clear), color = MaterialTheme.colorScheme.error)
         }
     }
-    history.question?.let { Confirmation(it, actions.answer) }
+    history.question?.let { HistoryConfirmation(it, actions.answer) }
 }
 
 @Composable
@@ -136,7 +136,7 @@ private fun detailsOf(item: HistoryItem): String {
 }
 
 @Composable
-private fun Confirmation(question: Question, onAnswer: (Boolean) -> Unit) {
+fun HistoryConfirmation(question: Question, onAnswer: (Boolean) -> Unit) {
     val (text, confirm) = when (question) {
         Question.TURN_OFF -> R.string.history_turn_off_question to R.string.history_turn_off_confirm
         Question.CLEAR -> R.string.history_clear_question to R.string.history_clear
@@ -164,7 +164,7 @@ fun historySummary(options: OptionsState, history: HistoryState): String {
     }
 }
 
-private val Failure.text
+val Failure.text
     get() = when (this) {
         Failure.TURN_ON -> R.string.history_turn_on_failed
         Failure.TURN_OFF -> R.string.history_turn_off_failed

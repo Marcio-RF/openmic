@@ -118,6 +118,6 @@ class FabHeightTest {
     private fun test(block: suspend CoroutineScope.(Core) -> Unit) = withRealCore(Documents(), test = block)
 
     private companion object {
-        val DRAGGED = Settings(sounds = true, languages = listOf("pt"), history = true, Settings.Android(fabHeight = 212))
+        val DRAGGED = Settings(sounds = true, languages = listOf("pt"), history = true, Settings.Android(fabHeight = 212, firstUseDone = true))
     }
 }

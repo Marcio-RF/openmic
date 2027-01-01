@@ -103,6 +103,43 @@ class HistoryTest {
     }
 
     @Test
+    fun `in the first use, an empty one is turned off at once, and on again`() = withRealCore(documents) { core ->
+        val history = history(core)
+
+        history.turnInFirstUse(false).join()
+        assertEquals(HistoryState(HistoryItems.Read(emptyList())), history.state.value)
+        assertFalse(isOn(core))
+
+        history.turnInFirstUse(true).join()
+        assertTrue(isOn(core))
+    }
+
+    @Test
+    fun `in the first use seen again, one that has Ditados asks first, also if they came after the last read`() =
+        withRealCore(documents) { core ->
+            val history = history(core)
+            history.reload().join()
+            dictated(1 to NOW)
+
+            history.turnInFirstUse(false).join()
+
+            assertEquals(Question.TURN_OFF, history.state.value.question)
+            assertEquals(listOf(1L), ids(history))
+            assertTrue(isOn(core))
+        }
+
+    @Test
+    fun `in the first use, one that cannot be read asks first`() = withRealCore(documents) { core ->
+        documents.stored["history"] = JsonPrimitive("Olá")
+        val history = history(core)
+
+        history.turnInFirstUse(false).join()
+
+        assertEquals(Question.TURN_OFF, history.state.value.question)
+        assertTrue(isOn(core))
+    }
+
+    @Test
     fun `to delete all asks first, and an answer without a question does nothing`() = withRealCore(documents) { core ->
         dictated(1 to NOW, 2 to NOW)
         val history = history(core)

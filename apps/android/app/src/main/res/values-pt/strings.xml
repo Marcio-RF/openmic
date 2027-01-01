@@ -21,6 +21,7 @@
     <string name="general_sounds">Sons de início e fim</string>
     <string name="general_unreadable">Não foi possível ler as suas opções, então elas não podem ser mudadas agora.</string>
     <string name="general_failed">Não foi possível mudar a opção. Tente de novo.</string>
+    <string name="general_first_use">Ver o primeiro uso de novo</string>
     <string name="general_summary_sounds_on">Sons ligados</string>
     <string name="general_summary_sounds_off">Sons desligados</string>
     <string name="general_summary_allowed">Permissões prontas</string>
@@ -196,6 +197,38 @@
         <item quantity="many">Ligado, %1$d Ditados</item>
         <item quantity="other">Ligado, %1$d Ditados</item>
     </plurals>
+
+    <!-- Primeiro uso -->
+    <string name="first_use_step">Passo %1$d de %2$d</string>
+    <string name="first_use_back">Voltar</string>
+    <string name="first_use_next">Continuar</string>
+    <string name="first_use_close">Fechar</string>
+    <string name="first_use_welcome_title">Fale em vez de digitar</string>
+    <string name="first_use_welcome">O OpenMic põe um botão sobre o teclado, o FAB. Toque nele, fale, e o texto entra no campo que você está usando.</string>
+    <string name="first_use_welcome_free">São poucos passos até o primeiro Ditado. O app é gratuito e de código aberto, sem conta e sem servidor nosso.</string>
+    <string name="first_use_key">O OpenMic usa a sua própria chave da Groq, que é gratuita.</string>
+    <string name="first_use_key_needed">Para continuar, a Groq precisa confirmar que a chave funciona. Isso usa a internet.</string>
+    <string name="first_use_microphone">Para gravar a sua fala. O OpenMic só grava durante um Ditado.</string>
+    <string name="first_use_microphone_allow">Permitir o microfone</string>
+    <string name="first_use_microphone_from_error">Volte ao app em que você estava e toque no FAB de novo. Se o microfone continuar indisponível, veja se outro app está gravando ou se o acesso ao microfone está desligado nas configurações do Android.</string>
+    <string name="first_use_granted">Permissão concedida</string>
+    <string name="first_use_accessibility">Para mostrar o FAB sobre o teclado e escrever o texto no campo. Não faz nada em campos de senha.</string>
+    <string name="first_use_accessibility_open">Abrir a Acessibilidade</string>
+    <string name="first_use_accessibility_where">Na tela de Acessibilidade, procure o OpenMic em “Apps instalados” ou “Apps baixados” e ative-o.</string>
+    <string name="first_use_accessibility_off">O Serviço de Acessibilidade continua desligado.</string>
+    <string name="first_use_restricted">Se o Android disse que a configuração é restrita:\n1. Toque em “Informações do app”.\n2. Toque em ⋮, no canto de cima.\n3. Escolha “Permitir configurações restritas”.\n4. Volte aqui e toque em “Tentar de novo”.</string>
+    <string name="first_use_app_info">Informações do app</string>
+    <string name="first_use_try_again">Tentar de novo</string>
+    <string name="first_use_banks_title">Apps de banco</string>
+    <string name="first_use_banks">Alguns apps de banco podem não abrir enquanto este serviço estiver ligado. Se isso acontecer, desligue-o: o FAB fica escondido até você ligá-lo de novo.</string>
+    <string name="first_use_shortcut_title">Ligar e desligar com as teclas de volume</string>
+    <string name="first_use_shortcut">Nas configurações de Acessibilidade, abra a página do OpenMic, toque em “Atalho do OpenMic” e escolha as teclas de volume. Depois, segure as duas teclas de volume por alguns segundos, tanto para desligar o serviço como para ligá-lo. Os nomes dos menus variam com o aparelho.</string>
+    <string name="first_use_language_and_history_title">Idioma e Histórico</string>
+    <string name="first_use_main_language">Idioma principal</string>
+    <string name="first_use_main_language_hint">No começo, é o idioma do aparelho. Para mudar ou adicionar outros, abra Idiomas nas configurações.</string>
+    <string name="first_use_history">Os seus Ditados recentes ficam no Histórico, para você recuperar um texto. Você pode desligá-lo aqui ou, depois, nas configurações.</string>
+    <string name="first_use_done_title">Tudo pronto</string>
+    <string name="first_use_done">Abra qualquer app, toque em um campo de texto e depois no FAB, sobre o teclado. Quando terminar de falar, toque de novo.</string>
 
     <string name="field_service_summary">Mostra o FAB sobre o teclado</string>
     <string name="field_service_description">O OpenMic usa a Acessibilidade para saber quando o teclado está aberto, mostrar o FAB acima dele, e escrever no campo em que você está e ler o texto dele. Não faz nada em campos de senha. O que ele lê fica neste aparelho.</string>

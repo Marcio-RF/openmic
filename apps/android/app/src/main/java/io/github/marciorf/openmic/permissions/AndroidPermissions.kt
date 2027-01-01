@@ -34,8 +34,8 @@ private fun Context.grantedInAndroid(): Set<Permission> = buildSet {
     if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) add(Permission.MICROPHONE)
 }
 
-/** Opens where the user changes the [permission]. It also works from a service. False if this phone opened nothing. */
-fun Context.openScreenOf(permission: Permission): Boolean = firstThatOpens(permission.screens) { startActivity(it.intent(this)) }
+/** False if this phone opened none of them. */
+fun Context.openFirstOf(screens: List<SystemScreen>): Boolean = firstThatOpens(screens) { startActivity(it.intent(this)) }
 
 private fun SystemScreen.intent(context: Context): Intent {
     val app = Uri.fromParts("package", context.packageName, null)
