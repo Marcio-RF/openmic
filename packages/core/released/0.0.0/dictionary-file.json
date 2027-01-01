@@ -1,0 +1,20 @@
+{
+  "format": "openmic-dictionary",
+  "version": 1,
+  "terms": [
+    {
+      "spelling": "Kaelith Conceição",
+      "heardForms": [
+        "caelite conceição"
+      ],
+      "origin": "manual"
+    },
+    {
+      "spelling": "Zorvanne",
+      "heardForms": [
+        "zorvane"
+      ],
+      "origin": "learned"
+    }
+  ]
+}
