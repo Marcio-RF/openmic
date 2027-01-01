@@ -61,11 +61,7 @@ private fun PermissionRow(permission: Permission, isGranted: Boolean, onOpen: ()
             Text(name)
             Text(
                 stringResource(if (isGranted) R.string.permissions_on else R.string.permissions_off),
-                color = when {
-                    isGranted -> MaterialTheme.colorScheme.primary
-                    permission.isNeeded -> MaterialTheme.colorScheme.error
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                },
+                color = if (isGranted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodyMedium,
             )
             Hint(stringResource(permission.hint))
@@ -93,13 +89,11 @@ fun generalSummary(options: OptionsState, granted: Set<Permission>): String {
 private val Permission.label
     get() = when (this) {
         Permission.MICROPHONE -> R.string.permissions_microphone
-        Permission.OVERLAY -> R.string.permissions_overlay
         Permission.ACCESSIBILITY -> R.string.permissions_accessibility
     }
 
 private val Permission.hint
     get() = when (this) {
         Permission.MICROPHONE -> R.string.permissions_microphone_hint
-        Permission.OVERLAY -> R.string.permissions_overlay_hint
         Permission.ACCESSIBILITY -> R.string.permissions_accessibility_hint
     }
