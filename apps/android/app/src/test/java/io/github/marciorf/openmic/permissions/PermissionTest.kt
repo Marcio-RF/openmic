@@ -7,7 +7,7 @@ import org.junit.Test
 
 class PermissionTest {
     @Test
-    fun `a Ditado misses the microphone and the Accessibility Service, and not the permission to appear on top`() {
+    fun `a Ditado needs the microphone and the Accessibility Service, and nothing else`() {
         assertEquals(listOf(Permission.MICROPHONE, Permission.ACCESSIBILITY), missing(emptySet()))
         assertEquals(listOf(Permission.ACCESSIBILITY), missing(setOf(Permission.MICROPHONE)))
         assertEquals(emptyList<Permission>(), missing(setOf(Permission.MICROPHONE, Permission.ACCESSIBILITY)))
@@ -21,7 +21,6 @@ class PermissionTest {
 
         val expected = mapOf(
             Permission.MICROPHONE to listOf(SystemScreen.APP),
-            Permission.OVERLAY to listOf(SystemScreen.OVERLAY),
             Permission.ACCESSIBILITY to listOf(SystemScreen.ACCESSIBILITY),
         )
         assertEquals(expected, opened)
@@ -31,13 +30,13 @@ class PermissionTest {
     fun `on a phone without that screen, the next one opens`() {
         val tried = mutableListOf<SystemScreen>()
 
-        val hasOpened = firstThatOpens(Permission.OVERLAY.screens) {
+        val hasOpened = firstThatOpens(Permission.ACCESSIBILITY.screens) {
             tried += it
             if (it != SystemScreen.SETTINGS) throw SecurityException("not here")
         }
 
         assertTrue(hasOpened)
-        assertEquals(listOf(SystemScreen.OVERLAY, SystemScreen.APP, SystemScreen.SETTINGS), tried)
+        assertEquals(listOf(SystemScreen.ACCESSIBILITY, SystemScreen.SETTINGS), tried)
     }
 
     @Test

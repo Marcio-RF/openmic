@@ -35,8 +35,6 @@
     <string name="permissions_not_opened">This phone did not open the screen of this permission. Look for OpenMic in the settings of Android.</string>
     <string name="permissions_microphone">Microphone</string>
     <string name="permissions_microphone_hint">To record your speech.</string>
-    <string name="permissions_overlay">Appear on top of other apps</string>
-    <string name="permissions_overlay_hint">Optional: the FAB appears without it.</string>
     <string name="permissions_accessibility">Accessibility Service</string>
     <string name="permissions_accessibility_hint">To show the FAB over the keyboard and write the text in the field.</string>
 

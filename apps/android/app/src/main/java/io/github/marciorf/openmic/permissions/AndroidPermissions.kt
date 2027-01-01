@@ -32,7 +32,6 @@ fun grantedPermissions(): Set<Permission> {
 
 private fun Context.grantedInAndroid(): Set<Permission> = buildSet {
     if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) add(Permission.MICROPHONE)
-    if (Settings.canDrawOverlays(this@grantedInAndroid)) add(Permission.OVERLAY)
 }
 
 /** Opens where the user changes the [permission]. It also works from a service. False if this phone opened nothing. */
@@ -41,8 +40,6 @@ fun Context.openScreenOf(permission: Permission): Boolean = firstThatOpens(permi
 private fun SystemScreen.intent(context: Context): Intent {
     val app = Uri.fromParts("package", context.packageName, null)
     return when (this) {
-        // From Android 11 on, it opens the list of all apps.
-        SystemScreen.OVERLAY -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, app)
         SystemScreen.ACCESSIBILITY -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
         SystemScreen.APP -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app)
         SystemScreen.SETTINGS -> Intent(Settings.ACTION_SETTINGS)
