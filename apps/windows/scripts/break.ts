@@ -22,8 +22,8 @@
 // For `src/testFake`, it is testFakeUnitTest.
 // The names come from the results that Gradle writes.
 //
-// The reason of each failure is printed too, for the three, and a long one loses
-// its middle: a timeout or another exception is not an assertion.
+// The reason of each failure is printed too, for the three, and a long line of it
+// loses its middle: a timeout or another exception is not an assertion.
 //
 // `tests` is optional: a regular expression for the names of tests. At the end, it
 // lists those that passed with nothing broken and that no break made fail. Vitest
@@ -171,8 +171,7 @@ function junitTests() {
     )) {
       const test = `${inClass} > ${unescapeXml(name)}`;
       // It begins with the class of the exception.
-      const [reason = ""] = unescapeXml(message).split("\n");
-      if (inside === "failure") failed.set(test, reason);
+      if (inside === "failure") failed.set(test, unescapeXml(message).trim());
       else if (inside !== "skipped") passed.push(test);
     }
   }
@@ -203,7 +202,7 @@ function failedTests(output: string): Map<string, string> {
     for (const [, name = ""] of names.matchAll(/\bFAIL\s+(.+)$/gm))
       failed.set(
         name.trim(),
-        place === undefined ? error : `${short(error)}\n${place}`,
+        place === undefined ? error : `${error}\n${place}`,
       );
   }
   return failed;
@@ -301,7 +300,9 @@ try {
     );
     for (const [test, reason] of failed) {
       console.log(`  ${test}`);
-      if (reason) console.log(short(reason).replace(/^/gm, "    "));
+      if (reason)
+        for (const line of reason.split("\n"))
+          console.log(`    ${short(line)}`);
     }
     if (!isGood && !isCaught) console.log(output.trim().slice(-2_000));
   }

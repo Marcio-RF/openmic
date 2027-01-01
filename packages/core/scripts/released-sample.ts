@@ -33,8 +33,11 @@ import {
  */
 export const RELEASED = fileURLToPath(new URL("../released/", import.meta.url));
 
-/** The documents that must not be lost. The core can do without the others. */
+/** The documents that must not be lost. See `DISPENSABLE` for the others. */
 const DOCUMENTS = ["settings", "dictionary", "history"] as const;
+
+/** Those that the core makes again by itself, so no sample has them. */
+const DISPENSABLE = ["models-file", "model-status", "cleanup-notice"];
 
 /** What a user has after using a core. */
 export interface UserData {
@@ -144,8 +147,9 @@ function loadBundle(script: string): typeof source {
 
 // What the user does has to leave something in every field, and not its initial
 // value: nobody would see that one being lost. A new setting that is required, or a
-// new origin of a Termo, does not compile until it is here. Nothing asks for an
-// optional setting, nor for a new document in `DOCUMENTS`: add them by hand.
+// new origin of a Termo, does not compile until it is here, and a document that
+// is neither in `DOCUMENTS` nor in `DISPENSABLE` fails. Nothing asks for an optional
+// setting: add it by hand.
 
 const SETTINGS = {
   sounds: false,
@@ -227,6 +231,15 @@ export async function useAsUser({
 
   if (http.unused > 0 || http.unexpected.length > 0) {
     throw new Error("The Ditados did not ask for the answers of the sample.");
+  }
+  const known: string[] = [...DOCUMENTS, ...DISPENSABLE];
+  const unknown = Object.keys(storage.written).filter(
+    (name) => !known.includes(name),
+  );
+  if (unknown.length > 0) {
+    throw new Error(
+      `Put these in DOCUMENTS, or in DISPENSABLE if the user loses nothing without them: ${unknown.join(", ")}.`,
+    );
   }
   const documents = Object.fromEntries(
     DOCUMENTS.map((name) => {

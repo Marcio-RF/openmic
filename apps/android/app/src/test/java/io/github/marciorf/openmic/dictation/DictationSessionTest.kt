@@ -47,8 +47,7 @@ class DictationSessionTest {
             val error = runCatching { run(case) }.exceptionOrNull() ?: return@mapNotNull null
             "rule ${case.rule}, ${case.description}: ${error.message}"
         }
-        // In one line: `break.ts` only prints the first.
-        assertTrue(failures.joinToString("; "), failures.isEmpty())
+        assertTrue(failures.joinToString("\n"), failures.isEmpty())
     }
 
     private fun run(case: Case) = runTest {

@@ -16,7 +16,9 @@ import {
   checkSample,
   createSample,
   readSample,
+  useAsUser,
 } from "../scripts/released-sample.ts";
+import { createCore } from "../src/index";
 import { FakeClock, FakeHttp, FakeStorage, FakeSystem } from "./fakes";
 
 // The command that makes the samples of `released/`. What the samples are for is
@@ -101,6 +103,15 @@ test("a sample has the core, and what it left with a user who changed everything
       cleaned: true,
     },
   ]);
+});
+
+test("a document that nobody put in the sample, nor left out of it, makes none", async () => {
+  const withAnother: typeof createCore = (ports) => {
+    void ports.storage.write("notes", {});
+    return createCore(ports);
+  };
+
+  await expect(useAsUser({ createCore: withAnother })).rejects.toThrow("notes");
 });
 
 test("a version that already has a sample is never written over", async () => {
