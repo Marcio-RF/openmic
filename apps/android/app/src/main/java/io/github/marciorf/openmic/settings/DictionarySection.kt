@@ -40,9 +40,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -110,12 +108,12 @@ private fun DictionarySection(list: TermList, state: TermListState, files: Dicti
     val stored = (state.stored as? StoredTerms.Read)?.terms
 
     if (stored != null) {
-        Muted(stringResource(R.string.dictionary_intro))
+        Hint(stringResource(R.string.dictionary_intro))
         TermForm(list, state, spellingField)
     }
-    Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+    Status {
         when (state.stored) {
-            StoredTerms.Loading -> Muted(stringResource(R.string.dictionary_loading))
+            StoredTerms.Loading -> Hint(stringResource(R.string.dictionary_loading))
             StoredTerms.Unreadable -> Warning(stringResource(R.string.dictionary_unreadable))
             is StoredTerms.Read -> Unit
         }
@@ -130,7 +128,7 @@ private fun DictionarySection(list: TermList, state: TermListState, files: Dicti
     }
     val onRemove: (String) -> Unit = { list.remove(it) }
     Title(stringResource(R.string.dictionary_learned))
-    Muted(stringResource(R.string.dictionary_learned_hint))
+    Hint(stringResource(R.string.dictionary_learned_hint))
     val learned = remember(stored) { stored.recentlyLearned() }
     for (term in learned) TermRow(term, canChange, onEdit, onRemove)
 
@@ -140,7 +138,7 @@ private fun DictionarySection(list: TermList, state: TermListState, files: Dicti
         value = withContext(Dispatchers.Default) { Sorted(stored, stored.inOrderOf(locale)) }
     }
     Title(stringResource(R.string.dictionary_all))
-    if (stored.isEmpty()) Muted(stringResource(R.string.dictionary_empty)) else AllTerms(sorted.terms, canChange, onEdit, onRemove)
+    if (stored.isEmpty()) Hint(stringResource(R.string.dictionary_empty)) else AllTerms(sorted.terms, canChange, onEdit, onRemove)
 
     FilesPart(filesState, isEmpty = stored.isEmpty(), isEditing = state.editing != null, isListReady = sorted.of === stored, picker)
 }
@@ -173,7 +171,7 @@ private fun TermForm(list: TermList, state: TermListState, spellingField: FocusR
             Text(stringResource(if (state.editing == null) R.string.dictionary_add else R.string.dictionary_save))
         }
         if (state.editing != null) {
-            OutlinedButton(list::cancelEdit, enabled = !state.busy) { Text(stringResource(R.string.dictionary_cancel)) }
+            OutlinedButton(list::cancelEdit, enabled = !state.busy) { Text(stringResource(R.string.settings_cancel)) }
         }
     }
 }
@@ -197,7 +195,7 @@ private fun TermRow(term: Term, canChange: Boolean, onEdit: (String) -> Unit, on
         Column(Modifier.weight(1f)) {
             Text(spelling, style = MaterialTheme.typography.bodyLarge)
             if (heardForms.isNotEmpty()) {
-                Muted(stringResource(R.string.dictionary_heard_forms_of, heardForms.joinToString(", ")))
+                Hint(stringResource(R.string.dictionary_heard_forms_of, heardForms.joinToString(", ")))
             }
         }
         IconButton({ onEdit(spelling) }, enabled = canChange) {
@@ -220,14 +218,14 @@ private fun FilesPart(
     val name = stringResource(R.string.dictionary_file_name)
     val isFree = state.running == null
     Title(stringResource(R.string.dictionary_files))
-    Muted(stringResource(R.string.dictionary_files_intro))
+    Hint(stringResource(R.string.dictionary_files_intro))
     Buttons {
         OutlinedButton({ picker.export(name) }, enabled = isFree && !isEmpty) { Text(stringResource(R.string.dictionary_export)) }
         // A Termo in the form would replace what the import gave it.
         OutlinedButton(picker::import, enabled = isFree && !isEditing) { Text(stringResource(R.string.dictionary_import)) }
     }
-    if (isEditing) Muted(stringResource(R.string.dictionary_finish_edit))
-    Column(Modifier.bringIntoViewRequester(whenDone(state, isListReady)).semantics { liveRegion = LiveRegionMode.Polite }) {
+    if (isEditing) Hint(stringResource(R.string.dictionary_finish_edit))
+    Status(Modifier.bringIntoViewRequester(whenDone(state, isListReady))) {
         when (state.running) {
             DictionaryFilesState.Running.EXPORT -> Text(stringResource(R.string.dictionary_exporting))
             DictionaryFilesState.Running.IMPORT -> Text(stringResource(R.string.dictionary_importing))
@@ -323,11 +321,4 @@ private fun Buttons(content: @Composable () -> Unit) =
 private fun Title(text: String) = Text(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
 
 @Composable
-private fun Muted(text: String) =
-    Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-
-@Composable
 private fun Good(text: String) = Text(text, color = MaterialTheme.colorScheme.primary)
-
-@Composable
-private fun Warning(text: String) = Text(text, color = MaterialTheme.colorScheme.error)

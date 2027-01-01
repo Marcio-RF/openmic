@@ -1,19 +1,13 @@
 package io.github.marciorf.openmic.dictionary
 
 import io.github.marciorf.openmic.core.Core
-import io.github.marciorf.openmic.core.HttpPort
-import io.github.marciorf.openmic.core.HttpRequest
-import io.github.marciorf.openmic.core.HttpResult
-import io.github.marciorf.openmic.core.Ports
-import io.github.marciorf.openmic.core.StoragePort
-import io.github.marciorf.openmic.core.coreBundle
+import io.github.marciorf.openmic.core.Documents
+import io.github.marciorf.openmic.core.withRealCore
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -47,32 +41,16 @@ internal class CoreWithTerms(private val core: Core, val storage: Documents, sco
         list.save().join()
     }
 
-    class Documents : StoragePort {
-        val written = mutableMapOf<String, JsonElement>()
-        var isFull = false
-
-        override suspend fun read(name: String): JsonElement = written[name] ?: JsonNull
-
-        override suspend fun write(name: String, document: JsonElement) {
-            check(!isFull) { "Kaelith does not fit" }
-            written[name] = document
-        }
-    }
-
     companion object {
         /** Of a Dicionário that cannot be read. */
         val DAMAGED = JsonObject(mapOf("version" to JsonPrimitive(1), "data" to JsonPrimitive("damaged")))
 
-        fun test(stored: JsonElement? = null, body: suspend CoreWithTerms.(CoroutineScope) -> Unit) = runBlocking {
-            withTimeout(60_000) {
-                val storage = Documents()
-                if (stored != null) storage.written["dictionary"] = stored
-                val http = object : HttpPort {
-                    override suspend fun send(request: HttpRequest) = HttpResult.NetworkError
-                }
-                Core.load(coreBundle, Ports(http, storage, { 7 }, { "pt-BR" })).use { core ->
-                    CoreWithTerms(core, storage, this).ready().body(this)
-                }
+        fun test(stored: JsonElement? = null, body: suspend CoreWithTerms.(CoroutineScope) -> Unit) {
+            val storage = Documents()
+            if (stored != null) storage.stored["dictionary"] = stored
+            // The files of some tests have millions of characters.
+            withRealCore(storage, limit = 60.seconds) { core ->
+                CoreWithTerms(core, storage, this).ready().body(this)
             }
         }
     }

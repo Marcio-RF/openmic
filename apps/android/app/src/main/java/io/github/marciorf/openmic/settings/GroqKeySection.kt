@@ -132,9 +132,6 @@ private fun CheckResult(check: Check, muted: Color) = when (check) {
     is KeyState.Unverified -> Warning(stringResource(R.string.groq_key_unverified, check.status))
 }
 
-@Composable
-private fun Warning(text: String) = Text(text, color = MaterialTheme.colorScheme.error)
-
 private val SaveError.text
     get() = when (this) {
         SaveError.MALFORMED -> R.string.groq_key_malformed

@@ -248,7 +248,7 @@ class FieldService : AccessibilityService() {
 
     private fun connectDictation(core: CoreService) {
         val sounds = AndroidSounds(scope) { AppLog.warning(it) }
-        val platform = AndroidDictation(this, core::hasKey, core.groqKey::onRefused, ::originField, clipboard, core::hasSounds, sounds)
+        val platform = AndroidDictation(this, core::hasKey, core.groqKey::onRefused, ::originField, clipboard, core.options::hasSounds, sounds)
         val dictation = Dictation(scope, platform, core.recorder, core.speechToText, SinceBoot) { AppLog.info(it) }
         this.dictation = dictation
         this.core = core

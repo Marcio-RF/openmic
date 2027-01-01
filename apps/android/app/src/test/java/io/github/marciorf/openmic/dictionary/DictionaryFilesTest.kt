@@ -196,7 +196,7 @@ class DictionaryFilesTest {
 
         assertEquals(DictionaryFilesState(FileOutcome.NotImported), files.state.value)
         assertEquals(listOf("OpenMic"), spellings)
-        assertEquals(listOf("The Dicionário could not be imported: CoreException(java.lang.IllegalStateException)"), log)
+        assertEquals(listOf("The Dicionário could not be imported: CoreException(java.io.IOException)"), log)
     }
 
     @Test

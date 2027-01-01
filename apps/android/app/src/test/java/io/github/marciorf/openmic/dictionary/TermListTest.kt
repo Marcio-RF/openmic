@@ -25,7 +25,7 @@ class TermListTest {
 
     @Test
     fun `what is stored shows at the start, with what was learned`() = test {
-        storage.written["dictionary"] = coreJson.parseToJsonElement(
+        storage.stored["dictionary"] = coreJson.parseToJsonElement(
             """{ "version": 1, "data": { "terms": [
               { "spelling": "Vortana", "heardForms": ["vortena"], "origin": "learned", "lastUsedAt": 5 }
             ] } }""",
@@ -90,7 +90,7 @@ class TermListTest {
     fun `a Termo that was removed meanwhile can still go in again from the form`() = test {
         add("Kaelith")
         list.edit("Kaelith")
-        storage.written.remove("dictionary")
+        storage.stored.remove("dictionary")
         list.write(Draft("Kaelyth"))
 
         list.save().join()
@@ -126,7 +126,7 @@ class TermListTest {
         assertEquals(TermProblem.Failed, list.state.value.problem)
         assertEquals(Draft("Kaelith", "caelite"), list.draft)
         assertEquals(listOf("OpenMic"), spellings)
-        assertEquals(listOf("The Dicionário could not be changed: CoreException(java.lang.IllegalStateException)"), log)
+        assertEquals(listOf("The Dicionário could not be changed: CoreException(java.io.IOException)"), log)
         storage.isFull = false
         list.save().join()
         assertEquals(null, list.state.value.problem)
@@ -137,7 +137,7 @@ class TermListTest {
         assertEquals(StoredTerms.Unreadable, list.state.value.stored)
         assertEquals(1, log.size)
 
-        storage.written.remove("dictionary")
+        storage.stored.remove("dictionary")
         list.reload().join()
 
         assertEquals(StoredTerms.Read(emptyList()), list.state.value.stored)
