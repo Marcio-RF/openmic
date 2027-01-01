@@ -210,7 +210,7 @@
     <string name="first_use_accessibility_open">Open Accessibility</string>
     <string name="first_use_accessibility_where">On the Accessibility screen, look for OpenMic in “Installed apps” or “Downloaded apps” and turn it on.</string>
     <string name="first_use_accessibility_off">The Accessibility Service is still off.</string>
-    <string name="first_use_restricted">If Android said that the setting is restricted:\n1. Touch “App info”.\n2. Touch ⋮, in the top corner.\n3. Choose “Allow restricted settings”.\n4. Come back here and touch “Try again”.</string>
+    <string name="first_use_restricted">If Android did not let you turn it on:\n1. Touch “App info”.\n2. Touch ⋮, in the top corner.\n3. Choose “Allow restricted settings”.\n4. Come back here and touch “Try again”.</string>
     <string name="first_use_app_info">App info</string>
     <string name="first_use_try_again">Try again</string>
     <string name="first_use_banks_title">Bank apps</string>

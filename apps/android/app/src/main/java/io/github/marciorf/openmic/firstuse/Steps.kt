@@ -81,7 +81,10 @@ fun AccessibilityStep(
     if (!isGranted) {
         Text(stringResource(if (needsHelp && hasRestrictedSettings) R.string.first_use_restricted else R.string.first_use_accessibility_where))
         if (needsHelp) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 OutlinedButton(onOpenApp) { Text(stringResource(R.string.first_use_app_info)) }
                 Button(onOpen) { Text(stringResource(R.string.first_use_try_again)) }
             }

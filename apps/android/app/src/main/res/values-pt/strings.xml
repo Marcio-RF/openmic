@@ -216,7 +216,7 @@
     <string name="first_use_accessibility_open">Abrir a Acessibilidade</string>
     <string name="first_use_accessibility_where">Na tela de Acessibilidade, procure o OpenMic em “Apps instalados” ou “Apps baixados” e ative-o.</string>
     <string name="first_use_accessibility_off">O Serviço de Acessibilidade continua desligado.</string>
-    <string name="first_use_restricted">Se o Android disse que a configuração é restrita:\n1. Toque em “Informações do app”.\n2. Toque em ⋮, no canto de cima.\n3. Escolha “Permitir configurações restritas”.\n4. Volte aqui e toque em “Tentar de novo”.</string>
+    <string name="first_use_restricted">Se o Android não deixou ativar:\n1. Toque em “Informações do app”.\n2. Toque em ⋮, no canto de cima.\n3. Escolha “Permitir configurações restritas”.\n4. Volte aqui e toque em “Tentar de novo”.</string>
     <string name="first_use_app_info">Informações do app</string>
     <string name="first_use_try_again">Tentar de novo</string>
     <string name="first_use_banks_title">Apps de banco</string>
