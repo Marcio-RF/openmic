@@ -135,6 +135,8 @@ class Observation(private val insertedText: String, private val field: ObservedF
                     // A chat empties the field when the message goes. What comes next is another one.
                     if (look.field.text.none(Char::isLetterOrDigit)) return FIELD_EMPTIED
                     val texts = texts ?: Texts(Part.around(insertedText, look.field), look.field.text, clock.markNow()).also { texts = it }
+                    // So near the cut, each change takes letters out of the inserted text or puts them back, as a correction would.
+                    if (look.field.mayBeCut && texts.reachEnd) return NOT_READABLE
                     texts.see(look.field.text, clock.markNow())
                 }
             }
@@ -163,6 +165,7 @@ private class Texts(private val part: Part, text: String, now: TimeMark) {
     private var lastSince = now
 
     val isSettled get() = settled == last
+    val reachEnd get() = part.reachesEnd
 
     fun see(text: String, now: TimeMark) {
         val seen = part.of(text)
@@ -187,10 +190,13 @@ private class Texts(private val part: Part, text: String, now: TimeMark) {
 
 /**
  * The part of a field between [before] characters at its start and [after] at its
- * end, which stay the same while the user corrects what is between them. Android
- * always gives the whole text, so the cursor may go anywhere.
+ * end, which stay the same while the user corrects what is between them, wherever
+ * the cursor goes. In a text that Android cuts, the end moves with each change, and
+ * only what is far from it can be followed.
  */
 private class Part(private val before: Int, private val after: Int) {
+    val reachesEnd get() = after == 0
+
     fun of(text: String): String {
         val from = before.coerceAtMost(text.length)
         val cut = text.substring(from, (text.length - after).coerceAtLeast(from))
@@ -204,6 +210,8 @@ private class Part(private val before: Int, private val after: Int) {
         /** Right after the insertion, the cursor is nearly always at the end of the [insertedText]. */
         fun around(insertedText: String, field: FieldText): Part {
             val (text, _, selectionEnd) = field
+            // The inserted text is where the field gives nothing. An equal one before it is another.
+            if (selectionEnd > text.length) return Part(before = text.length, after = 0)
             val cursor = selectionEnd.takeIf { it in 0..text.length } ?: text.length
             // The same text can be there more than once, and the cursor can be elsewhere.
             val found = text.lastIndexOf(insertedText, cursor - insertedText.length).takeIf { it >= 0 } ?: text.lastIndexOf(insertedText)
