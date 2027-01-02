@@ -1,0 +1,10 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      // A test reads the version in files outside the package, where Turborepo
+      // would not see a change.
+      "cache": false
+    }
+  }
+}

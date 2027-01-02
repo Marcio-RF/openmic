@@ -51,6 +51,10 @@ To see a whole Ditado on the emulator, use the `fake` variant ("OpenMic Fake"), 
 
 `test` fails if the dev or the release APK has anything of `src/fake`. What the variants do differently goes in `Outside.kt`, of `src/real` and of `src/fake`.
 
+## Release
+
+Only the user runs `tools/release`, because only they type the passwords: its tests have a fake git, `gh` and builders. Read "Making a release" in the README before changing it. The version is only in the `package.json` of the root.
+
 ## Reports
 
 When you report a ticket as done, list the tests that you never saw fail on an assertion: written after the code, or red only because the code was a stub.
