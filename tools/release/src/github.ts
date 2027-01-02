@@ -50,18 +50,30 @@ export function checkNotReleased(machine: Machine, tag: string): void {
   }
   const places = [
     git(machine, "tag", "--list", tag) !== "" && "a tag here",
-    hasRemoteTag(machine, tag) && "a tag on GitHub",
-    releasesOf(machine, tag).length > 0 && "a Release or a draft",
+    remoteTag(machine, tag) !== "" && "a tag on GitHub",
+    hasRelease(machine, tag) && "a Release or a draft",
   ].filter((place) => place !== false);
   if (places.length > 0) {
-    throw new Error(`${tag} already has ${places.join(" and ")}.`);
+    throw new Error(
+      `${tag} already has ${places.join(" and ")}. If nobody published it, see "To undo a draft by hand" in the README.`,
+    );
   }
+}
+
+/** The README has them too, for a run that was killed. */
+export function undoCommands(tag: string) {
+  return {
+    draft: `gh release delete ${tag} --repo ${REPOSITORY} --yes`,
+    remoteTag: `git push origin --delete refs/tags/${tag}`,
+    localTag: `git tag --delete ${tag}`,
+  };
 }
 
 /**
  * Makes the tag, and then the draft. GitHub only makes the tag of a draft when it
  * is published, and from what `main` is by then, so it is pushed here before. If
- * anything fails, it takes away what it made. Gives the address of the draft.
+ * anything fails, it takes away what it made, and nothing of another run. Gives the
+ * address of the draft.
  */
 export function createDraft(
   machine: Machine,
@@ -74,19 +86,61 @@ export function createDraft(
 ): string {
   const tag = `v${version}`;
   const title = `OpenMic ${version}`;
+  const byHand = undoCommands(tag);
+  /** For what this run started, the last one first. */
+  const undo: { byHand: string; run: () => void }[] = [];
   try {
     git(machine, "tag", "--annotate", tag, "--message", title, commit);
+    undo.unshift({
+      byHand: byHand.localTag,
+      run: () => git(machine, "tag", "--delete", tag),
+    });
+
+    const object = git(machine, "rev-parse", `refs/tags/${tag}`);
+    undo.unshift({
+      byHand: byHand.remoteTag,
+      run: () => {
+        // The push may have failed because someone else's tag is there.
+        if (remoteTag(machine, tag) !== object) return;
+        git(machine, "push", "origin", "--delete", `refs/tags/${tag}`);
+      },
+    });
     git(machine, "push", "origin", `refs/tags/${tag}`);
+
     machine.log("\nSending the files to the draft...");
+    undo.unshift({
+      byHand: byHand.draft,
+      run: () => {
+        if (!hasRelease(machine, tag)) return;
+        gh(machine, "release", "delete", tag, ...REPO, "--yes");
+        // A tag may have more than one draft, and that only deletes one.
+        if (hasRelease(machine, tag)) throw new Error("There is another one.");
+      },
+    });
     const url = gh(
       machine,
-      ...["release", "create", tag, ...REPO, "--draft", "--verify-tag"],
-      ...["--title", title, "--notes-file", notes, ...files],
+      "release",
+      "create",
+      tag,
+      ...REPO,
+      "--draft",
+      "--verify-tag",
+      "--title",
+      title,
+      "--notes-file",
+      notes,
+      ...files,
     );
     const draft = gh(
       machine,
-      ...["release", "view", tag, ...REPO, "--json", "isDraft,assets"],
-      ...["--jq", "[.isDraft, (.assets[].name)] | @csv"],
+      "release",
+      "view",
+      tag,
+      ...REPO,
+      "--json",
+      "isDraft,assets",
+      "--jq",
+      "[.isDraft, (.assets[].name)] | @csv",
     );
     const names = files.map((file) => basename(file)).sort();
     const found = draft.replaceAll('"', "").split(",");
@@ -95,66 +149,43 @@ export function createDraft(
     }
     return url;
   } catch (error) {
-    const left = undo(machine, tag);
+    const left = undo.filter(({ run }) => {
+      try {
+        run();
+        return false;
+      } catch {
+        return true;
+      }
+    });
     throw new Error(
       `${(error as Error).message}\n${
         left.length === 0
-          ? "There is no tag and no Release of it: you can run this again."
-          : `Undo the rest by hand, before another try:\n${left.join("\n")}`
+          ? "This run left no tag and no Release: you can run it again."
+          : `Undo the rest by hand, before another try:\n${left.map((step) => step.byHand).join("\n")}`
       }`,
       { cause: error },
     );
   }
 }
 
-/** Gives the commands for what it could not undo. */
-function undo(machine: Machine, tag: string): string[] {
-  const steps = [
-    {
-      byHand: `gh release delete ${tag} --repo ${REPOSITORY} --yes`,
-      run: () => {
-        if (releasesOf(machine, tag).length === 0) return;
-        gh(machine, "release", "delete", tag, ...REPO, "--yes");
-      },
-    },
-    {
-      byHand: `git push origin --delete refs/tags/${tag}`,
-      run: () => {
-        if (!hasRemoteTag(machine, tag)) return;
-        git(machine, "push", "origin", "--delete", `refs/tags/${tag}`);
-      },
-    },
-    {
-      byHand: `git tag --delete ${tag}`,
-      run: () => {
-        if (git(machine, "tag", "--list", tag) === "") return;
-        git(machine, "tag", "--delete", tag);
-      },
-    },
-  ];
-  return steps.flatMap(({ byHand, run }) => {
-    try {
-      run();
-      return [];
-    } catch {
-      return [byHand];
-    }
-  });
+/** Its object on GitHub, or nothing if it is not there. */
+function remoteTag(machine: Machine, tag: string): string {
+  const line = git(machine, "ls-remote", "origin", `refs/tags/${tag}`);
+  return line.split("\t")[0] ?? "";
 }
 
-function hasRemoteTag(machine: Machine, tag: string): boolean {
-  return git(machine, "ls-remote", "origin", `refs/tags/${tag}`) !== "";
-}
-
-/** The drafts are in this list too, and a tag may have more than one. */
-function releasesOf(machine: Machine, tag: string): string[] {
+/** The drafts count too. */
+function hasRelease(machine: Machine, tag: string): boolean {
   return gh(
     machine,
-    ...["api", "--paginate", `repos/${REPOSITORY}/releases`],
-    ...["--jq", ".[].tag_name"],
+    "api",
+    "--paginate",
+    `repos/${REPOSITORY}/releases`,
+    "--jq",
+    ".[].tag_name",
   )
     .split(/\r?\n/)
-    .filter((name) => name === tag);
+    .includes(tag);
 }
 
 function gh(machine: Machine, ...args: string[]): string {

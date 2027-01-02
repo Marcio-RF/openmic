@@ -8,9 +8,10 @@ import {
   checkNotReleased,
   checkUnchanged,
   createDraft,
+  undoCommands,
 } from "./github.ts";
 import { findKeys, Signer } from "./keys.ts";
-import { latestJson, REPOSITORY } from "./latest-json.ts";
+import { latestJson } from "./latest-json.ts";
 import { runOrStop, type Machine } from "./machine.ts";
 import { findTools, git } from "./tools.ts";
 
@@ -124,9 +125,7 @@ export function release(
 The same files are in ${folder}
 Now follow docs/roteiro/curto.md with the files of the draft, and publish it by hand on that page.
 To give up on this draft:
-  gh release delete ${tag} --repo ${REPOSITORY} --yes
-  git push origin --delete refs/tags/${tag}
-  git tag --delete ${tag}`,
+  ${Object.values(undoCommands(tag)).join("\n  ")}`,
   );
 }
 
@@ -158,9 +157,11 @@ function checkOutsideGit(
   let inside: string;
   try {
     inside = git(machine, "-C", existing, "rev-parse", "--is-inside-work-tree");
-  } catch {
-    // git fails outside a repository.
-    return;
+  } catch (error) {
+    // Any other failure, such as a folder of another user, says nothing of where
+    // it is.
+    if (/not a git repository \(or any/.test((error as Error).message)) return;
+    throw error;
   }
   if (inside === "true") {
     throw new Error(`${folder} is in a git repository: use another ${option}.`);

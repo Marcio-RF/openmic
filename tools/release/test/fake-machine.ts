@@ -15,6 +15,9 @@ import { UpdaterKey } from "./updater-key.ts";
 export const PASSWORD = "a password that nobody may see";
 
 const COMMIT = "1111111111111111111111111111111111111111";
+/** The object of a tag that the release makes, and that of one of someone else. */
+const OURS = "3333333333333333333333333333333333333333";
+export const THEIRS = "4444444444444444444444444444444444444444";
 const ID = "io.github.marciorf.openmic";
 
 /**
@@ -40,8 +43,9 @@ export class FakeMachine implements Machine {
   head = COMMIT;
   originUrl = "https://github.com/Marcio-RF/openmic.git";
   originMain = COMMIT;
-  localTags: string[] = [];
-  remoteTags: string[] = [];
+  /** By name, their objects. */
+  localTags = new Map<string, string>();
+  remoteTags = new Map<string, string>();
   /** By tag, the names of the files. */
   drafts = new Map<string, string[]>();
   canPush = "true";
@@ -171,7 +175,9 @@ export class FakeMachine implements Machine {
     const line = args.join(" ");
     if (args[0] === "-C") {
       if (this.gitFolders.includes(args[1] ?? "")) return "true\n";
-      throw new Error("not a git repository");
+      throw new Error(
+        "fatal: not a git repository (or any of the parent directories): .git",
+      );
     }
     if (line.startsWith("remote get-url")) return this.originUrl;
     if (line === "branch --show-current") return `${this.branch}\n`;
@@ -182,23 +188,30 @@ export class FakeMachine implements Machine {
     if (args[0] === "fetch") return "";
     const tag = (args.at(-1) ?? "").replace("refs/tags/", "");
     if (args[0] === "ls-remote")
-      return this.remoteTags.includes(tag) ? `${COMMIT}\trefs/tags/${tag}` : "";
+      return this.remoteTags.has(tag)
+        ? `${this.remoteTags.get(tag) ?? ""}\trefs/tags/${tag}\n`
+        : "";
+    if (line === `rev-parse refs/tags/${tag}`)
+      return `${this.localTags.get(tag) ?? ""}\n`;
     if (line.startsWith("tag --list"))
-      return this.localTags.includes(tag) ? tag : "";
+      return this.localTags.has(tag) ? tag : "";
     if (line.startsWith("tag --delete")) {
-      this.localTags = this.localTags.filter((name) => name !== tag);
+      this.localTags.delete(tag);
       return "";
     }
     if (line.startsWith("tag --annotate")) {
-      this.localTags.push(args[2] ?? "");
+      const name = args[2] ?? "";
+      if (this.localTags.has(name)) throw new Error("tag already exists");
+      this.localTags.set(name, OURS);
       return "";
     }
     if (line.startsWith("push origin --delete")) {
-      this.remoteTags = this.remoteTags.filter((name) => name !== tag);
+      this.remoteTags.delete(tag);
       return "";
     }
     if (line.startsWith("push origin")) {
-      this.remoteTags.push(tag);
+      if (this.remoteTags.has(tag)) throw new Error("already exists");
+      this.remoteTags.set(tag, this.localTags.get(tag) ?? "");
       return "";
     }
     throw new Error(`The fake git has no "${line}"`);
@@ -211,7 +224,7 @@ export class FakeMachine implements Machine {
       return [...this.drafts.keys(), "v0.0.9"].join("\n");
     if (line.startsWith("api repos/")) return this.canPush;
     if (line.startsWith("release create")) {
-      if (!this.remoteTags.includes(tag)) throw new Error("no such tag");
+      if (!this.remoteTags.has(tag)) throw new Error("no such tag");
       this.drafts.set(
         tag,
         args.slice(args.indexOf("--notes-file") + 2).map((f) => basename(f)),

@@ -1,8 +1,9 @@
-// The version is in one place, the package.json of the root. A second one would
+// What the files outside this package have to say. The version is in one place, the package.json of the root. A second one would
 // have to be raised too, and someone would forget it.
 import { globSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
+import { undoCommands } from "../src/github.ts";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const read = (path: string) => readFileSync(root + path, "utf8");
@@ -37,4 +38,10 @@ test("both apps take the version of the root", () => {
   const gradle = read("apps/android/app/build.gradle.kts");
   expect(gradle).toContain('"../../package.json"');
   expect(gradle).toMatch(/versionName = projectVersion$/m);
+});
+
+// For a run that was killed, and could not say them.
+test("the README has the commands that undo a draft", () => {
+  const commands = Object.values(undoCommands("v0.1.0"));
+  expect(read("README.md")).toContain(`\n${commands.join("\n")}\n`);
 });

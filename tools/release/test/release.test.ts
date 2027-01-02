@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import type { Request } from "../src/args.ts";
 import { release } from "../src/release.ts";
-import { exe, FakeMachine, PASSWORD } from "./fake-machine.ts";
+import { exe, FakeMachine, PASSWORD, THEIRS } from "./fake-machine.ts";
 import { DEBUG_CERTIFICATE } from "./fixtures.ts";
 
 let machine: FakeMachine;
@@ -22,8 +22,8 @@ const fails = () => ({ status: 1, stdout: "", stderr: "it broke" });
 
 /** What a run left where others see it. */
 const published = () => ({
-  localTags: machine.localTags,
-  remoteTags: machine.remoteTags,
+  localTags: [...machine.localTags.keys()],
+  remoteTags: [...machine.remoteTags.keys()],
   drafts: [...machine.drafts.keys()],
 });
 const NOTHING = { localTags: [], remoteTags: [], drafts: [] };
@@ -112,8 +112,12 @@ describe("refuses before anything slow, and with no tag nor Release", () => {
     ["another branch", (on) => (on.branch = "topic"), '"topic"'],
     ["a main behind GitHub", (on) => (on.originMain = "2222"), "pull or push"],
     ["another origin", (on) => (on.originUrl = "x/fork.git"), "x/fork.git"],
-    ["a tag here", (on) => on.localTags.push("v0.1.0"), "a tag here"],
-    ["a tag on GitHub", (on) => on.remoteTags.push("v0.1.0"), "tag on GitHub"],
+    ["a tag here", (on) => on.localTags.set("v0.1.0", THEIRS), "a tag here"],
+    [
+      "a tag on GitHub",
+      (on) => on.remoteTags.set("v0.1.0", THEIRS),
+      "tag on GitHub",
+    ],
     ["a draft", (on) => on.drafts.set("v0.1.0", []), "a Release or a draft"],
     ["an account that only reads", (on) => (on.canPush = "false"), "account"],
     ["gh signed out", (on) => on.failing.set("gh", fails), "gh auth status"],
@@ -135,6 +139,26 @@ describe("refuses before anything slow, and with no tag nor Release", () => {
     ["no Android SDK", (on) => delete on.env["ANDROID_HOME"], "ANDROID_HOME"],
     ["keys in a repository", (on) => on.gitFolders.push(on.keys), "--keys"],
     ["files in a repository", (on) => on.gitFolders.push(on.folder), "--out"],
+    [
+      "a folder that git refuses to read",
+      (on) =>
+        on.failing.set("git -C", () => ({
+          status: 128,
+          stdout: "",
+          stderr: "fatal: detected dubious ownership in repository",
+        })),
+      "dubious ownership",
+    ],
+    [
+      "no git",
+      (on) =>
+        on.failing.set("git -C", () => ({
+          status: null,
+          stdout: "",
+          stderr: "spawnSync git ENOENT",
+        })),
+      "ENOENT",
+    ],
     ["the debug key", (on) => (on.certificate = DEBUG_CERTIFICATE), "debug"],
     ["a wrong password", (on) => (on.mistakes = 3), "wrong password"],
   ];
@@ -170,6 +194,14 @@ describe("refuses before anything slow, and with no tag nor Release", () => {
       release(root, { command: "draft", version: "0.1.0", keys, out }, machine);
     }).toThrow(join(keys, name));
     expect(machine.calls).toEqual([]);
+  });
+
+  test("a version with a tag, and says where the README tells how to undo one", () => {
+    machine.remoteTags.set("v0.1.0", THEIRS);
+
+    expect(() => {
+      run("draft");
+    }).toThrow('see "To undo a draft by hand" in the README');
   });
 
   test("a version that is not one", () => {
@@ -305,7 +337,8 @@ describe("when GitHub fails, what was made is taken away", () => {
       "the push, after the tag arrived",
       () =>
         machine.failing.set("git push origin refs", () => {
-          machine.remoteTags.push("v0.1.0");
+          for (const [tag, object] of machine.localTags)
+            machine.remoteTags.set(tag, object);
           return fails();
         }),
     ],
@@ -327,7 +360,7 @@ describe("when GitHub fails, what was made is taken away", () => {
 
     expect(() => {
       run("draft");
-    }).toThrow("There is no tag and no Release of it");
+    }).toThrow("This run left no tag and no Release");
 
     expect(published()).toEqual(NOTHING);
   });
@@ -341,6 +374,56 @@ describe("when GitHub fails, what was made is taken away", () => {
     }).toThrow(
       "Undo the rest by hand, before another try:\ngit push origin --delete refs/tags/v0.1.0",
     );
+
+    expect(published()).toEqual({ ...NOTHING, remoteTags: ["v0.1.0"] });
+  });
+
+  test("and a draft that is still there after that is said too", () => {
+    machine.failing.set("gh release view", fails);
+    // GitHub may have two drafts of one tag, and one goes at a time.
+    machine.failing.set("gh release delete", () => ({
+      status: 0,
+      stdout: "",
+      stderr: "",
+    }));
+
+    expect(() => {
+      run("draft");
+    }).toThrow(
+      "Undo the rest by hand, before another try:\ngh release delete v0.1.0 --repo Marcio-RF/openmic --yes",
+    );
+  });
+});
+
+describe("when another run makes the same version at the same time", () => {
+  test("its tags and its Release stay", () => {
+    machine.failing.set("git tag --annotate", () => {
+      machine.localTags.set("v0.1.0", THEIRS);
+      machine.remoteTags.set("v0.1.0", THEIRS);
+      machine.drafts.set("v0.1.0", []);
+      return undefined;
+    });
+
+    expect(() => {
+      run("draft");
+    }).toThrow("already exists");
+
+    expect(published()).toEqual({
+      localTags: ["v0.1.0"],
+      remoteTags: ["v0.1.0"],
+      drafts: ["v0.1.0"],
+    });
+  });
+
+  test("its tag on GitHub stays, and the one that was made here goes", () => {
+    machine.failing.set("git push origin refs", () => {
+      machine.remoteTags.set("v0.1.0", THEIRS);
+      return undefined;
+    });
+
+    expect(() => {
+      run("draft");
+    }).toThrow("already exists");
 
     expect(published()).toEqual({ ...NOTHING, remoteTags: ["v0.1.0"] });
   });
@@ -365,7 +448,7 @@ describe("the files without a Release", () => {
   });
 
   test("never talk to GitHub nor make a tag, even with one already there", () => {
-    machine.remoteTags.push("v0.1.0");
+    machine.remoteTags.set("v0.1.0", THEIRS);
     run("build");
 
     expect(
