@@ -1,11 +1,11 @@
-﻿# Segura a área de transferência do Windows, para provocar no OpenMic o erro
-# "O texto não entrou nem foi copiado":
+﻿# Holds the clipboard of Windows, to cause in OpenMic the error "O texto não entrou
+# nem foi copiado":
 #   powershell -ExecutionPolicy Bypass -File docs\roteiro\segurar-area-de-transferencia.ps1
-# Não lê nem muda o que está copiado. Enquanto corre, nenhum app copia nem cola.
-# Ctrl+C solta antes do tempo.
-param([int]$Segundos = 60)
+# It neither reads nor changes what is copied. While it runs, no app copies or
+# pastes. Ctrl+C lets go before the time.
+param([int]$Seconds = 60)
 
-Add-Type -Namespace OpenMic -Name Area -MemberDefinition @'
+Add-Type -Namespace OpenMic -Name Clipboard -MemberDefinition @'
 [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
 public static extern IntPtr CreateWindowExW(uint exStyle, string cls, string name, uint style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr param);
 [DllImport("user32.dll")] public static extern bool DestroyWindow(IntPtr window);
@@ -13,25 +13,25 @@ public static extern IntPtr CreateWindowExW(uint exStyle, string cls, string nam
 [DllImport("user32.dll")] public static extern bool CloseClipboard();
 '@
 
-# Uma janela invisível, só de mensagens (HWND_MESSAGE): sem janela, o Windows
-# deixaria outro app abrir a área de transferência ao mesmo tempo.
-$janela = [OpenMic.Area]::CreateWindowExW(0, 'STATIC', $null, 0, 0, 0, 0, 0, [IntPtr](-3), [IntPtr]::Zero, [IntPtr]::Zero, [IntPtr]::Zero)
-if ($janela -eq [IntPtr]::Zero) { Write-Host 'Falhou: não foi possível criar a janela.'; exit 1 }
-$aberta = $false
+# An invisible window, only for messages (HWND_MESSAGE): without a window, Windows
+# would let another app open the clipboard at the same time.
+$window = [OpenMic.Clipboard]::CreateWindowExW(0, 'STATIC', $null, 0, 0, 0, 0, 0, [IntPtr](-3), [IntPtr]::Zero, [IntPtr]::Zero, [IntPtr]::Zero)
+if ($window -eq [IntPtr]::Zero) { Write-Host 'Falhou: não foi possível criar a janela.'; exit 1 }
+$isOpen = $false
 try {
-    for ($i = 0; $i -lt 100 -and -not $aberta; $i++) {
-        $aberta = [OpenMic.Area]::OpenClipboard($janela)
-        if (-not $aberta) { [Threading.Thread]::Sleep(20) }
+    for ($i = 0; $i -lt 100 -and -not $isOpen; $i++) {
+        $isOpen = [OpenMic.Clipboard]::OpenClipboard($window)
+        if (-not $isOpen) { [Threading.Thread]::Sleep(20) }
     }
-    if (-not $aberta) { Write-Host 'Falhou: outro app está usando a área de transferência. Tente de novo.'; exit 1 }
-    Write-Host "PRESA por $Segundos segundos. Faça o Ditado agora."
-    $fim = [DateTime]::UtcNow.AddSeconds($Segundos)
-    while (($falta = ($fim - [DateTime]::UtcNow).TotalSeconds) -gt 0) {
-        Write-Host ("`r  faltam {0,3:0} s " -f $falta) -NoNewline
+    if (-not $isOpen) { Write-Host 'Falhou: outro app está usando a área de transferência. Tente de novo.'; exit 1 }
+    Write-Host "PRESA por $Seconds segundos. Faça o Ditado agora."
+    $end = [DateTime]::UtcNow.AddSeconds($Seconds)
+    while (($left = ($end - [DateTime]::UtcNow).TotalSeconds) -gt 0) {
+        Write-Host ("`r  faltam {0,3:0} s " -f $left) -NoNewline
         [Threading.Thread]::Sleep(250)
     }
 } finally {
-    if ($aberta) { [void][OpenMic.Area]::CloseClipboard() }
-    [void][OpenMic.Area]::DestroyWindow($janela)
-    if ($aberta) { Write-Host "`nSOLTA. Copiar e colar voltaram ao normal." }
+    if ($isOpen) { [void][OpenMic.Clipboard]::CloseClipboard() }
+    [void][OpenMic.Clipboard]::DestroyWindow($window)
+    if ($isOpen) { Write-Host "`nSOLTA. Copiar e colar voltaram ao normal." }
 }

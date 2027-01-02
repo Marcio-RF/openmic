@@ -4,7 +4,7 @@ Cerca de 10 minutos, antes de publicar qualquer Release. Leia antes [como ler os
 
 A ordem importa: a atualização vem primeiro, sobre a versão que você já usa, com a chave, um Termo e alguns Ditados guardados.
 
-No primeiro Release não há o que atualizar. No lugar dos passos A1 a A4 e C1 a C4, faça as partes C e D do [roteiro completo](completo.md), que instalam do zero. Demora mais. Se já havia uma versão lançada no aparelho, não desinstale nada aqui.
+No primeiro Release não há o que atualizar. No lugar dos passos A1 a A4 e C1 a C4, instale do zero com o [roteiro completo](completo.md): a parte C a partir de C4, e a parte D a partir de D2. Demora mais. Se já havia uma versão lançada no aparelho, não desinstale nada aqui.
 
 ## A. Atualizar no PC
 

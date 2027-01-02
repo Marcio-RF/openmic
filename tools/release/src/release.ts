@@ -8,9 +8,10 @@ import {
   checkNotReleased,
   checkUnchanged,
   createDraft,
+  undoCommands,
 } from "./github.ts";
 import { findKeys, Signer } from "./keys.ts";
-import { latestJson, REPOSITORY } from "./latest-json.ts";
+import { latestJson } from "./latest-json.ts";
 import { runOrStop, type Machine } from "./machine.ts";
 import { findTools, git } from "./tools.ts";
 
@@ -25,6 +26,7 @@ export function release(
   machine: Machine,
 ): void {
   const { command, version } = request;
+  const isDraft = command === "draft";
   const tag = `v${version}`;
 
   checkVersion(root, version);
@@ -43,7 +45,7 @@ export function release(
   checkOutsideGit(machine, resolve(request.out), "--out");
   const tools = findTools(root, machine);
   let commit = "";
-  if (command === "draft") {
+  if (isDraft) {
     commit = checkMain(machine);
     checkNotReleased(machine, tag);
     runOrStop(
@@ -67,7 +69,7 @@ export function release(
   const signer = new Signer(machine, tools, keys, version);
   const certificate = signer.tryKeys();
 
-  if (command === "draft") {
+  if (isDraft) {
     machine.log("\nRunning pnpm check...");
     runOrStop(
       machine,
@@ -77,27 +79,22 @@ export function release(
   }
   const built = buildApps(root, machine, tools, version);
 
+  // Nobody takes the others for the files of a Release, and no app finds them in one.
+  const [prefix, suffix] = isDraft
+    ? ["", ""]
+    : ["NOT-RELEASED-", "-not-released"];
   const folder = join(
     resolve(request.out),
-    `${version}-${timeOf(machine.now())}${command === "build" ? "-not-released" : ""}`,
+    `${version}-${timeOf(machine.now())}${suffix}`,
   );
   mkdirSync(folder, { recursive: true });
-  // Nobody takes these for the files of a Release, and no app finds them in one.
-  const prefix = command === "build" ? "NOT-RELEASED-" : "";
   const files = {
     installer: join(folder, `${prefix}OpenMic_${version}_x64-setup.exe`),
     apk: join(folder, `${prefix}OpenMic_${version}.apk`),
   };
   // The bell, because the builds take long.
   machine.log("\n\u0007The apps are ready. Now they are signed.");
-  const { signature } = signApps(
-    machine,
-    tools,
-    signer,
-    built,
-    files,
-    certificate,
-  );
+  const signature = signApps(machine, tools, signer, built, files, certificate);
   const latest = join(folder, `${prefix}latest.json`);
   writeFileSync(
     latest,
@@ -108,7 +105,7 @@ export function release(
     ),
   );
 
-  if (command === "build") {
+  if (!isDraft) {
     machine.log(
       `\nNO RELEASE WAS MADE: no tag, and nothing was sent to GitHub.\nThe signed files, to try them, are in ${folder}`,
     );
@@ -128,9 +125,7 @@ export function release(
 The same files are in ${folder}
 Now follow docs/roteiro/curto.md with the files of the draft, and publish it by hand on that page.
 To give up on this draft:
-  gh release delete ${tag} --repo ${REPOSITORY} --yes
-  git push origin --delete refs/tags/${tag}
-  git tag --delete ${tag}`,
+  ${Object.values(undoCommands(tag)).join("\n  ")}`,
   );
 }
 
@@ -162,9 +157,11 @@ function checkOutsideGit(
   let inside: string;
   try {
     inside = git(machine, "-C", existing, "rev-parse", "--is-inside-work-tree");
-  } catch {
-    // git fails outside a repository.
-    return;
+  } catch (error) {
+    // Any other failure, such as a folder of another user, says nothing of where
+    // it is.
+    if (/not a git repository \(or any/.test((error as Error).message)) return;
+    throw error;
   }
   if (inside === "true") {
     throw new Error(`${folder} is in a git repository: use another ${option}.`);

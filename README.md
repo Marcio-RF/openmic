@@ -176,6 +176,7 @@ What people checked by hand until January 2027, with development versions:
 | `tools/groq-risk`       | A local check of how Groq's transcription behaves                                         |
 | `tools/limpeza-check`   | A local check of the quality of the cleanup of the text                                   |
 | `tools/docs-check`      | Tests: the texts of the apps quoted in this file, in the roteiro and in the install notes |
+| `tools/release`         | The command that makes the signed apps and the draft of a release                         |
 | `docs/install-notes.md` | The notes in the body of each release, in English and Portuguese                          |
 | `docs/roteiro`          | What a person checks before a release (in Portuguese)                                     |
 | `docs/adr`              | Architecture decisions (in Portuguese)                                                    |
@@ -471,15 +472,32 @@ of the Windows app accepts. Without the same keys, nobody can update.
 3. Follow the [short manual script](docs/roteiro/curto.md) with the files of the
    draft.
 4. Publish the draft by hand, on its page, as the latest release and not as a
-   pre-release: the apps look for `latest.json` in the latest one. Nothing else
-   publishes it.
+   pre-release: the apps will look for `latest.json` in the latest one, once they
+   have the update check. Nothing else publishes it.
 
-If the draft is not good, delete it and its tag, with the commands that the release
-command printed, before the next try. A version that was published with a defect is
-fixed by a higher one.
+#### To undo a draft by hand
 
-To only try the signed apps, from any branch, without a tag, a Release or a call to
-GitHub:
+If the draft is not good, delete it and its tag before the next try. Do the same
+after a run that was killed, such as by closing the terminal: it cannot take away
+what it made, and the next one says that the version already has a tag. In
+PowerShell, in the repository, with the version in place of `0.1.0`:
+
+```sh
+gh release delete v0.1.0 --repo Marcio-RF/openmic --yes
+git push origin --delete refs/tags/v0.1.0
+git tag --delete v0.1.0
+```
+
+One of them fails if that part was not made yet: go on with the next. A tag may have
+more than one draft, and the first command deletes one at a time.
+
+Only do this with a version that nobody published: look at the
+[Releases page](https://github.com/Marcio-RF/openmic/releases) first. One that was
+published with a defect is fixed by a higher one.
+
+#### To only try the signed apps
+
+From any branch, without a tag, a Release or a call to GitHub:
 
 ```sh
 node tools/release/src/main.ts build 0.1.0

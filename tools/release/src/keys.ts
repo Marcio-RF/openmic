@@ -70,8 +70,12 @@ export class Signer {
       writeFileSync(empty, Buffer.from("504b0506".padEnd(44, "0"), "hex"));
       // Without a manifest, it has to be told for which Android it is. The v1
       // signature is the one that keytool reads.
-      const options = ["--min-sdk-version", "26", "--v1-signing-enabled"];
-      this.signApk(empty, signed, [...options, "true"]);
+      this.signApk(empty, signed, [
+        "--min-sdk-version",
+        "26",
+        "--v1-signing-enabled",
+        "true",
+      ]);
       return this.certificateOf(signed);
     } finally {
       rmSync(folder, { recursive: true });
@@ -91,7 +95,10 @@ export class Signer {
             "sign",
             "-f",
             this.keys.updater,
-          ].concat(["--app-version", this.version, file]),
+            "--app-version",
+            this.version,
+            file,
+          ],
           terminal: true,
         },
         "The updater signature failed.",
@@ -116,10 +123,14 @@ export class Signer {
         {
           ...apksigner(this.tools, [
             "sign",
-            ...["--ks", this.keys.android],
-            ...["--v4-signing-enabled", "false"],
+            "--ks",
+            this.keys.android,
+            "--v4-signing-enabled",
+            "false",
             ...options,
-            ...["--out", to, from],
+            "--out",
+            to,
+            from,
           ]),
           terminal: true,
         },
