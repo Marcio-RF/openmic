@@ -171,8 +171,10 @@ function checkOutsideGit(
   }
 }
 
-/** Such as 20270131-235959. */
+/** Such as 20270131-235959, in the time of this PC. */
 function timeOf(now: Date): string {
-  const digits = now.toISOString().replace(/\D/g, "");
-  return `${digits.slice(0, 8)}-${digits.slice(8, 14)}`;
+  const two = (number: number) => String(number).padStart(2, "0");
+  const day = [now.getMonth() + 1, now.getDate()].map(two).join("");
+  const time = [now.getHours(), now.getMinutes(), now.getSeconds()];
+  return `${String(now.getFullYear())}${day}-${time.map(two).join("")}`;
 }

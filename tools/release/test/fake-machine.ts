@@ -85,7 +85,7 @@ export class FakeMachine implements Machine {
     rmSync(this.folder, { recursive: true });
   }
 
-  now = () => new Date("2027-01-31T10:20:30Z");
+  now = () => new Date(2027, 0, 31, 10, 20, 30);
 
   log = (line: string) => {
     this.lines.push(line);
