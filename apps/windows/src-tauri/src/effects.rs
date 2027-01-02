@@ -1296,6 +1296,9 @@ mod tests {
         fixture.finish();
         until(|| fixture.is_over());
         assert_eq!(fixture.widget(), WidgetState::Done);
+        // The Widget shows the end before the observation gets its thread, and the
+        // next Ditado would take a trouble that is still there.
+        until(|| fixture.platform.of_threads.lock().unwrap().is_empty());
         fixture
     }
 
