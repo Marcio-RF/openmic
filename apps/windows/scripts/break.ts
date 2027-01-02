@@ -35,6 +35,7 @@
 // To see it fail on an assertion, run only the test of that rule.
 //
 // It works in a copy, with what is not committed too, and deletes it at the end.
+// What changes in the worktree after the copy does not get in.
 // The first run has nothing broken and must pass. A break only counts as caught
 // with the name of a test that failed: the code may just not compile.
 import { spawn, spawnSync } from "node:child_process";
@@ -281,9 +282,12 @@ try {
   console.log("Nothing broken: good");
 
   for (const { name, files } of changes) {
+    const unchanged = new Map(
+      [...files.keys()].map((file) => [file, readFileSync(join(copy, file))]),
+    );
     for (const [file, text] of files) writeFileSync(join(copy, file), text);
     const { isGood, isHung, output, failed } = await runTests(limitMs);
-    for (const file of files.keys()) cpSync(join(root, file), join(copy, file));
+    for (const [file, text] of unchanged) writeFileSync(join(copy, file), text);
     if (isHung) {
       missed++;
       console.log(`HUNG: ${name}`);

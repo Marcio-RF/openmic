@@ -32,6 +32,9 @@ const COMMANDS: &[&str] = &[
 ];
 
 fn main() {
+    // It has the version. Tauri only watches its own files, and a build after the
+    // version changed would still have the old one.
+    println!("cargo:rerun-if-changed=../../../package.json");
     delete_removed_commands().expect("could not delete the files of the removed commands");
     let attributes = Attributes::new().app_manifest(AppManifest::new().commands(COMMANDS));
     tauri_build::try_build(attributes).expect("could not prepare the build of the app");

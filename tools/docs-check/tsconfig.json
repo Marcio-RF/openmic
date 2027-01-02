@@ -1,0 +1,10 @@
+{
+  // Only tests: of the texts that people read, against the apps.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true
+  },
+  "include": ["test"]
+}
