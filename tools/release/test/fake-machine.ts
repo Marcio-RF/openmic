@@ -6,7 +6,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import type { Call, Machine, Result } from "../src/machine.ts";
 import { RELEASE_CERTIFICATE, RELEASE_DIGEST } from "./fixtures.ts";
 import { UpdaterKey } from "./updater-key.ts";
@@ -234,7 +234,7 @@ export class FakeMachine implements Machine {
 function lineOf({ command, args }: Call): string {
   return [
     basename(command).replace(/\.exe$/, ""),
-    ...args.map((arg) => (arg.includes("\\") ? basename(arg) : arg)),
+    ...args.map((arg) => (isAbsolute(arg) ? basename(arg) : arg)),
   ].join(" ");
 }
 
