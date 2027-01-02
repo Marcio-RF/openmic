@@ -1,5 +1,6 @@
 import com.android.build.api.artifact.SingleArtifact
 import com.android.build.api.variant.HostTestBuilder
+import groovy.json.JsonSlurper
 import java.util.zip.ZipFile
 
 plugins {
@@ -12,6 +13,10 @@ plugins {
 val core = rootProject.layout.projectDirectory.dir("node_modules/@openmic/core")
 val coreBundle = core.file("dist/core.quickjs.js")
 
+// The version of the project, for both apps.
+val projectPackage = providers.fileContents(rootProject.layout.projectDirectory.file("../../package.json"))
+val projectVersion = (JsonSlurper().parseText(projectPackage.asText.get()) as Map<*, *>)["version"] as String
+
 android {
     namespace = "io.github.marciorf.openmic"
     compileSdk {
@@ -22,8 +27,10 @@ android {
         applicationId = "io.github.marciorf.openmic"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.0.0"
+        // `gradle.ts` calculates it from the version. Only a build that does not go
+        // through it, as in Android Studio, has 1.
+        versionCode = providers.gradleProperty("openmic.versionCode").orNull?.toInt() ?: 1
+        versionName = projectVersion
     }
 
     buildTypes {

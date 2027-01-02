@@ -37,6 +37,20 @@ jobs:
       # The Rust code of the Windows app does not build here: the job below
       # checks it.
       - run: pnpm check
+      # Only until the version has its tag: the code goes on after it, and the
+      # sample never changes. The release command checks it too, but there an old
+      # sample would stop the release.
+      - name: The samples of the versions without a tag are of this code
+        run: |
+          tags=$(git ls-remote --tags origin)
+          for folder in packages/core/released/*/; do
+            version=$(basename "$folder")
+            if grep -q "refs/tags/v$version$" <<< "$tags"; then
+              echo "v$version has its tag"
+            else
+              pnpm --filter @openmic/core released check "$version"
+            fi
+          done
       - run: pnpm build
 
   rust-windows:

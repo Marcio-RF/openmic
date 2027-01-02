@@ -424,8 +424,9 @@ pnpm --filter @openmic/core released check 0.1.0
 
 If `check` fails because the code of the core changed before the release, even
 only in a comment, which the bundle keeps, delete the folder and create it
-again. Once the version is published, never do that. `0.0.0` was never released:
-it holds the place until the first release, and can go then.
+again. Once the version is published, never do that. CI runs `check` too, for each
+version that has no tag yet. `0.0.0` was never released: it holds the place until
+the first release, and can go then.
 
 `packages/core/test/released.test.ts` runs the code and the files of now against
 every sample. When it fails, the sample is right, and the change would break the
@@ -439,6 +440,57 @@ apps that are installed:
 | It accepts the `models.v1.json` of the repository  | Leave `models.v1.json` as it was, and put the change in a new `models.v2.json` ([ADR 0004](docs/adr/0004-modelos-e-prompts-em-arquivo-no-repositorio.md)) |
 | It has an answer for a Dicionário exported now     | Raise the version of the file of the dictionary (`VERSION` in `dictionary-file.ts`), and keep reading the older ones                                      |
 | There is a released version to test against        | Bring the folder back: without a sample, nothing is tested                                                                                                |
+
+### Making a release
+
+Only the maintainer can, on a Windows PC with what both apps need and with `gh`
+signed in. Everything happens there: GitHub Actions has no keys, and never signs
+nor publishes.
+
+`C:\dev\openmic-keys`, outside the repository, has the keys: `openmic-release.jks`
+signs the APK, and `openmic-updater.key`, with its `.pub`, signs what the updater
+of the Windows app accepts. Without the same keys, nobody can update.
+
+1. In a pull request, raise `version` in the `package.json` of the root, the only
+   place that has it, and make the sample of that version,
+   [as above](#the-released-formats). The `versionCode` of Android is calculated.
+2. After the merge, in an updated `main`, with the PC unlocked, run this in
+   PowerShell:
+
+   ```sh
+   node tools/release/src/main.ts draft 0.1.0
+   ```
+
+   It refuses a `main` that is not the one of GitHub, a version that already has a
+   tag, or a wrong sample. Then it asks for the passwords, runs `pnpm check`, makes
+   both apps, and asks for the passwords again to sign them. At the end it pushes
+   the tag and makes the draft of the Release, with the installer, the APK,
+   `latest.json` and the [install notes](docs/install-notes.md). If something
+   fails, it takes the tag and the draft away, or says how to.
+
+3. Follow the [short manual script](docs/roteiro/curto.md) with the files of the
+   draft.
+4. Publish the draft by hand, on its page, as the latest release and not as a
+   pre-release: the apps look for `latest.json` in the latest one. Nothing else
+   publishes it.
+
+If the draft is not good, delete it and its tag, with the commands that the release
+command printed, before the next try. A version that was published with a defect is
+fixed by a higher one.
+
+To only try the signed apps, from any branch, without a tag, a Release or a call to
+GitHub:
+
+```sh
+node tools/release/src/main.ts build 0.1.0
+```
+
+It does not run `pnpm check`, and the names of its files begin with `NOT-RELEASED-`.
+They go to a new folder in `C:\dev\openmic-builds`. For other folders, both commands
+have `--keys` and `--out`.
+
+The passwords are typed in the tools that sign, `apksigner` and `tauri signer`. Never
+put one in a file, in an argument or in an environment variable.
 
 ### The Groq risk check
 

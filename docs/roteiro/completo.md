@@ -30,7 +30,7 @@ Com a versão anterior instalada e em uso.
 | A1 | Anote o final da chave, dois Termos, o número de Ditados do Histórico, os idiomas e as opções de **Geral**. Mude pelo menos uma opção, e arraste o FAB para outro lugar | |
 | A2 | Deixe o OpenMic aberto. Abra o instalador novo | O SmartScreen avisa. Anote o texto e os botões, também se não avisar. |
 | A3 | "Mais informações" e "Executar assim mesmo" | O instalador abre, sem pedir a senha de administrador. Anote o idioma dele. |
-| A4 | Quando ele disser que há uma versão mais antiga, escolha "Não desinstalar" ("Do not uninstall") | A opção marcada é a outra. Ele segue sem desinstalar. |
+| A4 | Quando ele disser que há uma versão mais antiga, deixe "Não desinstalar" ("Do not uninstall") | É a opção que já vem marcada. Ele segue sem desinstalar. |
 | A5 | Se ele disser que o OpenMic está aberto, clique em "OK" | Ele fecha o OpenMic e termina sem erro. |
 | A6 | Abra o OpenMic e as configurações | Tudo o que você anotou em A1 continua lá, e o FAB no mesmo lugar. |
 | A7 | Veja a versão na lista de aplicativos do Windows | É a nova, e o OpenMic aparece uma só vez. |

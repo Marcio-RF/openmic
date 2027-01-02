@@ -2,6 +2,8 @@
 //
 // Without the Android SDK this says so and passes, except in CI.
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { versionCode } from "./version-code.ts";
 
 if (!process.env.ANDROID_HOME) {
   const needs =
@@ -18,10 +20,17 @@ if (!process.env.ANDROID_HOME) {
   process.exit(0);
 }
 
+const { version } = JSON.parse(
+  readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
+) as { version: string };
+
 const windows = process.platform === "win32";
 const { status, error } = spawnSync(
   windows ? ".\\gradlew.bat" : "./gradlew",
-  process.argv.slice(2),
+  [
+    `-Popenmic.versionCode=${String(versionCode(version))}`,
+    ...process.argv.slice(2),
+  ],
   // Node only runs a .bat file through the shell.
   { cwd: import.meta.dirname, stdio: "inherit", shell: windows },
 );

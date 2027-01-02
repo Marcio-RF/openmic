@@ -12,7 +12,7 @@ No primeiro Release não há o que atualizar. No lugar dos passos A1 a A4 e C1 a
 | --- | --- | --- |
 | A1 | Nas configurações do OpenMic, anote: o final da chave, um Termo, o número de Ditados do Histórico e uma opção que você mudou | |
 | A2 | Abra o instalador novo. No aviso do SmartScreen, "Mais informações" e "Executar assim mesmo" | O instalador abre, sem pedir a senha de administrador. Anote se o aviso apareceu. |
-| A3 | Quando ele disser que há uma versão mais antiga, escolha "Não desinstalar" e siga até o fim. Mande fechar o OpenMic, se ele perguntar | Termina sem erro. Atenção: a opção que vem marcada é a outra, "Desinstalar antes de instalar". O instalador pode estar em inglês: "Do not uninstall". |
+| A3 | Quando ele disser que há uma versão mais antiga, veja qual opção vem marcada e siga com "Não desinstalar" até o fim. Mande fechar o OpenMic, se ele perguntar | A opção marcada é "Não desinstalar" ("Do not uninstall", se o instalador estiver em inglês), e não "Desinstalar antes de instalar". Termina sem erro. |
 | A4 | Abra o OpenMic e veja as configurações pelo ícone da bandeja | Tudo o que você anotou continua lá. |
 
 ## B. Ditar no PC

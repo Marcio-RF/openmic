@@ -20,7 +20,7 @@ On some Windows 11 PCs, Smart App Control blocks the installer, and there is no 
 
 #### To update on Windows
 
-Open the new installer. When it says that an older version is installed, choose "Do not uninstall": the other option is the one that comes selected. Your key, options, dictionary and history stay.
+Open the new installer. When it says that an older version is installed, leave "Do not uninstall", which comes selected, even if the text above it recommends the other option. Your key, options, dictionary and history stay.
 
 ### Android
 
@@ -75,7 +75,7 @@ Em alguns PCs com Windows 11, o Smart App Control (Controle Inteligente de Aplic
 
 #### Para atualizar no Windows
 
-Abra o instalador novo. Quando ele disser que há uma versão mais antiga, escolha "Não desinstalar" ("Do not uninstall"): a opção que vem marcada é a outra. A chave, as opções, o Dicionário e o Histórico ficam.
+Abra o instalador novo. Quando ele disser que há uma versão mais antiga, deixe "Não desinstalar" ("Do not uninstall"), que já vem marcada, mesmo que o texto acima recomende a outra opção. A chave, as opções, o Dicionário e o Histórico ficam.
 
 ### Android
 

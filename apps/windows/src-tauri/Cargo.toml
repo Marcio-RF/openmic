@@ -1,6 +1,7 @@
 [package]
+# No `version`: Tauri takes the one in the package.json of the root, and the tests
+# of `tools/release` refuse another one.
 name = "openmic"
-version = "0.0.0"
 description = "Free, open source dictation app"
 license = "MIT"
 edition = "2024"
