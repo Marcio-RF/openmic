@@ -13,17 +13,19 @@ O roteiro pede mais de 100 Ditados, e o PC e o celular gastam o mesmo limite da 
 | [N](#n-o-termo-aprendido) e [O](#o-configurações-histórico-idiomas-e-dicionário) | Nos dois: Termo aprendido, configurações, Histórico, idiomas e Dicionário |
 | [P](#p-a-limpeza), [Q](#q-a-versão-de-desenvolvimento) e [R](#r-um-android-antigo-no-emulador) | Limpeza, Diagnóstico e Android antigo |
 
-No primeiro Release, pule as partes A e B, e escreva "primeiro Release" na issue do resultado. A atualização fica por conferir até o segundo Release, e a `1.0.0` não sai sem ela.
+No primeiro Release, pule as partes A e B e, como ainda não há o que desinstalar, comece a parte C em C4 e a parte D em D2. Escreva "primeiro Release" na issue do resultado. A atualização fica por conferir até o segundo Release, e a `1.0.0` não sai sem ela.
 
 ## Preparação
 
 1. Na raiz do repositório, crie os arquivos de teste: `powershell -ExecutionPolicy Bypass -File docs\roteiro\arquivos-de-teste.ps1`. Eles ficam na pasta "openmic-teste" da Área de Trabalho. Passe `texto-medio.txt` e `texto-longo.txt` ao celular, numa mensagem para você mesmo, como arquivo.
-2. Tenha no PC: Chrome, Firefox, WhatsApp, Word, Bloco de Notas, VS Code e Windows Terminal. No celular: WhatsApp, Chrome, Gmail, Samsung Notes e Instagram.
+2. Tenha no PC: Chrome, Firefox, WhatsApp, Word, Bloco de Notas, VS Code, Windows Terminal e, da Microsoft Store, WinUI Gallery. No celular: WhatsApp, Chrome, Gmail, Samsung Notes, Instagram e, da Play Store, Wonderous.
 3. Ligue o histórico da área de transferência do Windows: Win+V e "Ativar".
 
 ## A. Atualizar por cima no PC
 
 Com a versão anterior instalada e em uso.
+
+O atualizador do Windows, e se o aviso do SmartScreen se repete com ele, ainda não se conferem: esperam pela issue #55, que traz a atualização pelo próprio app.
 
 | # | Faça | O que deve acontecer |
 | --- | --- | --- |
@@ -49,14 +51,14 @@ Com a versão anterior instalada e em uso.
 
 ## C. Instalar do zero no PC
 
-Antes, exporte o Dicionário, se quiser ficar com ele: esta parte apaga tudo.
+No primeiro Release, comece em C4. Nos outros, exporte antes o Dicionário, se quiser ficar com ele: esta parte apaga tudo.
 
 | # | Faça | O que deve acontecer |
 | --- | --- | --- |
 | C1 | Desinstale o OpenMic pela lista de aplicativos do Windows. Marque "Remover dados do programa" ("Delete the application data") | Ele sai sem erro. |
 | C2 | Abra `%LOCALAPPDATA%` no Explorador de Arquivos | A pasta `io.github.marciorf.openmic` não está lá. |
 | C3 | No Gerenciador de Credenciais, em "Credenciais do Windows", "Credenciais Genéricas", remova a entrada `groq-api-key.io.github.marciorf.openmic` | Ela ainda estava lá: o desinstalador não a apaga. Não mexa na que termina em `.dev`. |
-| C4 | Instale de novo, e marque a opção de executar no fim | O instalador não pede administrador, e não fala de uma versão anterior. O OpenMic abre só como um ícone na bandeja, perto do relógio, talvez atrás da seta. |
+| C4 | Instale, e marque a opção de executar no fim | O instalador não pede administrador, e não fala de uma versão anterior. O OpenMic abre só como um ícone na bandeja, perto do relógio, talvez atrás da seta. |
 | C5 | Com o cursor no Bloco de Notas, toque em Ctrl+Win | Nada é gravado. Abrem as configurações, com o cursor no campo **Chave da Groq**. |
 | C6 | Clique em **Criar uma chave em console.groq.com** | Abre a página das chaves da Groq. Crie uma chave de teste e copie-a. Anote o nome dos botões. |
 | C7 | Cole a chave e clique em **Salvar e verificar** | **Chave salva, com final ….** e **A chave funciona.**. O campo fica vazio, e a chave inteira não aparece mais. |
@@ -65,6 +67,8 @@ Antes, exporte o Dicionário, se quiser ficar com ele: esta parte apaga tudo.
 | C10 | Faça um Ditado no Bloco de Notas | O Widget aparece acima da barra de tarefas. O texto entra. |
 
 ## D. Instalar do zero no celular
+
+No primeiro Release, comece em D2, com o Play Protect ligado.
 
 | # | Faça | O que deve acontecer |
 | --- | --- | --- |
@@ -140,6 +144,7 @@ Em cada app, dite uma frase com o cursor no meio de um texto que já existe.
 | G12 | Comece no Bloco de Notas, clique na janela de administrador e conclua com ✓ no Widget | **Texto copiado: cole com Ctrl+V**. Nada entra nela. |
 | G13 | Comece no Bloco de Notas, mude para o WhatsApp e conclua | **Texto copiado: cole com Ctrl+V**. Nada entra na conversa. |
 | G14 | Comece num campo de uma página, clique em outro campo da mesma página e conclua | O texto é copiado. Nada entra no segundo campo. |
+| G15 | Um app feito com WinUI: o WinUI Gallery, na página "TextBox". Depois, na página "PasswordBox" | No primeiro, o texto entra no cursor, uma só vez. No segundo, **Ditado desativado em campo de senha**, e nada entra. Nunca foi conferido: anote. |
 
 ## H. A área de transferência no PC
 
@@ -227,6 +232,10 @@ Em cada app, abra o teclado, toque no FAB, fale e toque de novo, com o cursor no
 | K9 | WhatsApp, com outro teclado, ou com o teclado flutuante | O FAB aparece, e o texto entra. Anote o teclado. |
 | K10 | No Chrome, cole `texto-longo.txt` num campo de várias linhas. Com o cursor no fim, dite uma frase curta | A frase entra uma só vez, depois de FIM. Nada do texto some. |
 | K11 | No mesmo campo, ponha o cursor no começo e dite outra | Entra uma só vez, no começo. FIM continua no fim. |
+| K12 | Um app feito com Jetpack Compose: a busca da Play Store | O mesmo que em K1. Nunca foi conferido: anote. |
+| K13 | Um app feito com Flutter: a busca de artefatos do Wonderous | O mesmo que em K1. Nunca foi conferido: anote. |
+
+De fora, não se vê com que um app foi feito, e isso muda com o tempo. Se um dos exemplos de G15, K12 e K13 já não servir, use outro do mesmo tipo e anote qual.
 
 ## L. O Widget no celular
 
