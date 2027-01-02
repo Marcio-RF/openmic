@@ -25,6 +25,7 @@ export function release(
   machine: Machine,
 ): void {
   const { command, version } = request;
+  const isDraft = command === "draft";
   const tag = `v${version}`;
 
   checkVersion(root, version);
@@ -43,7 +44,7 @@ export function release(
   checkOutsideGit(machine, resolve(request.out), "--out");
   const tools = findTools(root, machine);
   let commit = "";
-  if (command === "draft") {
+  if (isDraft) {
     commit = checkMain(machine);
     checkNotReleased(machine, tag);
     runOrStop(
@@ -67,7 +68,7 @@ export function release(
   const signer = new Signer(machine, tools, keys, version);
   const certificate = signer.tryKeys();
 
-  if (command === "draft") {
+  if (isDraft) {
     machine.log("\nRunning pnpm check...");
     runOrStop(
       machine,
@@ -77,27 +78,22 @@ export function release(
   }
   const built = buildApps(root, machine, tools, version);
 
+  // Nobody takes the others for the files of a Release, and no app finds them in one.
+  const [prefix, suffix] = isDraft
+    ? ["", ""]
+    : ["NOT-RELEASED-", "-not-released"];
   const folder = join(
     resolve(request.out),
-    `${version}-${timeOf(machine.now())}${command === "build" ? "-not-released" : ""}`,
+    `${version}-${timeOf(machine.now())}${suffix}`,
   );
   mkdirSync(folder, { recursive: true });
-  // Nobody takes these for the files of a Release, and no app finds them in one.
-  const prefix = command === "build" ? "NOT-RELEASED-" : "";
   const files = {
     installer: join(folder, `${prefix}OpenMic_${version}_x64-setup.exe`),
     apk: join(folder, `${prefix}OpenMic_${version}.apk`),
   };
   // The bell, because the builds take long.
   machine.log("\n\u0007The apps are ready. Now they are signed.");
-  const { signature } = signApps(
-    machine,
-    tools,
-    signer,
-    built,
-    files,
-    certificate,
-  );
+  const signature = signApps(machine, tools, signer, built, files, certificate);
   const latest = join(folder, `${prefix}latest.json`);
   writeFileSync(
     latest,
@@ -108,7 +104,7 @@ export function release(
     ),
   );
 
-  if (command === "build") {
+  if (!isDraft) {
     machine.log(
       `\nNO RELEASE WAS MADE: no tag, and nothing was sent to GitHub.\nThe signed files, to try them, are in ${folder}`,
     );

@@ -47,10 +47,12 @@ export function buildApps(
     machine,
     {
       command: process.execPath,
-      args: [join(root, "apps/android/gradle.ts")].concat(
-        // The second one reads the APK, and fails if anything of `src/fake` is in it.
-        ["assembleRelease", "checkNothingFakeInRelease"],
-      ),
+      args: [
+        join(root, "apps/android/gradle.ts"),
+        "assembleRelease",
+        // Reads the APK, and fails if anything of `src/fake` is in it.
+        "checkNothingFakeInRelease",
+      ],
       terminal: true,
     },
     "The build of the Android app failed.",
@@ -62,10 +64,15 @@ export function buildApps(
     machine,
     {
       command: process.execPath,
-      args: [tools.tauri, "build", "--bundles", "nsis", "--ci"].concat([
+      args: [
+        tools.tauri,
+        "build",
+        "--bundles",
+        "nsis",
+        "--ci",
         "--",
         "--locked",
-      ]),
+      ],
       cwd: join(root, "apps/windows"),
       terminal: true,
     },
@@ -133,7 +140,10 @@ function resourceText(exe: Buffer, name: string): string {
   return exe.toString("utf16le", at, end);
 }
 
-/** Signs copies of the apps in the folder, and checks them. */
+/**
+ * Signs copies of the apps in the folder, and checks them. Gives the signature of
+ * the installer.
+ */
 export function signApps(
   machine: Machine,
   tools: Tools,
@@ -141,7 +151,7 @@ export function signApps(
   built: Built,
   files: Built,
   certificate: string,
-): { signature: string } {
+): string {
   copyFileSync(built.installer, files.installer);
   const signature = signer.signForUpdater(files.installer);
 
@@ -157,5 +167,5 @@ export function signApps(
   if (found.length === 0 || found.some((digest) => digest !== certificate)) {
     throw new Error(`The APK has another certificate: ${found.join(", ")}`);
   }
-  return { signature };
+  return signature;
 }

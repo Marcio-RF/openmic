@@ -56,7 +56,8 @@ export function apksigner(
       "--enable-native-access=ALL-UNNAMED",
       "-jar",
       tools.apksigner,
-    ].concat(args),
+      ...args,
+    ],
   };
 }
 
