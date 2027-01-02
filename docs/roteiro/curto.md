@@ -6,6 +6,10 @@ A ordem importa: a atualização vem primeiro, sobre a versão que você já usa
 
 No primeiro Release não há o que atualizar. No lugar dos passos A1 a A4 e C1 a C4, instale do zero com o [roteiro completo](completo.md): a parte C a partir de C4, e a parte D a partir de D2. Demora mais. Se já havia uma versão lançada no aparelho, não desinstale nada aqui.
 
+## Antes de instalar
+
+Abra os dois links do Google que estão nas [notas de instalação](../install-notes.md), no fim da parte do Android: "desenvolvedores verificados" e "esta página do Google". Veja se as regras para instalar um APK de fora das lojas continuam como as notas dizem: elas mudam durante 2027. Se não, corrija as notas antes de publicar.
+
 ## A. Atualizar no PC
 
 | # | Faça | O que deve acontecer |
@@ -14,6 +18,7 @@ No primeiro Release não há o que atualizar. No lugar dos passos A1 a A4 e C1 a
 | A2 | Abra o instalador novo. No aviso do SmartScreen, "Mais informações" e "Executar assim mesmo" | O instalador abre, sem pedir a senha de administrador. Anote se o aviso apareceu. |
 | A3 | Quando ele disser que há uma versão mais antiga, veja qual opção vem marcada e siga com "Não desinstalar" até o fim. Mande fechar o OpenMic, se ele perguntar | A opção marcada é "Não desinstalar" ("Do not uninstall", se o instalador estiver em inglês), e não "Desinstalar antes de instalar". Termina sem erro. |
 | A4 | Abra o OpenMic e veja as configurações pelo ícone da bandeja | Tudo o que você anotou continua lá. |
+| A5 | No Painel de Controle, em "Programas e Recursos", procure o OpenMic | O editor é "Marcio-RF", e a versão é a nova. |
 
 ## B. Ditar no PC
 
